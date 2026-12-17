@@ -88,7 +88,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       group(tr('Confidentialité', 'Privacy'), [
         pick(tr('Mon profil', 'My profile'), me['visibility'] as String, {'private': tr('Privé', 'Private'), 'friends': tr('Amis', 'Friends'), 'public': tr('Public', 'Public')}, (v) => save({'visibility': v})),
         toggle(tr('Partager mon activité', 'Share my activity'), me['share_activity'] == true, (v) => {'share_activity': v}, tr('Tes amis voient tes trophées, tes scores exacts et ton solde.', 'Friends see your trophies, exact scores and balance.')),
-        ListTile(title: Text(tr('Pays de résidence', 'Country of residence')), subtitle: Text(countryName(me['country'] as String?)), trailing: const Icon(Icons.chevron_right), onTap: () => _country(me['country'] as String)),
+        ListTile(title: Text(tr('Pays de résidence', 'Country of residence')), subtitle: Text('${flag(me['country'] as String?)} ${countryName(me['country'] as String?)}'.trim()), trailing: const Icon(Icons.chevron_right), onTap: () => _country(me['country'] as String)),
         ListTile(title: Text(tr('Ville de résidence', 'City of residence')), subtitle: Text(me['city'] == null ? tr('Non renseignée. Elle n’apparaît pas sur ton profil public.', 'Not set. It does not appear on your public profile.') : '${me['city']}${me['residence_locked'] == true ? tr(' · modifiable le ${_unlock(me)}', ' · can change on ${_unlock(me)}') : ''}'), trailing: const Icon(Icons.chevron_right), onTap: () => _city(me['city'] as String?)),
         ListTile(title: Text(tr('Amis et blocages', 'Friends and blocks')), trailing: const Icon(Icons.chevron_right), onTap: () => context.push('/friends')),
       ]),

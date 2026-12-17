@@ -261,10 +261,17 @@ const continents = {
 
 String countryName(String? code) => countries[code] == null ? code ?? '' : tr(countries[code]!.$1, countries[code]!.$2);
 
+/// Drapeau d'un pays donné par son code ISO ou son nom français ; vide pour une zone sans drapeau.
+String flag(String? country) {
+  if (country == 'Angleterre') return '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}';
+  final code = country == 'Europe' ? 'EU' : countries.containsKey(country) ? country! : countries.entries.where((e) => e.value.$1 == country).firstOrNull?.key;
+  return code == null ? '' : String.fromCharCodes(code.codeUnits.map((c) => 0x1F1E6 + c - 65));
+}
+
 /// Nom lisible de la zone d'une coupe.
 String zoneName(Map<String, dynamic> s) => switch (s['zone_kind']) {
   'city' => '${s['zone_city'] ?? ''}',
-  'country' => countryName(s['zone_value'] as String?),
+  'country' => '${flag(s['zone_value'] as String?)} ${countryName(s['zone_value'] as String?)}'.trim(),
   'continent' => continents[s['zone_value']] == null ? '' : tr(continents[s['zone_value']]!.$1, continents[s['zone_value']]!.$2),
   _ => tr('Ouverte à tous', 'Open to all'),
 };

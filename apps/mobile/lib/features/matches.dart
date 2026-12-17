@@ -178,7 +178,7 @@ class _LeagueState extends State<_League> {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     Semantics(button: true, expanded: open, child: InkWell(onTap: () => setState(() => open = !open), child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: Row(children: [
-      Icon(sportIcon(widget.list.first.sport), size: 20, color: context.pv.muted), const SizedBox(width: 8), Expanded(child: Text(widget.name, style: context.text.titleLarge)), Text('${widget.list.length}', style: context.text.labelMedium!.copyWith(color: context.pv.muted)), Icon(open ? Icons.expand_less : Icons.expand_more, color: context.pv.muted)])))),
+      Icon(sportIcon(widget.list.first.sport), size: 20, color: context.pv.muted), const SizedBox(width: 8), Flag(widget.list.first.country, size: 18), Expanded(child: Text(widget.name, style: context.text.titleLarge)), Text('${widget.list.length}', style: context.text.labelMedium!.copyWith(color: context.pv.muted)), Icon(open ? Icons.expand_less : Icons.expand_more, color: context.pv.muted)])))),
     if (open) for (final f in widget.list) Padding(padding: const EdgeInsets.only(bottom: 12), child: MatchCard(f, showDay: widget.showDay, league: false)),
   ]);
 }

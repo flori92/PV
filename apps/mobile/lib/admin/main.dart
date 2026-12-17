@@ -210,7 +210,7 @@ class _CompetitionsState extends ConsumerState<_Competitions> {
       const SizedBox(height: 16),
       if (list.isEmpty) const EmptyState(Icons.emoji_events_outlined, 'Aucun championnat', 'Ajoute-en un pour ouvrir ce sport aux joueurs.'),
       Card(child: Column(children: [for (final c in list) ListTile(
-        leading: Icon(sportIcon(c['sport'] as String)), title: Text('${c['name']} · ${c['country']}'),
+        leading: Icon(sportIcon(c['sport'] as String)), title: Text('${c['name']} · ${flag(c['country'] as String?)} ${c['country']}'),
         subtitle: Text('Saison ${c['season']} · ${c['by_day'] == true ? 'lu par date' : '${c['rounds']} journées'} · ${c['teams']} équipes · ${c['fixtures']} matchs · ${c['last_sync'] == null ? 'jamais lu' : 'lu ${ago(localDate(c['last_sync'] as String))}'}${c['error'] == null ? '' : '\nErreur : ${c['error']}'}'),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           Tooltip(message: c['enabled'] == true ? 'Visible par les joueurs' : 'Masqué', child: Switch(value: c['enabled'] == true, onChanged: edit ? (v) => guard(context, () => ref.send('admin_save_competition', _args(c, enabled: v))) : null)),

@@ -200,7 +200,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           if (c != null) setState(() => country = c);
         },
         child: InputDecorator(decoration: InputDecoration(labelText: tr('Pays de résidence', 'Country of residence'), suffixIcon: const Icon(Icons.expand_more), helperText: tr('Sert au classement, pas au calendrier des matchs.', 'Used for ranking, not for the match calendar.')),
-            child: Text(countryName(country), style: t.bodyLarge)),
+            child: Row(children: [Flag(country, size: 20), Expanded(child: Text(countryName(country), style: t.bodyLarge))])),
       )),
       const SizedBox(height: 12),
       TextField(controller: city, maxLength: 80, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: tr('Ville (facultatif)', 'City (optional)'), helperText: tr('Utile pour le classement ville et les coupes locales. Elle n’apparaît pas sur ton profil public.', 'Used for the city table and local cups. It does not appear on your public profile.'))),

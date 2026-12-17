@@ -83,6 +83,7 @@ extension type Fixture(Json j) {
   String? get homeLogo => j['home_logo'] as String?;
   String? get awayLogo => j['away_logo'] as String?;
   String get competition => j['competition'] as String;
+  String get country => j['country'] as String? ?? '';
   String get sport => j['sport'] as String? ?? 'football';
   int get competitionId => j['competition_id'] as int;
   DateTime get kickoff => localDate(j['kickoff'] as String);

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,7 +56,18 @@ class Logo extends StatelessWidget {
   }
 }
 
-/// Écusson générique : aucun logo de club n'est utilisé.
+class Flag extends StatelessWidget {
+  const Flag(this.country, {super.key, this.size = 14});
+  final String? country;
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    final f = flag(country);
+    return f.isEmpty ? const SizedBox.shrink() : ExcludeSemantics(child: Padding(padding: const EdgeInsets.only(right: 6), child: Text(f, textScaler: TextScaler.noScaling, style: TextStyle(fontSize: size))));
+  }
+}
+
+/// Logo du club, ou écusson générique à ses initiales.
 class Crest extends StatelessWidget {
   const Crest(this.name, {super.key, this.size = 28, this.logo});
   final String name;
@@ -65,10 +77,17 @@ class Crest extends StatelessWidget {
   final double size;
   static const _hues = [Color(0xFF7A1F2B), Color(0xFF1F4E7A), Color(0xFF1E6B4B), Color(0xFF6A4BC4), Color(0xFF8A5A14), Color(0xFF2B3F8C), Color(0xFF7A2E66), Color(0xFF19636B)];
   @override
-  Widget build(BuildContext context) => logo == null ? _generic() : ExcludeSemantics(child: CachedNetworkImage(
+  Widget build(BuildContext context) => logo == null ? _generic() : ExcludeSemantics(child: kIsWeb ? _web() : CachedNetworkImage(
     imageUrl: logo!, width: size, height: size * 1.12, memCacheWidth: (size * 3).round(), fadeInDuration: const Duration(milliseconds: 150),
-    imageBuilder: (_, img) => Center(child: Container(width: size, height: size, padding: EdgeInsets.all(size * .1), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(size * .24)), child: Image(image: img, fit: BoxFit.contain))),
+    imageBuilder: (_, img) => _badge(Image(image: img, fit: BoxFit.contain)),
     placeholder: (_, _) => _generic(), errorWidget: (_, _, _) => _generic()));
+
+  Widget _badge(Widget image) => SizedBox(width: size, height: size * 1.12, child: Center(child: Container(width: size, height: size, padding: EdgeInsets.all(size * .1),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(size * .24)), child: image)));
+
+  /// Les sources refusent la lecture de leurs images par script : le navigateur doit les afficher lui-même.
+  Widget _web() => Image.network(logo!, fit: BoxFit.contain, webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+      frameBuilder: (_, child, frame, _) => frame == null ? _generic() : _badge(child), errorBuilder: (_, _, _) => _generic());
 
   Widget _generic() {
     final h = name.codeUnits.fold(7, (a, b) => (a * 31 + b) & 0xFFFFFF);
@@ -354,7 +373,7 @@ Future<String?> pickCountry(BuildContext context, String? current) => showModalB
       Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: TextField(autofocus: true, decoration: InputDecoration(labelText: tr('Chercher un pays', 'Search for a country'), prefixIcon: const Icon(Icons.search)), onChanged: (v) => set(() => q = fold(v)))),
       Expanded(child: items.isEmpty
           ? Center(child: Text(tr('Aucun pays trouvé.', 'No country found.')))
-          : ListView(children: [for (final e in items) ListTile(title: Text(countryName(e.key)), trailing: e.key == current ? const Icon(Icons.check) : null, onTap: () => Navigator.pop(sheet, e.key))])),
+          : ListView(children: [for (final e in items) ListTile(leading: Flag(e.key, size: 22), title: Text(countryName(e.key)), trailing: e.key == current ? const Icon(Icons.check) : null, onTap: () => Navigator.pop(sheet, e.key))])),
     ])));
   });
 });
@@ -425,6 +444,7 @@ class MatchCard extends ConsumerWidget {
       child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           if (league) Padding(padding: const EdgeInsets.only(right: 6), child: Icon(sportIcon(f.sport), size: 14, color: context.pv.muted)),
+          if (league) Flag(f.country),
           Expanded(child: Text([if (league) f.competition else if (f.j['round'] != null) tr('Journée ${f.j['round']}', 'Round ${f.j['round']}') else dayLabel(f.kickoff), if (f.matchday != null) tr('Match classé', 'Ranked match')].join(' · '), style: t.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis)),
           if (f.favorite) Padding(padding: const EdgeInsets.only(right: 6), child: Icon(Icons.star_rounded, size: 16, color: context.pv.gold, semanticLabel: tr('Favori', 'Favourite'))),
           if (f.status == 'live' && f.fresh) const Padding(padding: EdgeInsets.only(right: 5), child: Icon(Icons.circle, size: 8, color: Color(0xFFE5483C))),

@@ -396,6 +396,7 @@ void main() {
     expect(fold('Yaoundé'), fold('YAOUNDE'));
     expect(fold(' Saint-Louis '), fold('saint louis'));
     expect(countries.values.where((c) => fold(c.$1).contains(fold('cote d\'ivoire'))).length, 1);
+    expect([flag('CM'), flag('Cameroun'), flag('Europe'), flag('Démo')], ['🇨🇲', '🇨🇲', '🇪🇺', '']);
     expect(zoneName({'zone_kind': 'continent', 'zone_value': 'AF'}), isNot('AF'));
   });
 }
