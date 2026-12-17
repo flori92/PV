@@ -7,6 +7,7 @@ import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
+import 'history.dart';
 
 /// Barre persistante : le brouillon suit le joueur d'un écran à l'autre.
 class SlipBar extends ConsumerWidget {
@@ -38,12 +39,14 @@ class _TicketSheet extends ConsumerStatefulWidget {
 class _TicketSheetState extends ConsumerState<_TicketSheet> {
   Json? receipt;
   ApiError? error;
+  String mode = 'combo';
 
   Future<void> send() async {
     final s = ref.read(slipProvider), slip = ref.read(slipProvider.notifier);
+    final kind = s.picks.length == 1 ? 'single' : mode;
     setState(() => error = null);
     try {
-      final r = await ref.send('place_ticket', {'p_stake': s.stake, 'p_idempotency_key': s.key,
+      final r = await ref.send('place_slip', {'p_mode': kind, 'p_stake': s.stake, 'p_idempotency_key': s.key,
         'p_selections': [for (final p in s.picks) {'fixture': p.fixture, 'key': p.key, 'odds_id': p.oddsId}]}) as Json;
       slip.clearIfUnchanged(s);
       if (mounted) setState(() => receipt = r);
@@ -63,7 +66,9 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
         Icon(Icons.check_circle, size: 52, color: context.pv.good), const SizedBox(height: 10),
         Semantics(liveRegion: true, child: Text(tr('Pronostic enregistré', 'Pick saved'), style: t.headlineSmall)), const SizedBox(height: 6),
         Text(tr('${vc(receipt!['stake'] as int)} engagés. Retour potentiel : ${vc(receipt!['potential'] as num)}.', '${vc(receipt!['stake'] as int)} played. Potential return: ${vc(receipt!['potential'] as num)}.'), textAlign: TextAlign.center, style: t.bodyLarge),
-        const SizedBox(height: 4), Text(tr('Reçu ${(receipt!['id'] as String).substring(0, 8)}', 'Receipt ${(receipt!['id'] as String).substring(0, 8)}'), style: t.bodySmall), const SizedBox(height: 20),
+        const SizedBox(height: 4), Text(receipt!['mode'] == 'multiple'
+            ? tr('${(receipt!['tickets'] as List).length} paris simples. Chacun se règle à part.', '${(receipt!['tickets'] as List).length} single bets. Each one settles on its own.')
+            : tr('Reçu ${((receipt!['tickets'] as List).first as Json)['id'].toString().substring(0, 8)}', 'Receipt ${((receipt!['tickets'] as List).first as Json)['id'].toString().substring(0, 8)}'), style: t.bodySmall), const SizedBox(height: 20),
         SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Terminé', 'Done')))),
         TextButton(onPressed: () { final r = GoRouter.of(context); Navigator.pop(context); r.go('/history'); }, child: Text(tr('Voir l’historique', 'See history'))),
       ]));
@@ -71,13 +76,22 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
     if (s.picks.isEmpty) {
       return Padding(padding: pad, child: EmptyState(Icons.receipt_long_outlined, tr('Ticket vide', 'Empty ticket'), error?.toString() ?? tr('Touche un multiplicateur pour commencer.', 'Tap a multiplier to begin.')));
     }
-    final over = s.factor > 20, left = (me?['daily_limit'] as int? ?? 2000) - (me?['staked_today'] as int? ?? 0);
+    final kind = s.picks.length == 1 ? 'single' : mode;
+    final total = kind == 'multiple' ? s.stake * s.picks.length : s.stake;
+    final potential = kind == 'multiple' ? s.picks.fold<int>(0, (n, p) => n + payoutFor(s.stake, [p.factor])) : s.payout;
+    final over = kind == 'combo' && s.factor > 20, left = (me?['daily_limit'] as int? ?? 2000) - (me?['staked_today'] as int? ?? 0);
     final cached = ref.watch(meProvider).value?.offline == true;
     final paused = DateTime.tryParse('${me?['paused_until']}')?.isAfter(DateTime.now()) ?? false;
-    final why = cached ? const ApiError('OFFLINE') : paused ? const ApiError('PAUSED') : over ? const ApiError('LIMIT_REACHED', 'factor') : balance < s.stake ? const ApiError('INSUFFICIENT_COINS') : left < s.stake ? const ApiError('LIMIT_REACHED') : null;
+    final why = cached ? const ApiError('OFFLINE') : paused ? const ApiError('PAUSED') : over ? const ApiError('LIMIT_REACHED', 'factor') : balance < total ? const ApiError('INSUFFICIENT_COINS') : left < total ? const ApiError('LIMIT_REACHED') : null;
     Widget line(String k, String v, {bool strong = false}) => Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [Expanded(child: Text(k, style: t.bodyMedium!.copyWith(color: context.pv.muted))), Text(v, style: (strong ? t.titleLarge : t.titleSmall)!.copyWith(fontFeatures: tabular))]));
     return SingleChildScrollView(padding: pad, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Semantics(header: true, child: Text(s.picks.length == 1 ? tr('Pronostic simple', 'Single pick') : tr('Combiné de ${s.picks.length} matchs', '${s.picks.length}-match combo'), style: t.headlineSmall)), const SizedBox(height: 8),
+      Semantics(header: true, child: Text(kind == 'single' ? tr('Pari simple', 'Single bet') : kind == 'multiple' ? tr('Paris multiples', 'Multiple bets') : tr('Combiné de ${s.picks.length} matchs', '${s.picks.length}-match accumulator'), style: t.headlineSmall)), const SizedBox(height: 8),
+      if (s.picks.length > 1) Padding(padding: const EdgeInsets.only(bottom: 8), child: SegmentedButton<String>(showSelectedIcon: false, segments: [
+        ButtonSegment(value: 'multiple', label: Text(tr('Simples', 'Singles'))),
+        ButtonSegment(value: 'combo', label: Text(tr('Combiné', 'Accumulator'))),
+      ], selected: {mode}, onSelectionChanged: (v) => setState(() => mode = v.first))),
+      if (kind == 'multiple') Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Chaque match est un pari simple, avec la même mise. Un échec ne fait pas perdre les autres.', 'Each match is its own single, with the same stake. One miss does not lose the others.'), style: t.bodySmall))
+      else if (kind == 'combo') Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Un seul ticket. Les cotes se multiplient. Une sélection perdue fait perdre le combiné.', 'One ticket. Odds multiply. One lost selection loses the accumulator.'), style: t.bodySmall)),
       for (final p in s.picks) Row(children: [
         Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${marketName(p.key)} : ${selectionName(p.key, p.home, p.away)}', style: t.titleSmall), Text('${p.home} – ${p.away}, ${dayLabel(p.kickoff, short: true)} ${hour(p.kickoff)}', style: t.bodySmall)]))),
@@ -85,7 +99,7 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
         IconButton(icon: const Icon(Icons.close, size: 20), tooltip: tr('Retirer', 'Remove'), onPressed: () => ref.read(slipProvider.notifier).remove(p.fixture)),
       ]),
       const Divider(height: 20),
-      Text(tr('Jetons engagés', 'Tokens to play'), style: t.titleSmall), const SizedBox(height: 8),
+      Text(kind == 'multiple' ? tr('Mise par pari simple', 'Stake per single') : tr('Jetons engagés', 'Tokens to play'), style: t.titleSmall), const SizedBox(height: 8),
       Row(children: [
         IconButton.outlined(icon: const Icon(Icons.remove), tooltip: tr('Retirer 50 jetons', 'Remove 50 tokens'), onPressed: s.stake <= 100 ? null : () => ref.read(slipProvider.notifier).stake(s.stake - 50)),
         Expanded(child: Center(child: Semantics(liveRegion: true, child: Text(vc(s.stake), style: t.headlineMedium!.copyWith(fontFeatures: tabular))))),
@@ -94,12 +108,13 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
       const SizedBox(height: 8),
       Row(children: [for (final (i, v) in const [100, 250, 500, 1000].indexed) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: ChoiceChip(label: SizedBox(width: double.infinity, child: Text(num0(v), textAlign: TextAlign.center)), selected: s.stake == v, onSelected: (_) => ref.read(slipProvider.notifier).stake(v)))]]),
       const Divider(height: 24),
-      if (s.picks.length > 1) line(tr('Multiplicateur total', 'Total multiplier'), factor(s.factor)),
-      line(tr('Retour potentiel', 'Potential return'), vc(s.payout), strong: true),
-      line(tr('dont bénéfice', 'of which profit'), signedVc(s.payout - s.stake)),
-      line(tr('Solde après', 'Balance after'), vc(balance - s.stake)),
+      if (kind == 'combo') line(tr('Cote totale', 'Total odds'), factor(s.factor)),
+      if (kind == 'multiple') line(tr('Mise totale', 'Total stake'), vc(total)),
+      line(tr('Retour potentiel', 'Potential return'), vc(potential), strong: true),
+      line(tr('dont bénéfice', 'of which profit'), signedVc(potential - total)),
+      line(tr('Solde après', 'Balance after'), vc(balance - total)),
       const SizedBox(height: 10),
-      if (error ?? why case final e?) NoticeBar(Icons.info_outline, '$e'),
+      if (error ?? why case final e?) NoticeBar(Icons.info_outline, e.code == 'INSUFFICIENT_COINS' ? '${e.toString()} ${topUpHint(me)}' : '$e'),
       AsyncButton(tr('Confirmer le pronostic', 'Confirm pick'), why == null ? send : null),
       const SizedBox(height: 8), Text(tr('Jetons virtuels, sans valeur réelle.', 'Virtual tokens with no real value.'), textAlign: TextAlign.center, style: t.bodySmall),
     ]));

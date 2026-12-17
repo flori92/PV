@@ -9,6 +9,23 @@ import '../core/state.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
 
+/// Prochaine échéance de recharge, heure locale. Le serveur verse le lundi 0 h UTC.
+String topUpHint(Json? me) {
+  final now = DateTime.now().toUtc();
+  var monday = DateTime.utc(now.year, now.month, now.day - (now.weekday - DateTime.monday));
+  if (!now.isBefore(monday)) monday = monday.add(const Duration(days: 7));
+  final created = DateTime.tryParse('${me?['created_at']}')?.toUtc();
+  final week = monday.subtract(const Duration(days: 7));
+  final when = '${dayMonth(monday.toLocal())} ${hour(monday.toLocal())}';
+  if ((me?['balance'] as int? ?? 0) >= 20000) {
+    return tr('Pas de recharge tant que le solde est à 20 000 VC ou plus. Prochaine échéance : $when.', 'No top-up while the balance is 20,000 VC or more. Next date: $when.');
+  }
+  if (created != null && !created.isBefore(week)) {
+    return tr('Compte créé cette semaine : première recharge le $when, 100 VC, sans dépasser 20 000. Rien n’est versé les autres jours.', 'Account created this week: first top-up on $when, 100 VC, capped at 20,000. Nothing is paid on the other days.');
+  }
+  return tr('Recharge de 100 VC le $when, sans dépasser 20 000. Rien n’est versé les autres jours. Un solde entre 19 901 et 19 999 reçoit seulement ce qui manque.', 'Top-up of 100 VC on $when, capped at 20,000. Nothing is paid on the other days. A balance between 19,901 and 19,999 only receives what is missing.');
+}
+
 class HistoryPage extends ConsumerWidget {
   const HistoryPage({super.key, this.tab = 0});
   final int tab;
@@ -27,7 +44,7 @@ class HistoryPage extends ConsumerWidget {
         _Paged('my_ledger', const {}, (l) => _Move(l), cursor: 'id',
           header: Card(child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [const Coin(size: 44), const SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(vc(me?['balance'] as int? ?? 0), style: context.text.headlineMedium!.copyWith(fontFeatures: tabular)),
-            Text(tr('Recharge automatique de 1 000 VC chaque lundi, jusqu’à 20 000.', 'Automatic 1,000 VC top-up every Monday, up to 20,000.'), style: context.text.bodySmall)]))]))),
+            Text(topUpHint(me), style: context.text.bodySmall)]))]))),
           empty: EmptyState(Icons.account_balance_wallet_outlined, tr('Aucun mouvement', 'No activity'), '')),
       ])),
     ]));

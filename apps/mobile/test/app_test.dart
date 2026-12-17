@@ -130,7 +130,7 @@ void main() {
     expect(find.text('Match nul'), findsNothing);
   });
 
-  testWidgets('inscription : mineur refusé, adulte crédité de 10 000 VC', (t) async {
+  testWidgets('inscription : mineur refusé, adulte crédité de 1 000 VC', (t) async {
     final api = await boot(t, player: false);
     await t.tap(find.text('Créer mon compte'));
     await settle(t);
@@ -144,7 +144,7 @@ void main() {
     await api.rpc('register', {'p_pseudo': 'VibeFan', 'p_birthdate': '1990-01-01', 'p_locale': 'fr', 'p_country': 'CM', 'p_competitions': <int>[]});
     ProviderScope.containerOf(t.element(find.byType(PredVibeApp))).invalidate(readProvider);
     await settle(t);
-    expect(find.text(vc(10000)), findsOneWidget);
+    expect(find.text(vc(1000)), findsOneWidget);
   });
 
   testWidgets('ticket : sélection, confirmation, débit, historique', (t) async {
@@ -160,7 +160,7 @@ void main() {
     await t.tap(find.text('Confirmer le pronostic'));
     await settle(t);
     expect(find.text('Pronostic enregistré'), findsOneWidget);
-    expect((await api.rpc('me', {}) as Json)['balance'], 9500);
+    expect((await api.rpc('me', {}) as Json)['balance'], 500);
     await t.tap(find.text('Voir l’historique'));
     await settle(t);
     expect(find.text('En attente'), findsOneWidget);
@@ -177,7 +177,7 @@ void main() {
     await settle(t);
     await t.tap(find.textContaining('Voir mon ticket'));
     await settle(t);
-    api.fail['place_ticket'] = const ApiError('OFFLINE');
+    api.fail['place_slip'] = const ApiError('OFFLINE');
     for (var i = 0; i < 2; i++) {
       await t.ensureVisible(find.text('Confirmer le pronostic'));
       await t.tap(find.text('Confirmer le pronostic'));
@@ -185,7 +185,7 @@ void main() {
     }
     expect(find.text('Pronostic enregistré'), findsNothing);
     expect(find.textContaining('Pas de connexion'), findsOneWidget);
-    final keys = api.calls.where((c) => c.$1 == 'place_ticket').map((c) => c.$2['p_idempotency_key']).toSet();
+    final keys = api.calls.where((c) => c.$1 == 'place_slip').map((c) => c.$2['p_idempotency_key']).toSet();
     expect(keys, hasLength(1));
   });
 
@@ -258,7 +258,7 @@ void main() {
     await play('second');
     await play('third');
     await expectLater(play('fourth'), code('LIMIT_REACHED'));
-    expect((await api.rpc('me', {}) as Json)['balance'], 9700);
+    expect((await api.rpc('me', {}) as Json)['balance'], 700);
   });
 
   testWidgets('carrousel : balayage, arrêt si animations réduites, route', (t) async {

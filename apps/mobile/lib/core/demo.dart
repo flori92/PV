@@ -140,7 +140,9 @@ class DemoBackend extends Backend {
     return {
       'id': id, 'sport': 'basketball', 'competition_id': 3, 'competition': 'Basket Pro (démo)', 'country': 'Démo', 'round': null, 'home': teams[h], 'away': teams[a], 'kickoff': ko.toUtc().toIso8601String(), 'venue': 'Salle fictive',
       'status': over ? 'finished' : live ? 'live' : 'scheduled', 'home_score': over ? score[0] : null, 'away_score': over ? score[1] : null, 'open': !over && !live, 'suspended': false, 'source': 'Simulation',
-      'synced_at': _now().toUtc().toIso8601String(), 'odds_id': 1, 'odds': {'ML:1': home, 'ML:2': away}, 'matchday': null, 'favorite': (_s['favs'] as List).contains(id), 'pick': null,
+      'synced_at': _now().toUtc().toIso8601String(), 'odds_id': 1, 'odds': {'ML:1': home, 'ML:2': away},
+      'matchday': !ko.isBefore(_week) && ko.isBefore(_week.add(const Duration(days: 14))) && _day(day).weekday >= 5 ? 1 + (_index(_week) ~/ 7) % 8 + (ko.isBefore(_week.add(const Duration(days: 7))) ? 0 : 1) : null,
+      'favorite': (_s['favs'] as List).contains(id), 'pick': _pick(id, over ? score : null),
       if (full) ...{'factors': f, 'model': 'simulation', 'has_draw': false, 'home_form': <dynamic>[], 'away_form': <dynamic>[], 'h2h': <dynamic>[], 'table': <dynamic>[]},
     };
   }
@@ -271,7 +273,7 @@ class DemoBackend extends Backend {
     _s['weekly'] = key;
     final created = DateTime.tryParse('${me['created_at']}');
     if (created == null || !created.toUtc().isBefore(week) || _balance >= 20000) return;
-    final add = min(1000, 20000 - _balance);
+    final add = min(100, 20000 - _balance);
     if (add > 0) _move('weekly', add, key);
   }
 
@@ -318,8 +320,9 @@ class DemoBackend extends Backend {
         if (town.length > 80) throw const ApiError('INVALID_INPUT');
         if (_s['me'] == null) {
           _s['me'] = {'id': 'me', 'pseudo': a['p_pseudo'], 'locale': a['p_locale'], 'country': country, 'city': town.isEmpty ? null : town, 'visibility': 'friends', 'share_activity': false, 'daily_limit': 2000, 'paused_until': null,
-            'notif': {'invite': true, 'result': true, 'weekly': true, 'friend': true}, 'fav_competitions': a['p_competitions'], 'created_at': now.toUtc().toIso8601String()};
-          _move('welcome', 10000);
+            'notif': {'invite': true, 'result': true, 'weekly': true, 'friend': true}, 'fav_competitions': a['p_competitions'], 'created_at': now.toUtc().toIso8601String(),
+            'residence_changed_at': now.toUtc().toIso8601String()};
+          _move('welcome', 1000);
         }
         return _run('me', const {});
       case 'update_settings':
@@ -370,6 +373,7 @@ class DemoBackend extends Backend {
         if (!favs.remove(id)) favs.add(id);
         return favs.contains(id);
       case 'place_ticket': return _place(a, now);
+      case 'place_slip': return _slip(a, now);
       case 'my_tickets':
         return (_s['tickets'] as List).cast<Json>().reversed.where((t) => a['p_before'] == null && (a['p_open'] == null || (t['status'] == 'pending') == a['p_open'])).toList();
       case 'my_ledger': return a['p_before'] == null ? (_s['ledger'] as List).reversed.toList() : <dynamic>[];
@@ -378,7 +382,7 @@ class DemoBackend extends Backend {
         if (f == null || f['matchday'] == null) throw const ApiError('NOT_FOUND');
         if (f['status'] != 'scheduled' || !localDate(f).isAfter(now)) throw const ApiError('MARKET_CLOSED');
         for (final score in [a['p_home'], a['p_away']]) {
-          if (score is! int || score < 0 || score > 20) throw const ApiError('INVALID_INPUT');
+          if (score is! int || score < 0 || score > 300) throw const ApiError('INVALID_INPUT');
         }
         final old = (_s['picks'] as Json)[f['id']] as Json?;
         if (old != null && old['version'] != a['p_version']) throw const ApiError('VERSION_CONFLICT');
@@ -459,6 +463,32 @@ class DemoBackend extends Backend {
         return null;
       default: throw const ApiError('DEMO_ONLY');
     }
+  }
+
+  Json _slip(Json a, DateTime now) {
+    final mode = '${a['p_mode'] ?? ''}', raw = a['p_selections'];
+    if (!const {'single', 'multiple', 'combo'}.contains(mode) || a['p_idempotency_key'] == null) throw const ApiError('INVALID_INPUT');
+    if (raw is! List) throw const ApiError('INVALID_INPUT');
+    if (mode == 'single' && raw.length != 1) throw const ApiError('INVALID_SELECTIONS');
+    if (mode != 'single' && (raw.length < 2 || raw.length > 5)) throw const ApiError('INVALID_SELECTIONS');
+    if (mode != 'multiple') {
+      final t = _place(a, now);
+      return {'mode': mode, 'stake': a['p_stake'], 'potential': t['potential'], 'tickets': [t]};
+    }
+    final stake = a['p_stake'];
+    if (stake is! int) throw const ApiError('INVALID_STAKE');
+    final tickets = (_s['tickets'] as List).length, ledger = (_s['ledger'] as List).length;
+    final placed = <Json>[];
+    try {
+      for (final (i, s) in raw.indexed) {
+        placed.add(_place({'p_stake': stake, 'p_selections': [s], 'p_idempotency_key': '${a['p_idempotency_key']}-$i'}, now));
+      }
+    } catch (_) {
+      (_s['tickets'] as List).removeRange(tickets, (_s['tickets'] as List).length);
+      (_s['ledger'] as List).removeRange(ledger, (_s['ledger'] as List).length);
+      rethrow;
+    }
+    return {'mode': 'multiple', 'stake': stake * raw.length, 'potential': placed.fold<int>(0, (n, t) => n + (t['potential'] as num).toInt()), 'tickets': placed};
   }
 
   Json _place(Json a, DateTime now) {

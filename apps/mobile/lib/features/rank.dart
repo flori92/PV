@@ -9,6 +9,7 @@ import '../core/state.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
 
+
 /// Score prévu pour un match classé : gratuit, modifiable jusqu'au coup d'envoi.
 class ScorePicker extends ConsumerStatefulWidget {
   const ScorePicker(this.f, {super.key, this.teams = false});
@@ -57,10 +58,15 @@ class _ScorePickerState extends ConsumerState<ScorePicker> {
       if (widget.teams) Crest(team, size: 36, logo: logo),
       Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(team, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: t.labelMedium)),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        IconButton(icon: const Icon(Icons.remove_circle_outline), tooltip: tr('Un but de moins pour $team', 'One fewer goal for $team'), onPressed: v == 0 ? null : () => setState(() { set(v - 1); dirty = true; })),
+        IconButton(icon: const Icon(Icons.remove_circle_outline), tooltip: tr('Un point de moins pour $team', 'One fewer point for $team'), onPressed: v == 0 ? null : () => setState(() { set(v - 1); dirty = true; })),
         SizedBox(width: 34, child: Semantics(liveRegion: true, child: Text('$v', textAlign: TextAlign.center, style: t.headlineMedium!.copyWith(fontFeatures: tabular)))),
-        IconButton(icon: const Icon(Icons.add_circle_outline), tooltip: tr('Un but de plus pour $team', 'One more goal for $team'), onPressed: v == 20 ? null : () => setState(() { set(v + 1); dirty = true; })),
+        IconButton(icon: const Icon(Icons.add_circle_outline), tooltip: tr('Un point de plus pour $team', 'One more point for $team'), onPressed: v >= 300 ? null : () => setState(() { set(v + 1); dirty = true; })),
       ]),
+      TextButton(onPressed: () async {
+        final typed = await askText(context, team, label: tr('Score', 'Score'), initial: '$v', ok: tr('OK', 'OK'), max: 3);
+        final n = int.tryParse(typed ?? '');
+        if (n != null && n >= 0 && n <= 300) setState(() { set(n); dirty = true; });
+      }, child: Text(tr('Saisir', 'Enter'))),
     ]));
     return Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [Icon(Icons.emoji_events, size: 18, color: context.pv.gold), const SizedBox(width: 6), Expanded(child: Text(widget.teams ? f.competition : tr('Match classé : ton score', 'Ranked match: your score'), style: t.titleSmall)),
@@ -103,7 +109,7 @@ class _RankPageState extends ConsumerState<RankPage> {
           const SizedBox(height: 10),
           SizedBox(height: 52, child: ListView(scrollDirection: Axis.horizontal, children: [for (final n in days) Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(label: Text(tr('Journée $n', 'Matchday $n')), selected: n == md, onSelected: (_) => setState(() => matchday = n)))])),
           const SizedBox(height: 10),
-          if (list.isEmpty) EmptyState(Icons.hourglass_empty, tr('Sélection en préparation', 'Selection in progress'), tr('Jusqu’à 5 matchs classés sont choisis chaque semaine.', 'Up to 5 ranked matches are chosen each week.')),
+          if (list.isEmpty) EmptyState(Icons.hourglass_empty, tr('Sélection en préparation', 'Selection in progress'), tr('Jusqu’à 5 matchs classés sont choisis chaque semaine, tous sports confondus.', 'Up to 5 ranked matches are chosen each week, across every sport.')),
           for (final f in list) Padding(padding: const EdgeInsets.only(bottom: 12), child: ScorePicker(f, teams: true, key: ValueKey(f.id))),
         ]);
       })]),
@@ -121,7 +127,7 @@ class _RankPageState extends ConsumerState<RankPage> {
           if (rows.isEmpty) return EmptyState(Icons.leaderboard_outlined, tr('Personne au classement', 'Nobody ranked yet'), tr('Les points arrivent avec les premiers résultats classés.', 'Points arrive with the first ranked results.'));
           final me = rows.where((r) => r['me'] == true).firstOrNull;
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (me != null) ...[_Pinned(me, board['players'] as int), const SizedBox(height: 12)],
+            if (me != null) ...[_Pinned(me, board['players'] as int, scope), const SizedBox(height: 12)],
             Card(child: Column(children: [for (final r in rows) _Row(r['rank'] as int, r['user'] as Json, '${r['points']} pts',
                 [if (scope == 'city' && r['city'] != null) r['city'] as String, tr('${r['exacts']} exacts', '${r['exacts']} exact'), percent(r['hits'] as int, r['played'] as int), if (r['eligible'] != true) tr('provisoire', 'provisional')].join(' · '), r['me'] == true)])),
             const SizedBox(height: 10),
@@ -134,9 +140,10 @@ class _RankPageState extends ConsumerState<RankPage> {
 }
 
 class _Pinned extends StatelessWidget {
-  const _Pinned(this.r, this.players);
+  const _Pinned(this.r, this.players, this.scope);
   final Json r;
   final int players;
+  final String scope;
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(16, 12, 8, 12), decoration: BoxDecoration(color: violet, borderRadius: BorderRadius.circular(12)),
@@ -145,7 +152,7 @@ class _Pinned extends StatelessWidget {
         Text(tr('Ma place', 'My position'), style: context.text.bodyMedium!.copyWith(color: Colors.white)),
         Text(tr('${ordinal(r['rank'] as int)} sur $players, ${r['points']} points', '${ordinal(r['rank'] as int)} of $players, ${r['points']} points'), style: context.text.titleLarge!.copyWith(color: Colors.white))])),
       IconButton(color: Colors.white, tooltip: tr('Partager mon classement', 'Share my position'), icon: const Icon(Icons.share_outlined), onPressed: () => SharePlus.instance.share(ShareParams(
-          text: tr('Je suis ${ordinal(r['rank'] as int)} au VibeRank avec ${r['points']} points. Tu fais mieux ? PredVibe, jeu gratuit de pronostics, 18+.', 'I am ${ordinal(r['rank'] as int)} on VibeRank with ${r['points']} points. Can you beat that? PredVibe, free prediction game, 18+.')))),
+          text: tr('Je suis ${ordinal(r['rank'] as int)} au VibeRank (${switch (scope) { 'friends' => 'amis', 'country' => 'pays', 'city' => 'ville', 'continent' => 'continent', _ => 'général' }}) avec ${r['points']} points. Tu fais mieux ? PredVibe, jeu gratuit de pronostics, 18+.', 'I am ${ordinal(r['rank'] as int)} on VibeRank (${switch (scope) { 'friends' => 'friends', 'country' => 'country', 'city' => 'city', 'continent' => 'continent', _ => 'global' }}) with ${r['points']} points. Can you beat that? PredVibe, free prediction game, 18+.')))),
     ]),
   );
 }
