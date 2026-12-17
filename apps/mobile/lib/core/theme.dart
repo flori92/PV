@@ -51,6 +51,8 @@ ThemeData buildTheme(Brightness b) {
   final radius = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
 
   return ThemeData(
+    // Effet tactile sans chargement du shader InkSparkle sur les terminaux modestes.
+    splashFactory: InkRipple.splashFactory,
     brightness: b, colorScheme: scheme, scaffoldBackgroundColor: scheme.surface, fontFamily: 'Inter', extensions: [pv],
     textTheme: TextTheme(
       displaySmall: title(32), headlineMedium: title(26), headlineSmall: title(22), titleLarge: title(18), titleMedium: body(16, FontWeight.w600),

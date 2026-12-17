@@ -12,6 +12,19 @@ import 'hero.dart';
 
 String utcDay(DateTime local) => DateTime(local.year, local.month, local.day).toUtc().toIso8601String();
 
+/// Le serveur trie déjà par coup d’envoi. Conserver cet ordre dans chaque groupe.
+List<Fixture> upcomingMatches(Iterable<Fixture> matches, Iterable<Object?> competitions) {
+  final favorites = competitions.toSet();
+  final priority = <Fixture>[], other = <Fixture>[];
+  for (final f in matches) {
+    if (!f.open) continue;
+    final group = f.favorite || favorites.contains(f.competitionId) ? priority : other;
+    if (group.length < 4) group.add(f);
+    if (priority.length == 4) break;
+  }
+  return [...priority, ...other.take(4 - priority.length)];
+}
+
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
   @override
@@ -30,11 +43,7 @@ class HomePage extends ConsumerWidget {
         Read(query('home_hero'), rows: 2, (context, d) => HeroCarousel(((d as Json)['cards'] as List).cast<Json>())),
         SectionTitle(tr('Prochains matchs', 'Next matches'), action: tr('Tout voir', 'See all'), onAction: () => context.go('/matches')),
         Read(query('list_fixtures', {'p_from': utcDay(today), 'p_to': utcDay(today.add(const Duration(days: 8)))}), rows: 2, (context, d) {
-          final all = fixtures(d).where((f) => f.open).toList();
-          final favs = (me?['fav_competitions'] as List?) ?? const [];
-          // Favoris d'abord, sans masquer le reste s'il n'y en a pas.
-          final mine = all.where((f) => f.favorite || favs.contains(f.competitionId)).toList();
-          final show = (mine.isEmpty ? all : mine).take(4);
+          final show = upcomingMatches(fixtures(d), (me?['fav_competitions'] as List?) ?? const []);
           if (show.isEmpty) return EmptyState(Icons.event_busy_outlined, tr('Aucun match ouvert', 'No open matches'), tr('Le calendrier se met à jour plusieurs fois par jour.', 'The calendar updates several times a day.'));
           return Column(children: [for (final f in show) Padding(padding: const EdgeInsets.only(bottom: 12), child: MatchCard(f, showDay: true))]);
         }),

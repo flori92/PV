@@ -25,7 +25,7 @@ Future<void> main() async {
   await initializeDateFormatting();
   final prefs = await SharedPreferences.getInstance();
   if (isDemo) return runApp(const MaterialApp(home: Scaffold(body: Center(child: Text('Compiler avec SUPABASE_URL et SUPABASE_KEY.')))));
-  final api = await SupabaseBackend.start();
+  final api = await startBackend(prefs);
   runApp(ProviderScope(retry: (_, _) => null, overrides: [prefsProvider.overrideWithValue(prefs), backendProvider.overrideWithValue(api)],
       child: MaterialApp(title: 'PredVibe Admin', debugShowCheckedModeBanner: false, theme: buildTheme(Brightness.light), darkTheme: buildTheme(Brightness.dark), locale: const Locale('fr'), supportedLocales: const [Locale('fr')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates, home: const _Gate())));

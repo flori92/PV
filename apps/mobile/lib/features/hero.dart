@@ -58,6 +58,7 @@ class _HeroCarouselState extends ConsumerState<HeroCarousel> {
   Widget build(BuildContext context) {
     ref.listen(settingsProvider, (_, _) => _schedule());
     final scale = MediaQuery.textScalerOf(context).scale(1), n = widget.cards.length;
+    if (n == 0) return const SizedBox.shrink();
     return Column(children: [
       SizedBox(
         height: 216 * scale.clamp(1, 2.2),
@@ -74,20 +75,23 @@ class _HeroCarouselState extends ConsumerState<HeroCarousel> {
   }
 }
 
-class _HeroCard extends StatelessWidget {
+class _HeroCard extends ConsumerWidget {
   const _HeroCard(this.c);
   final Json c;
 
   String _in(DateTime k) {
-    final m = k.difference(DateTime.now()).inMinutes;
+    final remaining = k.difference(DateTime.now());
+    if (remaining <= Duration.zero) return tr('En attente de mise à jour', 'Scheduled start has passed');
+    final m = remaining.inMinutes;
     if (m < 60) return tr('dans ${max(1, m)} min', 'in ${max(1, m)} min');
     if (m < 1440) return tr('dans ${m ~/ 60} h', 'in ${m ~/ 60} h');
     return tr('dans ${plural(m ~/ 1440, 'jour', 'jours', '', '')}', 'in ${plural(m ~/ 1440, '', '', 'day', 'days')}');
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = context.text, f = c['fixture'] == null ? null : Fixture(c['fixture'] as Json), done = c['done'] as int? ?? 0, open = c['open'] as int? ?? 0;
+    f?.watchExpiry(ref);
     final (String tag, String title, String sub, String cta) = switch (c['kind']) {
       'live' => (f!.liveLabel, '${f.home} – ${f.away}', '${f.competition}${f.liveDetail.isEmpty ? '' : ' · ${f.liveDetail}'}', tr('Suivre le match', 'Follow the match')),
       'match' => (tr('À la une · ${f!.competition}', 'Featured · ${f.competition}'), '${f.home} – ${f.away}', '${dayLabel(f.kickoff)}, ${hour(f.kickoff)} · ${_in(f.kickoff)}', tr('Voir la rencontre', 'See the match')),

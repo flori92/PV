@@ -28,7 +28,9 @@ Budget : 0 FCFA de données. Chaque source a un statut, modifiable par le supera
 
 - Interrogé uniquement pendant les matchs. Quota : ralenti à 80 %, réservé aux résultats à 90 %, arrêté à 100 %.
 - « En direct » s'affiche seulement si la donnée a moins de 3 minutes. Sinon « Score différé » avec l'heure, ou « Direct indisponible ».
-- Un score en direct ne règle jamais un ticket. Un but manquant n'est jamais lu comme 0-0.
+- Un score en direct ne règle jamais un ticket. Les deux valeurs doivent être des entiers de 0 à 300. Une paire incomplète ou invalide est transmise comme inconnue. Un vrai 0–0 reste affichable.
+- Le mobile vérifie aussi l’âge du relevé en cache. Une date absente, future ou vieille d’au moins trois minutes désactive la mention « En direct ».
+- À minuit UTC, si deux dates attendent des résultats, le connecteur API-Football alterne entre elles à raison d’un appel toutes les 30 minutes au maximum.
 - Un match n'est rapproché entre deux sources que si l'heure et les deux clubs concordent sans ambiguïté.
 - Deux scores finaux différents suspendent le règlement et ouvrent une demande de validation.
 
@@ -64,7 +66,7 @@ La clé partagée `123` sert aux essais. Elle répond `HTTP 429` après une diza
 | Journée terminée depuis moins de 4 jours | 24 h |
 | Reste de la saison | 10 jours |
 
-`AET` et `PEN` ne sont jamais réglés automatiquement, car le score inclut la prolongation.
+Pour TheSportsDB, les résultats après prolongation ou tirs au but ne déclenchent pas de règlement automatique en football, rugby et handball. Une autre source peut fournir le score du temps réglementaire. Les marchés à deux issues des autres sports incluent les prolongations.
 
 ## Multiplicateurs
 

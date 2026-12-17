@@ -44,8 +44,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   Future<void> _signOut() async {
+    final prefs = ref.read(prefsProvider);
     await ref.read(backendProvider).signOut();
-    await clearCache(ref.read(prefsProvider));
+    await clearCache(prefs);
   }
 
   Future<void> _delete(String pseudo) async {

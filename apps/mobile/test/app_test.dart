@@ -12,12 +12,16 @@ import 'package:predvibe/core/l10n.dart';
 import 'package:predvibe/core/state.dart';
 import 'package:predvibe/core/theme.dart';
 import 'package:predvibe/core/widgets.dart';
+import 'package:predvibe/features/home.dart';
+import 'package:predvibe/features/matches.dart';
 import 'package:predvibe/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Serveur simulé avec pannes commandées.
 class FlakyBackend extends DemoBackend {
   FlakyBackend(super.prefs);
+  @override
+  String? cacheOwner;
   final fail = <String, ApiError>{};
   final calls = <(String, Json)>[];
   @override
@@ -86,6 +90,30 @@ void main() {
     expect(selectionName('HC4.5:1', 'Lions', 'Aigles'), 'Lions +4,5');
     expect(selectionName('ML:2', 'Lions', 'Aigles'), 'Aigles');
     expect(selectionName('OU215.5:O', 'Lions', 'Aigles'), 'Plus de 215,5');
+  });
+
+  test('accueil : favoris prioritaires puis autres matchs ouverts, sans doublons', () {
+    Fixture match(int id, {bool open = true}) => Fixture({
+      'id': '$id', 'competition_id': id, 'favorite': id == 4, 'status': 'scheduled',
+      'kickoff': DateTime.now().add(Duration(days: id)).toIso8601String(), 'open': open,
+    });
+    final matches = [match(1), match(2, open: false), match(3), match(4), match(5), match(6)];
+    expect(upcomingMatches(matches, [2, 3]).map((f) => f.id), ['3', '4', '1', '5']);
+    expect(searchKey('  Saint-Étienne  '), 'saint etienne');
+    expect(searchKey('Mönchengladbach'), 'monchengladbach');
+  });
+
+  testWidgets('calendrier : filtrer par statut puis revenir aux matchs du jour choisi', (t) async {
+    await boot(t);
+    await tomorrow(t);
+    await t.tap(find.byTooltip('Filtrer par statut'));
+    await settle(t);
+    await t.tap(find.widgetWithText(CheckedPopupMenuItem<MatchFilter>, 'Terminés'));
+    await settle(t);
+    expect(find.text('Aucun match pour ce statut'), findsOneWidget);
+    await t.tap(find.text('Tous les statuts'));
+    await settle(t);
+    expect(find.byType(MatchCard), findsWidgets);
   });
 
   testWidgets('basketball : deux issues, pas de match nul, filtre par sport', (t) async {
@@ -161,8 +189,8 @@ void main() {
   });
 
   test('AC09 : lecture hors ligne depuis la dernière copie horodatée', () async {
-    SharedPreferences.setMockInitialValues({'cache:my_squads:{}': jsonEncode({'at': '2026-12-17T10:00:00.000', 'data': [1]})});
-    final prefs = await SharedPreferences.getInstance(), api = FlakyBackend(prefs)..fail['my_squads'] = const ApiError('OFFLINE')..fail['feed'] = const ApiError('OFFLINE');
+    SharedPreferences.setMockInitialValues({'cache:v2:player:my_squads:{}': jsonEncode({'at': '2026-12-17T10:00:00.000', 'data': [1]})});
+    final prefs = await SharedPreferences.getInstance(), api = FlakyBackend(prefs)..cacheOwner = 'player'..fail['my_squads'] = const ApiError('OFFLINE')..fail['feed'] = const ApiError('OFFLINE');
     final c = ProviderContainer(retry: (_, _) => null, overrides: [prefsProvider.overrideWithValue(prefs), backendProvider.overrideWithValue(api)]);
     addTearDown(c.dispose);
     final sub = c.listen(readProvider(query('my_squads')), (_, _) {});
@@ -173,6 +201,63 @@ void main() {
     final s2 = c.listen(readProvider(query('feed')), (_, _) {});
     await expectLater(c.read(readProvider(query('feed')).future), throwsA(isA<ApiError>()));
     s2.close();
+  });
+
+  test('cache : aucun accès croisé, cache corrompu écarté, administration exclue', () async {
+    SharedPreferences.setMockInitialValues({
+      'cache:v2:a:my_squads:{}': jsonEncode({'at': '2026-12-17T10:00:00Z', 'data': ['privé']}),
+      'cache:v2:b:feed:{}': '{',
+      'cache:v2:b:admin_me:{}': jsonEncode({'at': '2026-12-17T10:00:00Z', 'data': {'role': 'support'}}),
+    });
+    final prefs = await SharedPreferences.getInstance(), api = FlakyBackend(prefs)..cacheOwner = 'b';
+    final c = ProviderContainer(retry: (_, _) => null, overrides: [prefsProvider.overrideWithValue(prefs), backendProvider.overrideWithValue(api)]);
+    addTearDown(c.dispose);
+    final session = c.listen(sessionProvider, (_, _) {});
+    addTearDown(session.close);
+    await c.read(sessionProvider.future).timeout(const Duration(seconds: 2));
+    for (final fn in ['my_squads', 'feed', 'admin_me']) {
+      api.fail[fn] = const ApiError('OFFLINE');
+      final sub = c.listen(readProvider(query(fn)), (_, _) {});
+      await expectLater(c.read(readProvider(query(fn)).future).timeout(const Duration(seconds: 2)), throwsA(isA<ApiError>().having((e) => e.offline, 'offline', true)));
+      sub.close();
+    }
+    expect(prefs.containsKey('cache:v2:b:feed:{}'), isFalse);
+    expect(prefs.containsKey('cache:v2:a:my_squads:{}'), isTrue);
+  });
+
+  testWidgets('ticket : clé stable, réponse tardive et déconnexion', (t) async {
+    final api = await boot(t);
+    final c = ProviderScope.containerOf(t.element(find.byType(PredVibeApp)));
+    final slip = c.read(slipProvider.notifier);
+    slip.toggle(Pick('id', 'A', 'B', DateTime.now().add(const Duration(days: 1)), '1N2:1', 2, 1));
+    final old = c.read(slipProvider);
+    slip.stake(100);
+    expect(c.read(slipProvider).key, old.key);
+    slip.stake(250);
+    slip.clearIfUnchanged(old);
+    expect(c.read(slipProvider).picks, hasLength(1));
+    await api.signOut();
+    await settle(t);
+    expect(c.read(slipProvider).picks, isEmpty);
+  });
+
+  testWidgets('démo : un seul débit par clé et trois tickets par match', (t) async {
+    final api = await boot(t);
+    final now = DateTime.now();
+    final f = fixtures(await api.rpc('list_fixtures', {'p_from': now.toIso8601String(), 'p_to': now.add(const Duration(days: 2)).toIso8601String()})).firstWhere((f) => f.open);
+    final pick = {'fixture': f.id, 'key': f.odds.keys.first, 'odds_id': f.oddsId};
+    Future<dynamic> play(String id, {int stake = 100, int count = 1}) => api.rpc('place_ticket', {
+      'p_stake': stake, 'p_idempotency_key': id, 'p_selections': List.filled(count, pick),
+    });
+    Matcher code(String value) => throwsA(isA<ApiError>().having((e) => e.code, 'code', value));
+    await expectLater(play('repeated', count: 2), code('INVALID_SELECTIONS'));
+    await expectLater(play('invalid', stake: 99), code('INVALID_STAKE'));
+    expect(await play('first'), await play('first'));
+    await expectLater(play('first', stake: 200), code('IDEMPOTENCY_CONFLICT'));
+    await play('second');
+    await play('third');
+    await expectLater(play('fourth'), code('LIMIT_REACHED'));
+    expect((await api.rpc('me', {}) as Json)['balance'], 9700);
   });
 
   testWidgets('carrousel : balayage, arrêt si animations réduites, route', (t) async {
@@ -219,10 +304,20 @@ void main() {
 
   test('direct : libellé honnête selon la fraîcheur', () {
     appLang = 'fr';
-    Fixture f(bool fresh, int? h) => Fixture({'status': 'live', 'home_score': h, 'away_score': h, 'live': {'fresh': fresh, 'minute': '62', 'at': '2026-12-19T15:00:00Z'}});
+    Fixture f(bool fresh, int? h) => Fixture({'status': 'live', 'home_score': h, 'away_score': h, 'live': {'fresh': fresh, 'minute': '62', 'at': DateTime.now().toUtc().toIso8601String()}});
     expect(f(true, 1).liveLabel, 'En direct · 62’');
     expect(f(false, 1).liveLabel, 'Score différé');
     expect(f(true, null).liveLabel, 'Direct indisponible');
+    final now = DateTime.utc(2026, 12, 17, 18);
+    Fixture at(int seconds, {int? away = 0}) => Fixture({
+      'status': 'live', 'home_score': 1, 'away_score': away,
+      'live': {'fresh': true, 'at': now.subtract(Duration(seconds: seconds)).toIso8601String()},
+    });
+    expect(at(179).freshAt(now), isTrue);
+    expect(at(180).freshAt(now), isFalse);
+    expect(at(-1).freshAt(now), isFalse);
+    expect(at(10, away: null).homeScore, isNull);
+    expect(at(10, away: null).liveLabel, 'Direct indisponible');
   });
 
   testWidgets('score classé : enregistrement puis modification versionnée', (t) async {
@@ -239,6 +334,9 @@ void main() {
     expect(find.textContaining('modifiable jusqu’au coup d’envoi'), findsOneWidget);
     final call = api.calls.lastWhere((c) => c.$1 == 'put_pick').$2;
     expect((call['p_home'], call['p_away'], call['p_version']), (1, 0, null));
+    await expectLater(api.rpc('put_pick', call), throwsA(isA<ApiError>().having((e) => e.code, 'code', 'VERSION_CONFLICT')));
+    final updated = await api.rpc('put_pick', {...call, 'p_home': 2, 'p_version': 1}) as Json;
+    expect((updated['home'], updated['version']), (2, 2));
   });
 
   // AC11 : aucun débordement sur petit écran, texte à 200 %, deux thèmes, deux langues.

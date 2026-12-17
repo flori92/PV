@@ -46,6 +46,7 @@ class ApiError implements Exception {
     'UNDERAGE' => tr('PredVibe est réservé aux personnes de 18 ans et plus.', 'PredVibe is for people aged 18 and over.'),
     'PSEUDO_TAKEN' => tr('Ce pseudo est déjà pris.', 'This username is taken.'),
     'INVALID_PSEUDO' => tr('3 à 20 caractères : lettres, chiffres, point, tiret.', '3 to 20 characters: letters, digits, dot, dash.'),
+    'IDEMPOTENCY_CONFLICT' => tr('Ce reçu correspond à un autre ticket. Vérifie ton historique.', 'This receipt belongs to another ticket. Check your history.'),
     'INVALID_STAKE' => tr('Choisis entre 100 et 1 000 VC.', 'Choose between 100 and 1,000 VC.'),
     'INVALID_CONFIRMATION' => tr('Le pseudo ne correspond pas.', 'The username does not match.'),
     'INVITE_INVALID' => tr('Code inconnu, expiré ou révoqué.', 'Unknown, expired or revoked code.'),
@@ -71,7 +72,8 @@ class ApiError implements Exception {
 }
 
 abstract class Backend {
-  Stream<bool> get signedIn;
+  Stream<String?> get sessions;
+  String? get cacheOwner => null;
   String? get email;
 
   /// Faux quand l'adresse doit encore être confirmée par e-mail.
@@ -100,9 +102,12 @@ class SupabaseBackend extends Backend {
   SupabaseClient get _c => Supabase.instance.client;
 
   @override
-  Stream<bool> get signedIn => _c.auth.onAuthStateChange.map((e) {
+  String? get cacheOwner => _c.auth.currentUser?.id;
+
+  @override
+  Stream<String?> get sessions => _c.auth.onAuthStateChange.map((e) {
     if (e.event == AuthChangeEvent.passwordRecovery) recovering = true;
-    return e.session != null;
+    return e.session?.user.id;
   }).distinct();
   @override
   String? get email => _c.auth.currentUser?.email;
@@ -164,10 +169,18 @@ class _SecureStorage extends LocalStorage {
   Future<void> removePersistedSession() => _s.delete(key: _k);
 }
 
-Future<Backend> startBackend(SharedPreferences prefs) async => isDemo ? DemoBackend(prefs) : await SupabaseBackend.start();
+Future<Backend> startBackend(SharedPreferences prefs) async {
+  // Les anciennes entrées partagées ne peuvent pas être attribuées à un compte.
+  for (final key in prefs.getKeys().where((k) => k.startsWith('cache:') && !k.startsWith('cache:v2:')).toList()) {
+    await prefs.remove(key);
+  }
+  return isDemo ? DemoBackend(prefs) : await SupabaseBackend.start();
+}
 
 final prefsProvider = Provider<SharedPreferences>((_) => throw UnimplementedError());
 final backendProvider = Provider<Backend>((_) => throw UnimplementedError());
+
+final sessionProvider = StreamProvider<String?>((ref) => ref.watch(backendProvider).sessions.distinct());
 
 /// Réponse et heure de la donnée ; [offline] quand elle vient du cache.
 class Loaded {
@@ -183,17 +196,39 @@ Query query(String fn, [Json args = const {}]) => (fn: fn, args: jsonEncode(args
 /// Toutes les lectures passent ici : réseau d'abord, dernière copie connue en secours.
 final readProvider = FutureProvider.autoDispose.family<Loaded, Query>((ref, q) async {
   final prefs = ref.watch(prefsProvider);
-  final key = 'cache:${q.fn}:${q.args}';
+  final api = ref.watch(backendProvider);
+  ref.watch(sessionProvider);
+  final owner = api.cacheOwner;
+  final key = owner == null || q.fn.startsWith('admin_') ? null : 'cache:v2:$owner:${q.fn}:${q.args}';
   try {
-    final data = await ref.watch(backendProvider).rpc(q.fn, jsonDecode(q.args) as Json);
+    final data = await api.rpc(q.fn, jsonDecode(q.args) as Json);
     final now = DateTime.now();
-    if (!isDemo) await prefs.setString(key, jsonEncode({'at': now.toIso8601String(), 'data': data}));
+    if (key != null && ref.mounted && owner == api.cacheOwner) {
+      try {
+        await prefs.setString(key, jsonEncode({'at': now.toUtc().toIso8601String(), 'data': data}));
+      } on Exception {
+        // Une erreur de stockage ne doit pas masquer une réponse serveur valide.
+      }
+    }
     return Loaded(data, now);
   } on ApiError catch (e) {
-    final hit = e.offline ? prefs.getString(key) : null;
-    if (hit == null) rethrow;
-    final c = jsonDecode(hit) as Json;
-    return Loaded(c['data'], DateTime.parse(c['at'] as String), offline: true);
+    if (key == null || !ref.mounted || owner != api.cacheOwner) rethrow;
+    if (!e.offline) {
+      if (e.code == 'FORBIDDEN' || e.code == 'NOT_FOUND' || e.code == 'SUSPENDED') await prefs.remove(key);
+      rethrow;
+    }
+    final hit = prefs.get(key);
+    if (hit is! String) rethrow;
+    try {
+      final c = jsonDecode(hit);
+      if (c is Json && c.containsKey('data') && c['at'] is String) {
+        return Loaded(c['data'], DateTime.parse(c['at'] as String).toLocal(), offline: true);
+      }
+    } on FormatException {
+      // Un cache tronqué se reconstruit à la prochaine connexion.
+    }
+    await prefs.remove(key);
+    rethrow;
   }
 });
 

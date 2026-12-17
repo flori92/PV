@@ -13,7 +13,7 @@ Jeu social gratuit de pronostics sportifs, réservé aux adultes. Jetons virtuel
 | `apps/mobile/lib` | App joueur. `core` : API, état, thème, textes FR/EN. `features` : un fichier par domaine |
 | `apps/mobile/lib/admin` | Back-office Flutter web, compilé à part, absent de l'app joueur |
 | `supabase/migrations` | Tables, moteur de jeu, API, administration, tâches planifiées |
-| `supabase/functions/sync` | Connecteur TheSportsDB |
+| `supabase/functions/sync` | Calendriers, résultats, suivi en direct et gestion des quotas des six connecteurs |
 | `tools` | Serveur local de développement et recette automatisée du serveur |
 | `docs` | Mise en production, exploitation, sources de données, écarts avec le cahier |
 
@@ -37,6 +37,10 @@ flutter run
 ```
 
 ## Vérifier
+
+Pour tester les connecteurs sans base de données, clé API ou accès réseau, lancer `node --test tools/connectors.test.ts` depuis la racine. Les réponses HTTP et les appels au serveur sont simulés.
+
+La recette complète utilise une base locale jetable. La commande de réinitialisation recrée `pv_test` et efface son contenu.
 
 ```sh
 bash tools/reset_db.sh pv_test && cd tools && DATABASE_URL=postgres://postgres@127.0.0.1:5432/pv_test npm test

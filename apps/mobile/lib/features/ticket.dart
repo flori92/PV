@@ -45,7 +45,7 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
     try {
       final r = await ref.send('place_ticket', {'p_stake': s.stake, 'p_idempotency_key': s.key,
         'p_selections': [for (final p in s.picks) {'fixture': p.fixture, 'key': p.key, 'odds_id': p.oddsId}]}) as Json;
-      slip.clear();
+      slip.clearIfUnchanged(s);
       if (mounted) setState(() => receipt = r);
     } on ApiError catch (e) {
       // Le brouillon reste en place ; on ne prétend jamais que le ticket est enregistré.
@@ -72,7 +72,9 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
       return Padding(padding: pad, child: EmptyState(Icons.receipt_long_outlined, tr('Ticket vide', 'Empty ticket'), error?.toString() ?? tr('Touche un multiplicateur pour commencer.', 'Tap a multiplier to begin.')));
     }
     final over = s.factor > 20, left = (me?['daily_limit'] as int? ?? 2000) - (me?['staked_today'] as int? ?? 0);
-    final why = over ? const ApiError('LIMIT_REACHED', 'factor') : balance < s.stake ? const ApiError('INSUFFICIENT_COINS') : left < s.stake ? const ApiError('LIMIT_REACHED') : null;
+    final cached = ref.watch(meProvider).value?.offline == true;
+    final paused = DateTime.tryParse('${me?['paused_until']}')?.isAfter(DateTime.now()) ?? false;
+    final why = cached ? const ApiError('OFFLINE') : paused ? const ApiError('PAUSED') : over ? const ApiError('LIMIT_REACHED', 'factor') : balance < s.stake ? const ApiError('INSUFFICIENT_COINS') : left < s.stake ? const ApiError('LIMIT_REACHED') : null;
     Widget line(String k, String v, {bool strong = false}) => Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [Expanded(child: Text(k, style: t.bodyMedium!.copyWith(color: context.pv.muted))), Text(v, style: (strong ? t.titleLarge : t.titleSmall)!.copyWith(fontFeatures: tabular))]));
     return SingleChildScrollView(padding: pad, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Semantics(header: true, child: Text(s.picks.length == 1 ? tr('Pronostic simple', 'Single pick') : tr('Combiné de ${s.picks.length} matchs', '${s.picks.length}-match combo'), style: t.headlineSmall)), const SizedBox(height: 8),

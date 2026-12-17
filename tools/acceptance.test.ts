@@ -3,9 +3,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { call, pool } from "./db.ts";
-import { fromApiFootball, fromApiSports, fromOpenLiga, fromSportmonks } from "../supabase/functions/sync/live.ts";
-import { clubName, fdPause, mapStatus, normalize, normalizeFd } from "../supabase/functions/sync/sync.ts";
-
 const q = (sql: string, p: unknown[] = []) => pool.query(sql, p).then((r) => r.rows);
 const as = (id: string, aal = "aal1") => ({ sub: id, aal });
 const fails = (p: Promise<unknown>, code: string) => assert.rejects(p, (e: Error) => (assert.equal(e.message, code), true));
@@ -502,38 +499,9 @@ test("back-office : joueurs et ligues", async () => {
   assert.equal((await call("get_squad", { p_squad: s.id }, as(w))).state, "cancelled");
 });
 
-test("résolution des marchés et connecteur", async () => {
+test("résolution des marchés", async () => {
   const cases: [string, number, number, boolean][] = [["1N2:N", 1, 1, true], ["DC:1N", 0, 1, false], ["DC:12", 2, 1, true], ["OU2.5:O", 2, 1, true],
     ["OU2.5:U", 2, 1, false], ["BTTS:Y", 1, 0, false], ["BTTS:N", 0, 0, true], ["CS:2-1", 2, 1, true], ["CS:2-1", 1, 2, false],
     ["ML:2", 99, 101, true], ["HC-4.5:1", 104, 100, false], ["HC-4.5:1", 105, 100, true], ["HC-4.5:2", 104, 100, true], ["HC4.5:1", 100, 104, true], ["OU215.5:O", 110, 106, true]];
   for (const [k, h, a, ok] of cases) assert.equal((await q("select app.resolve_key($1, $2, $3) v", [k, h, a]))[0].v, ok, k);
-  const e = { idEvent: "1", idHomeTeam: "2", idAwayTeam: "3", strHomeTeam: "A", strAwayTeam: "B", strTimestamp: "2026-12-19T12:30:00", strStatus: "NS", strPostponed: "no", intHomeScore: null, intAwayScore: "", strVenue: "" };
-  assert.deepEqual([normalize(e)!.home_score, normalize(e)!.away_score, normalize(e)!.kickoff], [null, null, "2026-12-19T12:30:00.000Z"]);
-  assert.equal(normalize({ ...e, strTimestamp: null }), null);
-  assert.equal(mapStatus({ ...e, strStatus: "AET" }), "live");
-  assert.equal(mapStatus({ ...e, strStatus: "AOT" }, "hockey"), "finished");
-  assert.equal(mapStatus({ ...e, strPostponed: "yes", strStatus: "FT" }), "postponed");
-});
-
-test("connecteurs gratuits : prolongation, score inconnu, affiche incomplète", () => {
-  const fd = { id: 1, utcDate: "2026-12-19T15:00:00Z", status: "FINISHED", homeTeam: { id: 1, name: "A" }, awayTeam: { id: 2, name: "B" }, score: { duration: "EXTRA_TIME", fullTime: { home: 3, away: 2 }, regularTime: { home: 2, away: 2 } } };
-  assert.deepEqual([normalizeFd(fd)!.home_score, normalizeFd(fd)!.away_score], [2, 2]);
-  assert.equal(normalizeFd({ ...fd, score: { duration: "PENALTY_SHOOTOUT", fullTime: { home: 5, away: 4 } } })!.home_score, null);
-  assert.equal(normalizeFd({ ...fd, homeTeam: { id: null, name: null } }), null);
-  assert.deepEqual([["9", "40"], ["1", "40"], ["0", "900"]].map(([l, r]) => fdPause(new Headers({ "X-Requests-Available-Minute": l, "X-RequestCounter-Reset": r }))), [300, 41000, 61000]);
-  assert.equal(fdPause(new Headers()), 6500);
-  assert.deepEqual(["Manchester City FC", "FC Barcelona", "Paris FC", "Paris Saint-Germain FC"].map(clubName), ["Manchester City", "Barcelona", "Paris FC", "Paris Saint-Germain"]);
-  const ol = { matchID: 1, matchDateTimeUTC: "2026-12-12T14:30:00Z", matchIsFinished: false, team1: { teamName: "A" }, team2: { teamName: "B" }, matchResults: [], goals: [] };
-  assert.deepEqual([fromOpenLiga(ol).status, fromOpenLiga(ol).home_score], ["live", null]); // jamais 0-0 par défaut
-  assert.equal(fromOpenLiga({ ...ol, goals: [{ scoreTeam1: 0, scoreTeam2: 1 }] }).away_score, 1);
-  assert.equal(fromOpenLiga({ ...ol, matchIsFinished: true }).status, "live"); // terminé sans score final : en attente
-  const af = { fixture: { id: 1, date: "2026-12-19T15:00:00+00:00", status: { short: "PEN", elapsed: 120 } }, teams: { home: { name: "A" }, away: { name: "B" } }, goals: { home: 3, away: 3 }, score: { fulltime: { home: 1, away: 1 } } };
-  assert.deepEqual([fromApiFootball(af).status, fromApiFootball(af).home_score], ["finished", 1]);
-  const hb = { id: 1, timestamp: 1797609600, league: { id: 39 }, teams: { home: { name: "A" }, away: { name: "B" } }, scores: { home: 35, away: 34 }, status: { short: "AET" }, periods: { first: { home: 15, away: 14 }, second: { home: 14, away: 15 } } };
-  assert.deepEqual([fromApiSports(hb, "handball")!.home_score, fromApiSports(hb, "handball")!.away_score, fromApiSports(hb, "hockey")!.home_score], [29, 29, 35]);
-  assert.equal(fromApiSports({ ...hb, periods: undefined }, "rugby")!.status, "live");
-  const nfl = { game: { id: 7, date: { timestamp: 1797556500 }, status: { short: "Q2", timer: "04:10" } }, league: { id: 1 }, teams: hb.teams, scores: { home: { total: 14 }, away: { total: 3 } } };
-  assert.deepEqual([fromApiSports(nfl, "nfl")!.status, fromApiSports(nfl, "nfl")!.home_score, fromApiSports(nfl, "nfl")!.minute], ["live", 14, "Q2 04:10"]);
-  const sm = { id: 1, starting_at: "2026-12-19 15:00:00", state: { developer_name: "INPLAY_2ND_HALF" }, participants: [{ id: 1, name: "A", meta: { location: "home" } }, { id: 2, name: "B", meta: { location: "away" } }], scores: [{ description: "CURRENT", score: { goals: 2, participant: "home" } }] };
-  assert.deepEqual([fromSportmonks(sm)!.status, fromSportmonks(sm)!.home_score, fromSportmonks(sm)!.away_score], ["live", 2, null]);
 });

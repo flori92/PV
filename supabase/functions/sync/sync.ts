@@ -18,12 +18,22 @@ export function mapStatus(e: Raw, sport = "football"): string {
   if (["PST", "POST", "POSTPONED"].includes(s)) return "postponed";
   if (["CANC", "CANCELLED", "AWD", "WO"].includes(s)) return "cancelled";
   if (["ABD", "INT", "SUSP", "ABANDONED", "INTERRUPTED", "SUSPENDED"].includes(s)) return "interrupted";
-  // Ailleurs qu'au football, le marché « vainqueur » inclut la prolongation.
-  if (sport !== "football" && ["AOT", "AP", "AET", "PEN", "FT/OT", "AFTER OVER TIME"].includes(s)) return "finished";
+  // Seuls les sports avec marché vainqueur à deux issues incluent la prolongation.
+  if (["basketball", "hockey", "volleyball", "nfl", "baseball"].includes(sport) &&
+      ["AOT", "AP", "AET", "PEN", "FT/OT", "AFTER OVER TIME"].includes(s)) return "finished";
   // AET et PEN compris : le score inclut la prolongation, donc jamais de règlement automatique.
   return "live";
 }
 const score = (v: string | null) => (v !== null && /^\d{1,3}$/.test(v) ? Number(v) : null);
+
+// Une paire indivisible évite de combiner le score d'une équipe avec une ancienne
+// observation de l'autre. Les bornes sont celles de la table app.fixtures.
+export function scorePair(home: unknown, away: unknown) {
+  const valid = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= 300;
+  return valid(home) && valid(away)
+    ? { home_score: home, away_score: away }
+    : { home_score: null, away_score: null };
+}
 
 const badge = (u?: string | null) => (u ? `${u}/small` : null); // vignette de 250 px
 
@@ -38,8 +48,7 @@ export function normalize(e: Raw, sport = "football") {
     venue: e.strVenue || null,
     kickoff: kickoff.toISOString(),
     status: mapStatus(e, sport),
-    home_score: score(e.intHomeScore),
-    away_score: score(e.intAwayScore),
+    ...scorePair(score(e.intHomeScore), score(e.intAwayScore)),
   };
 }
 
@@ -60,7 +69,7 @@ export function clubName(n: string) {
   return s === "Paris" ? n : s; // Paris FC n'est pas le PSG
 }
 export function normalizeFd(m: FdMatch) {
-  if (!m.homeTeam?.id || !m.awayTeam?.id || !m.utcDate) return null; // affiche pas encore connue
+  if (!m.homeTeam?.id || !m.awayTeam?.id || !m.utcDate || !Number.isFinite(Date.parse(m.utcDate))) return null;
   // Après prolongation, seul le score du temps réglementaire compte ; absent, on ne règle pas.
   const regular = !m.score?.duration || m.score.duration === "REGULAR";
   const s = regular ? m.score?.fullTime : m.score?.regularTime;
@@ -70,7 +79,7 @@ export function normalizeFd(m: FdMatch) {
     home: { id: String(m.homeTeam.id), name: clubName(m.homeTeam.name ?? m.homeTeam.shortName ?? "?"), logo: m.homeTeam.crest ?? null },
     away: { id: String(m.awayTeam.id), name: clubName(m.awayTeam.name ?? m.awayTeam.shortName ?? "?"), logo: m.awayTeam.crest ?? null },
     venue: m.venue ?? null, kickoff: new Date(m.utcDate).toISOString(), status,
-    home_score: s?.home ?? null, away_score: s?.away ?? null,
+    ...scorePair(s?.home, s?.away),
   };
 }
 
@@ -85,7 +94,7 @@ export async function runSync(rpc: Rpc, keys: Keys, limit = 15) {
   const todo = (await rpc("worker_next", { p_limit: limit })) as Round[];
   let ok = 0;
   const failures: Record<string, number> = {};
-  for (const r of todo) {
+  for (const [index, r] of todo.entries()) {
     let pause = 3000;
     if ((failures[r.source] ?? 0) >= 3) continue; // coupe-circuit par source
     const fd = r.source === "football-data";
@@ -101,14 +110,22 @@ export async function runSync(rpc: Rpc, keys: Keys, limit = 15) {
       let res = await get(url, headers);
       if (res.status === 429) {
         await wait(Math.min(30, Math.max(10, Number(res.headers.get("retry-after")) || 0)) * 1000);
+        if (!(await rpc("worker_quota", { p_provider: r.source, p_use: "calendar" }))) {
+          failures[r.source] = 3;
+          continue;
+        }
         res = await get(url, headers);
         // Quota toujours dépassé : on laisse cette source, la file reprendra au prochain cycle.
-        if (res.status === 429) { failures[r.source] = 3; continue; }
+        if (res.status === 429) failures[r.source] = 3;
       }
       if (fd) pause = fdPause(res.headers);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = await res.json();
-      const events = (fd ? (body.matches ?? []).map(normalizeFd) : (body.events ?? []).map((e: Raw) => normalize(e, r.sport))).filter((e: unknown) => e !== null);
+      const rows = fd ? body.matches : body.events;
+      // TheSportsDB peut indiquer explicitement une journée vide par events: null.
+      if (body.error || (!Array.isArray(rows) && (fd || rows !== null))) throw new Error("Calendrier invalide");
+      const events = (fd ? rows.map(normalizeFd) : (rows ?? []).map((e: Raw) => normalize(e, r.sport))).filter((e: unknown) => e !== null);
+      if (rows?.length && !events.length) throw new Error("Aucune rencontre exploitable");
       await rpc("worker_ingest", { p: { competition: r.competition, season: r.season, round: r.round, events } });
       ok++;
       failures[r.source] = 0;
@@ -118,7 +135,7 @@ export async function runSync(rpc: Rpc, keys: Keys, limit = 15) {
       await rpc("worker_provider_error", { p_provider: r.source, p_error: msg });
       failures[r.source] = (failures[r.source] ?? 0) + 1;
     }
-    await wait(pause);
+    if (index + 1 < todo.length) await wait(pause);
   }
   await rpc("worker_tick", {});
   return { asked: todo.length, ok };

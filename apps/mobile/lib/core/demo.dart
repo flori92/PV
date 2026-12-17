@@ -28,9 +28,9 @@ class DemoBackend extends Backend {
 
   // ---- session
   @override
-  Stream<bool> get signedIn async* {
-    yield _s['in'] as bool;
-    yield* _auth.stream;
+  Stream<String?> get sessions async* {
+    yield _s['in'] == true ? 'demo' : null;
+    yield* _auth.stream.map((on) => on ? 'demo' : null);
   }
 
   @override
@@ -51,7 +51,10 @@ class DemoBackend extends Backend {
   Future<void> changePassword(String password) async => throw const ApiError('DEMO_ONLY');
   @override
   Future<void> signOut() => _set(false);
-  Future<void> _save() => prefs.setString('demo', jsonEncode(_s));
+  Future<void> _save() async {
+    final next = jsonEncode(_s);
+    if (prefs.getString('demo') != next) await prefs.setString('demo', next);
+  }
 
   // ---- calendrier
   DateTime _day(int i) {
@@ -129,6 +132,8 @@ class DemoBackend extends Backend {
     final id = 'd$day-1', h = day % 6, a = (h + 1 + day ~/ 6 % 5) % 6, ko = _day(day).add(const Duration(hours: 18)), fav = 3 + h - a;
     final forced = (_s['forced'] as Json)[id] as List?, over = forced != null || _now().isAfter(ko.add(const Duration(hours: 2))), live = !over && _now().isAfter(ko);
     final r = Random(day), score = forced ?? [96 + fav + r.nextInt(20), 95 + r.nextInt(20)];
+    // En basket, la simulation inclut les prolongations.
+    if (score[0] == score[1]) score[0] = (score[0] as int) + 1;
     final home = (1 / (0.5 + fav * .03) * 100).round() / 100, away = (1 / (0.5 - fav * .03) * 100).round() / 100;
     final f = <String, num>{'ML:1': home, 'ML:2': away, 'HC-${fav.abs()}.5:1': 2.05, 'HC-${fav.abs()}.5:2': 1.95, 'OU205.5:O': 1.62, 'OU205.5:U': 2.61, 'OU211.5:O': 1.98, 'OU211.5:U': 2.02, 'OU217.5:O': 2.56, 'OU217.5:U': 1.64};
     return {
@@ -215,8 +220,13 @@ class DemoBackend extends Backend {
     await _save();
   }
 
-  int get _stakedToday => (_s['tickets'] as List).cast<Json>().where((t) => DateTime.parse(t['created_at'] as String).difference(_now().toUtc()).inDays == 0
-      && DateTime.parse(t['created_at'] as String).day == _now().toUtc().day).fold(0, (a, t) => a + (t['stake'] as int));
+  Iterable<Json> get _ticketsToday {
+    final now = _now().toUtc();
+    final start = DateTime.utc(now.year, now.month, now.day);
+    return (_s['tickets'] as List).cast<Json>().where((t) => !DateTime.parse(t['created_at'] as String).isBefore(start));
+  }
+
+  int get _stakedToday => _ticketsToday.where((t) => t['status'] != 'void').fold(0, (a, t) => a + (t['stake'] as int));
 
   List<Json> get _scored => [for (final id in (_s['picks'] as Json).keys) _parse(id)!].where((f) => (f['pick'] as Json?)?['points'] != null).toList();
 
@@ -302,8 +312,13 @@ class DemoBackend extends Backend {
       case 'my_ledger': return a['p_before'] == null ? (_s['ledger'] as List).reversed.toList() : <dynamic>[];
       case 'put_pick':
         final f = _parse(a['p_fixture'] as String);
-        if (f == null || f['status'] != 'scheduled') throw const ApiError('MARKET_CLOSED');
+        if (f == null || f['matchday'] == null) throw const ApiError('NOT_FOUND');
+        if (f['status'] != 'scheduled' || !localDate(f).isAfter(now)) throw const ApiError('MARKET_CLOSED');
+        for (final score in [a['p_home'], a['p_away']]) {
+          if (score is! int || score < 0 || score > 20) throw const ApiError('INVALID_INPUT');
+        }
         final old = (_s['picks'] as Json)[f['id']] as Json?;
+        if (old != null && old['version'] != a['p_version']) throw const ApiError('VERSION_CONFLICT');
         return (_s['picks'] as Json)[f['id'] as String] = {'home': a['p_home'], 'away': a['p_away'], 'version': 1 + ((old?['version'] as int?) ?? 0)};
       case 'season':
         final md = 1 + (_index(_week) ~/ 7) % 8;
@@ -371,15 +386,32 @@ class DemoBackend extends Backend {
   }
 
   Json _place(Json a, DateTime now) {
-    final me = _s['me'] as Json, tickets = _s['tickets'] as List, stake = a['p_stake'] as int;
-    final same = tickets.cast<Json>().where((t) => t['id'] == a['p_idempotency_key']).firstOrNull;
-    if (same != null) return same;
+    final me = _s['me'] as Json, tickets = (_s['tickets'] as List).cast<Json>(), stake = a['p_stake'];
+    if (stake is! int || stake < 100 || stake > 1000) throw const ApiError('INVALID_STAKE');
+    final raw = a['p_selections'];
+    if (raw is! List || raw.isEmpty || raw.length > 5 || !raw.every((s) => s is Json)) throw const ApiError('INVALID_SELECTIONS');
+    final picks = raw.cast<Json>();
+    if (picks.map((s) => s['fixture']).toSet().length != picks.length) throw const ApiError('INVALID_SELECTIONS');
+    final same = tickets.where((t) => t['id'] == a['p_idempotency_key']).firstOrNull;
+    if (same != null) {
+      final previous = (same['selections'] as List).cast<Json>();
+      if (same['stake'] != stake || previous.length != picks.length || picks.indexed.any((pair) {
+        final (i, s) = pair;
+        return previous[i]['fixture'] != s['fixture'] || previous[i]['key'] != s['key'] || s['odds_id'] != 1;
+      })) throw const ApiError('IDEMPOTENCY_CONFLICT');
+      return same;
+    }
     if (DateTime.tryParse('${me['paused_until']}')?.isAfter(now) ?? false) throw const ApiError('PAUSED');
     if (_stakedToday + stake > (me['daily_limit'] as int)) throw const ApiError('LIMIT_REACHED', 'daily');
+    if (_ticketsToday.length >= 10) throw const ApiError('LIMIT_REACHED', 'count');
     if (_balance < stake) throw const ApiError('INSUFFICIENT_COINS');
     final sels = <Json>[];
-    for (final s in (a['p_selections'] as List).cast<Json>()) {
-      final f = _parse(s['fixture'] as String, full: true)!;
+    for (final s in picks) {
+      final f = _parse('${s['fixture']}', full: true);
+      if (f == null || !localDate(f).isAfter(now)) throw const ApiError('MARKET_CLOSED');
+      if (s['odds_id'] != f['odds_id']) throw const ApiError('COEFFICIENT_CHANGED');
+      final count = tickets.where((t) => (t['selections'] as List).cast<Json>().any((v) => v['fixture'] == f['id'])).length;
+      if (count >= 3) throw const ApiError('LIMIT_REACHED', 'match');
       final x = (f['factors'] as Map)[s['key']] as num?;
       if (f['open'] != true || x == null) throw const ApiError('MARKET_CLOSED');
       sels.add({'fixture': f['id'], 'home': f['home'], 'away': f['away'], 'kickoff': f['kickoff'], 'home_score': null, 'away_score': null, 'fixture_status': 'scheduled', 'key': s['key'], 'factor': x, 'status': 'pending'});

@@ -11,6 +11,38 @@ import 'home.dart';
 import 'rank.dart';
 import 'ticket.dart';
 
+enum MatchFilter {
+  all, upcoming, open, live, finished;
+
+  String get label => switch (this) {
+    all => tr('Tous les statuts', 'All statuses'),
+    upcoming => tr('À venir', 'Upcoming'),
+    open => tr('Pronostics ouverts', 'Open for picks'),
+    live => tr('En cours', 'In progress'),
+    finished => tr('Terminés', 'Finished'),
+  };
+
+  bool accepts(Fixture f) => switch (this) {
+    all => true,
+    upcoming => f.status == 'scheduled' && f.kickoff.isAfter(DateTime.now()),
+    open => f.open,
+    live => f.status == 'live',
+    finished => f.status == 'finished',
+  };
+}
+
+final _wordBreaks = RegExp(r"[\s.’'–-]+");
+
+String searchKey(String value) {
+  var text = value.trim().toLowerCase().replaceAll('œ', 'oe').replaceAll('æ', 'ae').replaceAll('ß', 'ss');
+  for (final entry in const {'àáâãäå': 'a', 'èéêë': 'e', 'ìíîï': 'i', 'òóôöõø': 'o', 'ùúûü': 'u', 'ç': 'c', 'ñ': 'n', 'ýÿ': 'y'}.entries) {
+    for (final letter in entry.key.split('')) {
+      text = text.replaceAll(letter, entry.value);
+    }
+  }
+  return text.replaceAll(_wordBreaks, ' ');
+}
+
 class MatchesPage extends ConsumerStatefulWidget {
   const MatchesPage({super.key});
   @override
@@ -24,6 +56,7 @@ class _MatchesPageState extends ConsumerState<MatchesPage> {
   int offset = 0;
   int? comp;
   String? sport;
+  MatchFilter filter = MatchFilter.all;
   bool favs = false, searching = false;
 
   @override
@@ -43,8 +76,18 @@ class _MatchesPageState extends ConsumerState<MatchesPage> {
     });
     return Column(children: [
       Padding(padding: const EdgeInsets.fromLTRB(16, 8, 4, 0), child: Row(children: [
-        if (searching) Expanded(child: TextField(controller: search, autofocus: true, onChanged: (_) => setState(() {}), decoration: InputDecoration(hintText: tr('Chercher un club', 'Find a club'), isDense: true)))
+        if (searching) Expanded(child: TextField(controller: search, autofocus: true, onChanged: (_) => setState(() {}), decoration: InputDecoration(hintText: tr('Club ou compétition', 'Club or competition'), isDense: true)))
         else ...[Expanded(child: Semantics(header: true, child: Text(tr('Matchs', 'Matches'), style: context.text.headlineMedium))), const WalletChip()],
+        PopupMenuButton<MatchFilter>(
+          tooltip: tr('Filtrer par statut', 'Filter by status'),
+          initialValue: filter,
+          icon: Icon(Icons.filter_list, color: filter == MatchFilter.all ? null : context.pv.accent),
+          onSelected: (value) => setState(() => filter = value),
+          itemBuilder: (_) => [
+            for (final item in MatchFilter.values)
+              CheckedPopupMenuItem(value: item, checked: item == filter, child: Text(item.label)),
+          ],
+        ),
         IconButton(icon: Icon(searching ? Icons.close : Icons.search), tooltip: searching ? tr('Fermer la recherche', 'Close search') : tr('Rechercher', 'Search'), onPressed: () => setState(() { searching = !searching; search.clear(); })),
       ])),
       if (!searching) SizedBox(height: 68, child: ListView.builder(controller: _days, scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), itemExtent: 72, itemCount: _before + 15, itemBuilder: (context, i) {
@@ -58,22 +101,28 @@ class _MatchesPageState extends ConsumerState<MatchesPage> {
       ]))),
       Read(query('list_competitions'), rows: 0, (context, d) => SizedBox(height: 56, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
         for (final (label, sel, tap) in [
-          (tr('Toutes', 'All'), comp == null && !favs, () { comp = null; favs = false; }),
+          if (filter != MatchFilter.all) ('${filter.label}  ×', true, () => filter = MatchFilter.all),
+          (tr('Toutes', 'All'), comp == null && !favs && filter == MatchFilter.all, () { comp = null; favs = false; filter = MatchFilter.all; }),
           (tr('Favoris', 'Favourites'), favs, () => favs = !favs),
           for (final c in (d as List).cast<Json>().where((c) => sport == null || c['sport'] == sport)) (c['name'] as String, comp == c['id'], () => comp = comp == c['id'] ? null : c['id'] as int),
         ]) Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: ChoiceChip(label: Text(label), selected: sel, onSelected: (_) => setState(tap))),
       ]))),
       Expanded(child: PageList(children: [
         Read(q, (context, d) {
-          final s = search.text.trim().toLowerCase();
-          final list = fixtures(d).where((f) => s.isEmpty || '${f.home} ${f.away}'.toLowerCase().contains(s)).toList();
+          final s = searchKey(search.text);
+          final list = fixtures(d).where(filter.accepts).where((f) =>
+              s.isEmpty || searchKey('${f.home} ${f.away} ${f.competition}').contains(s)).toList();
           if (list.isEmpty) {
+            if (filter != MatchFilter.all) {
+              return EmptyState(Icons.filter_list_off, tr('Aucun match pour ce statut', 'No matches with this status'),
+                filter.label, action: tr('Tous les statuts', 'All statuses'), onAction: () => setState(() => filter = MatchFilter.all));
+            }
             if (!favs && !searching) return _NextDay(sport, comp, day(offset + 1), (d) => setState(() => offset = DateTime.utc(d.year, d.month, d.day).difference(DateTime.utc(n.year, n.month, n.day)).inDays));
             return EmptyState(Icons.event_busy_outlined, tr('Aucun match', 'No matches'), favs ? tr('Ajoute une étoile à un match ou choisis tes compétitions dans les réglages.', 'Star a match or pick your competitions in settings.') : tr('Essaie un autre jour ou une autre compétition.', 'Try another day or competition.'));
           }
-          final groups = <String, List<Fixture>>{};
-          for (final f in list) { (groups[f.competition] ??= []).add(f); }
-          return Column(children: [for (final g in groups.entries) _League(g.key, g.value, showDay: searching, key: ValueKey(g.key))]);
+          final groups = <int, List<Fixture>>{};
+          for (final f in list) { (groups[f.competitionId] ??= []).add(f); }
+          return Column(children: [for (final g in groups.entries) _League(g.value.first.competition, g.value, showDay: searching, key: ValueKey(g.key))]);
         }),
       ])),
     ]);
@@ -160,11 +209,12 @@ class MatchPage extends ConsumerWidget {
   }
 }
 
-class _Header extends StatelessWidget {
+class _Header extends ConsumerWidget {
   const _Header(this.f);
   final Fixture f;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    f.watchExpiry(ref);
     final t = context.text;
     Widget team(String n, String? logo) => Expanded(child: Column(children: [Crest(n, size: 56, logo: logo), const SizedBox(height: 8), Text(n, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.titleSmall)]));
     final played = f.homeScore != null;

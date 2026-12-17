@@ -38,7 +38,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
 final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(SettingsNotifier.new);
 
 // ---------------------------------------------------------------- session
-final signedInProvider = StreamProvider<bool>((ref) => ref.watch(backendProvider).signedIn);
+final signedInProvider = Provider<AsyncValue<bool>>((ref) => ref.watch(sessionProvider).whenData((id) => id != null));
 
 /// Profil du joueur ; data == null tant que l'inscription n'est pas terminée.
 final meProvider = FutureProvider<Loaded?>((ref) async {
@@ -59,13 +59,23 @@ final pendingInviteProvider = NotifierProvider<PendingInvite, String?>(PendingIn
 /// Écriture serveur, puis rechargement de ce qui est affiché.
 extension Mutate on WidgetRef {
   Future<dynamic> send(String fn, [Json args = const {}]) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final r = await read(backendProvider).rpc(fn, args);
-    invalidate(readProvider);
+    container.invalidate(readProvider);
     return r;
   }
 }
 
 // ---------------------------------------------------------------- matchs
+// Actualiser le libellé à l'expiration, même quand une requête réseau est en attente.
+final _expiryProvider = Provider.autoDispose.family<bool, DateTime>((ref, expiry) {
+  final remaining = expiry.difference(DateTime.now());
+  if (remaining <= Duration.zero) return true;
+  final timer = Timer(remaining, ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+  return false;
+});
+
 extension type Fixture(Json j) {
   String get id => j['id'] as String;
   String get home => j['home'] as String;
@@ -77,9 +87,10 @@ extension type Fixture(Json j) {
   int get competitionId => j['competition_id'] as int;
   DateTime get kickoff => localDate(j['kickoff'] as String);
   String get status => j['status'] as String;
-  int? get homeScore => j['home_score'] as int?;
-  int? get awayScore => j['away_score'] as int?;
-  bool get open => j['open'] == true && kickoff.isAfter(DateTime.now());
+  bool get hasScore => j['home_score'] is int && j['away_score'] is int;
+  int? get homeScore => hasScore ? j['home_score'] as int : null;
+  int? get awayScore => hasScore ? j['away_score'] as int : null;
+  bool get open => status == 'scheduled' && j['open'] == true && j['suspended'] != true && kickoff.isAfter(DateTime.now());
   bool get favorite => j['favorite'] == true;
   int? get oddsId => j['odds_id'] as int?;
   Json get odds => (j['odds'] as Json?) ?? const {};
@@ -89,11 +100,31 @@ extension type Fixture(Json j) {
   DateTime? get syncedAt => j['synced_at'] == null ? null : localDate(j['synced_at'] as String);
   Json? get live => j['live'] as Json?;
 
-  /// Vrai seulement si la donnée a moins de 3 minutes : c'est la condition pour écrire « En direct ».
-  bool get fresh => live?['fresh'] == true;
+  DateTime? get observedAt => switch (live?['at']) {
+    final String at => DateTime.tryParse(at)?.toLocal(),
+    _ => null,
+  };
+
+  void watchExpiry(WidgetRef ref) {
+    if (fresh) ref.watch(_expiryProvider(observedAt!.add(const Duration(minutes: 3))));
+  }
+
+  bool freshAt(DateTime now) {
+    final at = observedAt;
+    if (status != 'live' || !hasScore || live?['fresh'] != true || at == null) return false;
+    final age = now.difference(at);
+    return !age.isNegative && age < const Duration(minutes: 3);
+  }
+
+  bool get fresh => freshAt(DateTime.now());
   String get liveLabel => homeScore == null ? tr('Direct indisponible', 'Live unavailable') : fresh ? tr('En direct${_minute()}', 'Live${_minute()}') : tr('Score différé', 'Delayed score');
-  String get liveDetail => live?['at'] == null || homeScore == null ? '' : tr('màj ${hour(localDate(live!['at'] as String))}', 'updated ${hour(localDate(live!['at'] as String))}');
-  String _minute() => switch (live?['minute']) { null => '', 'MT' => tr(' · mi-temps', ' · half-time'), final m => ' · $m’' };
+  String get liveDetail {
+    final at = observedAt;
+    if (at == null || !hasScore) return '';
+    final stamp = DateUtils.isSameDay(at, DateTime.now()) ? hour(at) : dateTime(at);
+    return tr('màj $stamp', 'updated $stamp');
+  }
+  String _minute() => switch (live?['minute']) { null => '', 'MT' => tr(' · mi-temps', ' · half-time'), final m => int.tryParse('$m') == null ? ' · $m' : ' · $m’' };
   bool get pickable => matchday != null && status == 'scheduled' && kickoff.isAfter(DateTime.now());
 
   String get statusLabel => switch (status) {
@@ -158,7 +189,10 @@ String _uuid() {
 
 class SlipNotifier extends Notifier<Slip> {
   @override
-  Slip build() => Slip(const [], 100);
+  Slip build() {
+    ref.watch(sessionProvider);
+    return Slip(const [], 100);
+  }
 
   /// Faux si le ticket contient déjà 5 matchs.
   bool toggle(Pick p) {
@@ -173,19 +207,27 @@ class SlipNotifier extends Notifier<Slip> {
   }
 
   void remove(String fixture) => state = Slip(state.picks.where((x) => x.fixture != fixture).toList(), state.stake);
-  void stake(int v) => state = Slip(state.picks, v.clamp(100, 1000));
+  void stake(int v) {
+    final value = v.clamp(100, 1000);
+    if (state.stake != value) state = Slip(state.picks, value);
+  }
+
+  void clearIfUnchanged(Slip sent) {
+    if (ref.mounted && identical(state, sent)) clear();
+  }
   void clear() => state = Slip(const [], state.stake);
 
   /// Recharge les multiplicateurs après COEFFICIENT_CHANGED ou MARKET_CLOSED ; retire ce qui n'est plus ouvert.
   Future<void> refresh() async {
     final api = ref.read(backendProvider);
+    final draft = state;
     final out = <Pick>[];
-    for (final p in state.picks) {
+    for (final p in draft.picks) {
       final f = Fixture(await api.rpc('get_fixture', {'p_id': p.fixture}) as Json);
       final x = f.factors[p.key] as num?;
       if (f.open && x != null) out.add(Pick(f.id, f.home, f.away, f.kickoff, p.key, x, f.oddsId!));
     }
-    state = Slip(out, state.stake);
+    if (ref.mounted && identical(state, draft)) state = Slip(out, draft.stake);
   }
 }
 

@@ -391,14 +391,15 @@ class OddsTile extends ConsumerWidget {
   }
 }
 
-class MatchCard extends StatelessWidget {
+class MatchCard extends ConsumerWidget {
   const MatchCard(this.f, {super.key, this.showDay = false, this.odds = true, this.league = true});
   final Fixture f;
   final bool showDay, odds, league;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    f.watchExpiry(ref);
     final t = context.text;
-    final played = f.homeScore != null && f.awayScore != null;
+    final played = f.hasScore;
     Widget team(String n, String? logo, int? s, bool win) => Row(children: [
       Crest(n, size: 26, logo: logo), const SizedBox(width: 10),
       Expanded(child: Text(n, style: t.titleSmall!.copyWith(fontSize: 15, fontWeight: win ? FontWeight.w700 : FontWeight.w500), maxLines: 1, overflow: TextOverflow.ellipsis)),
