@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'countries.dart';
 import 'state.dart';
 
 /// Démonstration locale : clubs fictifs, dates relatives au jour courant, résultats simulés.
@@ -230,18 +231,53 @@ class DemoBackend extends Backend {
 
   List<Json> get _scored => [for (final id in (_s['picks'] as Json).keys) _parse(id)!].where((f) => (f['pick'] as Json?)?['points'] != null).toList();
 
-  List<Json> _board(bool week) {
-    final mine = _scored;
+  static const _botHome = [
+    ('CM', 'Douala', 'AF'), ('CM', 'Yaoundé', 'AF'), ('CM', 'Douala', 'AF'), ('FR', 'Paris', 'EU'),
+    ('FR', 'Lyon', 'EU'), ('SN', 'Dakar', 'AF'), ('US', 'Boston', 'NA'), ('GB', 'Londres', 'EU'),
+  ];
+
+  List<Json> _board(bool week, [String scope = 'global']) {
+    final mine = _scored, me = _s['me'] as Json;
     int pts(Json f) => (f['pick'] as Json)['points'] as int;
     final done = _range(_week, _now()).where((f) => f['matchday'] != null && f['status'] == 'finished').length;
+    final myCity = cleanCity(me['city'] as String?), myCountry = me['country'] as String? ?? 'CM', myContinent = continentOf(myCountry);
+    bool keep(String country, String city) => switch (scope) {
+      'friends' => false,
+      'country' => country == myCountry,
+      'city' => myCity.isNotEmpty && country == myCountry && city.toLowerCase() == myCity.toLowerCase(),
+      'continent' => continentOf(country) == myContinent,
+      _ => true,
+    };
     final rows = <Json>[
-      for (final (i, b) in _bots.indexed) {'user': {'id': b, 'pseudo': b, 'level': 2 + i, 'grade': i < 3 ? 'Bronze' : 'Rookie'}, 'points': max(0, done * 2 - i), 'exacts': i.isEven && done > 2 ? 1 : 0, 'hits': done ~/ 2, 'played': done, 'me': false, 'eligible': done >= 10},
-      {'user': {'id': 'me', 'pseudo': (_s['me'] as Json)['pseudo'], 'level': 1, 'grade': 'Rookie'}, 'points': mine.fold(0, (a, f) => a + pts(f)), 'exacts': mine.where((f) => pts(f) == 5).length, 'hits': mine.where((f) => pts(f) > 0).length, 'played': mine.length, 'me': true, 'eligible': mine.length >= 10},
+      for (final (i, b) in _bots.indexed)
+        if (keep(_botHome[i].$1, _botHome[i].$2))
+          {'user': {'id': b, 'pseudo': b, 'level': 2 + i, 'grade': i < 3 ? 'Bronze' : 'Rookie'}, 'points': max(0, done * 2 - i), 'exacts': i.isEven && done > 2 ? 1 : 0, 'hits': done ~/ 2, 'played': done, 'me': false, 'eligible': done >= 10, if (scope == 'city') 'city': _botHome[i].$2},
+      if (scope != 'city' || myCity.isNotEmpty)
+        {'user': {'id': 'me', 'pseudo': me['pseudo'], 'level': 1, 'grade': 'Rookie'}, 'points': mine.fold(0, (a, f) => a + pts(f)), 'exacts': mine.where((f) => pts(f) == 5).length, 'hits': mine.where((f) => pts(f) > 0).length, 'played': mine.length, 'me': true, 'eligible': mine.length >= 10, if (scope == 'city') 'city': me['city']},
     ]..sort((a, b) => (b['points'] as int).compareTo(a['points'] as int));
     for (final r in rows) {
       r['rank'] = 1 + rows.where((x) => (x['points'] as int) > (r['points'] as int)).length;
     }
     return rows;
+  }
+
+  void _weekly() {
+    final me = _s['me'] as Json?;
+    if (me == null) return;
+    final utc = _now().toUtc();
+    final week = DateTime.utc(utc.year, utc.month, utc.day - (utc.weekday - DateTime.monday));
+    final key = 'weekly:${week.toIso8601String().substring(0, 10)}';
+    if (_s['weekly'] == key) return;
+    _s['weekly'] = key;
+    final created = DateTime.tryParse('${me['created_at']}');
+    if (created == null || !created.toUtc().isBefore(week) || _balance >= 20000) return;
+    final add = min(1000, 20000 - _balance);
+    if (add > 0) _move('weekly', add, key);
+  }
+
+  bool _locked(Json me) {
+    final at = DateTime.tryParse('${me['residence_changed_at']}');
+    return at != null && _now().toUtc().difference(at.toUtc()) < const Duration(days: 30);
   }
 
   Json _squad(Json q) => {...q, 'members': 6, 'role': 'owner', 'state': _now().isBefore(DateTime.parse(q['starts_at'] as String)) ? 'open' : 'active', 'winner': null,
@@ -250,7 +286,10 @@ class DemoBackend extends Backend {
   // ---- fonctions, mêmes noms et formes que le serveur
   @override
   Future<dynamic> rpc(String fn, Json a) async {
-    if (_s['me'] != null) await _settle();
+    if (_s['me'] != null) {
+      await _settle();
+      _weekly();
+    }
     final r = await _run(fn, a);
     await _save();
     // Copie : l'interface ne doit jamais partager d'objet avec l'état simulé.
@@ -266,15 +305,19 @@ class DemoBackend extends Backend {
         final hits = _scored.where((f) => (f['pick'] as Json)['points'] as int > 0).length;
         final exact = _scored.where((f) => (f['pick'] as Json)['points'] == 5).length;
         final xp = 50 + 20 * hits + 10 * exact;
-        return {...me, 'balance': _balance, 'xp': xp, 'level': 1 + xp ~/ 250, 'grade': xp >= 1000 ? 'Bronze' : 'Rookie', 'next_grade': xp >= 1000 ? {'name': 'Silver', 'xp': 3000} : {'name': 'Bronze', 'xp': 1000},
+        return {...me, 'continent': continentOf(me['country'] as String?), 'residence_locked': _locked(me), 'balance': _balance, 'xp': xp, 'level': 1 + xp ~/ 250, 'grade': xp >= 1000 ? 'Bronze' : 'Rookie', 'next_grade': xp >= 1000 ? {'name': 'Silver', 'xp': 3000} : {'name': 'Bronze', 'xp': 1000},
           'status': 'active', 'staked_today': _stakedToday, 'unread': 0, 'picks_played': _scored.length, 'picks_hit': hits,
           'trophies': [if (hits >= 20) 'analyst', if (exact >= 5) 'sniper', if ((_s['squads'] as List).isNotEmpty) 'captain']};
       case 'register':
         final b = DateTime.parse(a['p_birthdate'] as String);
         if (DateTime(b.year + 18, b.month, b.day).isAfter(now)) throw const ApiError('UNDERAGE');
         if (!RegExp(r'^[\p{L}\p{N}_.-]{3,20}$', unicode: true).hasMatch(a['p_pseudo'] as String)) throw const ApiError('INVALID_PSEUDO');
+        final country = '${a['p_country'] ?? ''}'.trim().toUpperCase();
+        if (!countries.containsKey(country)) throw const ApiError('INVALID_COUNTRY');
+        final town = cleanCity(a['p_city'] as String?);
+        if (town.length > 80) throw const ApiError('INVALID_INPUT');
         if (_s['me'] == null) {
-          _s['me'] = {'id': 'me', 'pseudo': a['p_pseudo'], 'locale': a['p_locale'], 'country': a['p_country'], 'visibility': 'friends', 'share_activity': false, 'daily_limit': 2000, 'paused_until': null,
+          _s['me'] = {'id': 'me', 'pseudo': a['p_pseudo'], 'locale': a['p_locale'], 'country': country, 'city': town.isEmpty ? null : town, 'visibility': 'friends', 'share_activity': false, 'daily_limit': 2000, 'paused_until': null,
             'notif': {'invite': true, 'result': true, 'weekly': true, 'friend': true}, 'fav_competitions': a['p_competitions'], 'created_at': now.toUtc().toIso8601String()};
           _move('welcome', 10000);
         }
@@ -286,6 +329,26 @@ class DemoBackend extends Backend {
           if (old == null || until.isAfter(old)) me['paused_until'] = until.toUtc().toIso8601String();
         }
         if (p.remove('notif') case final Json n) (me['notif'] as Json).addAll(n);
+        if (p.containsKey('country')) {
+          final country = '${p.remove('country')}'.trim().toUpperCase();
+          if (!countries.containsKey(country)) throw const ApiError('INVALID_COUNTRY');
+          if (country != me['country']) {
+            if (_locked(me)) throw const ApiError('RESIDENCE_COOLDOWN');
+            me['country'] = country;
+            me['residence_changed_at'] = now.toUtc().toIso8601String();
+          }
+        }
+        if (p.containsKey('city')) {
+          final town = cleanCity('${p.remove('city')}');
+          if (town.length > 80) throw const ApiError('INVALID_INPUT');
+          final next = town.isEmpty ? null : town;
+          if (next != me['city']) {
+            final first = me['city'] == null && next != null;
+            if (!first && _locked(me)) throw const ApiError('RESIDENCE_COOLDOWN');
+            me['city'] = next;
+            if (!first) me['residence_changed_at'] = now.toUtc().toIso8601String();
+          }
+        }
         me.addAll(p);
         return _run('me', const {});
       case 'export_me': return {'demo': true, ..._s};
@@ -325,7 +388,13 @@ class DemoBackend extends Backend {
         return {'id': 1, 'matchday': md, 'starts_at': _week.subtract(Duration(days: 7 * (md - 1))).toUtc().toIso8601String(), 'ends_at': _week.add(Duration(days: 7 * (9 - md))).toUtc().toIso8601String(),
           'me': _scored.isEmpty ? null : _board(false).firstWhere((r) => r['me'] == true), 'past': <dynamic>[],
           'fixtures': _range(_week, _week.add(const Duration(days: 14))).where((f) => f['matchday'] != null).toList()};
-      case 'leaderboard': return {'computed_at': now.toUtc().toIso8601String(), 'players': 9, 'rows': a['p_scope'] == 'friends' ? _board(false).where((r) => r['me'] == true).map((r) => {...r, 'rank': 1}).toList() : _board(a['p_period'] == 'week')};
+      case 'leaderboard':
+        final scope = '${a['p_scope'] ?? 'global'}';
+        if (!const {'global', 'friends', 'country', 'city', 'continent'}.contains(scope)) throw const ApiError('INVALID_INPUT');
+        final me = _s['me'] as Json;
+        if (scope == 'city' && cleanCity(me['city'] as String?).isEmpty) return {'computed_at': now.toUtc().toIso8601String(), 'players': 0, 'rows': <dynamic>[], 'need_city': true, 'scope': scope};
+        final rows = scope == 'friends' ? _board(false).where((r) => r['me'] == true).map((r) => {...r, 'rank': 1}).toList() : _board(a['p_period'] == 'week', scope);
+        return {'computed_at': now.toUtc().toIso8601String(), 'players': rows.length, 'rows': rows, 'need_city': false, 'scope': scope};
       case 'coin_leaderboard': return [{'user': {'id': 'me', 'pseudo': (_s['me'] as Json)['pseudo'], 'level': 1, 'grade': 'Rookie'}, 'balance': _balance, 'me': true}];
       case 'my_stats':
         final t = (_s['tickets'] as List).cast<Json>().where((t) => t['status'] != 'pending').toList();
@@ -355,8 +424,15 @@ class DemoBackend extends Backend {
       case 'my_squads': return [for (final q in (_s['squads'] as List).cast<Json>()) _squad(q)];
       case 'create_squad':
         final start = a['p_start_now'] == true ? now : _week.add(const Duration(days: 7));
+        final zone = '${a['p_zone'] ?? ''}';
+        final me = _s['me'] as Json;
+        if (zone.isNotEmpty && a['p_kind'] != 'cup') throw const ApiError('INVALID_INPUT');
+        if (zone.isNotEmpty && !const {'city', 'country', 'continent'}.contains(zone)) throw const ApiError('INVALID_INPUT');
+        if (zone == 'city' && cleanCity(me['city'] as String?).isEmpty) throw const ApiError('CITY_REQUIRED');
         final q = <String, dynamic>{'id': 'demo-${(_s['squads'] as List).length + 1}', 'kind': a['p_kind'], 'name': a['p_name'], 'description': a['p_description'], 'visibility': a['p_visibility'], 'capacity': a['p_capacity'], 'late_join': a['p_late_join'],
-          'starts_at': start.toUtc().toIso8601String(), 'ends_at': start.add(Duration(days: 7 * (a['p_weeks'] as int))).toUtc().toIso8601String()};
+          'starts_at': start.toUtc().toIso8601String(), 'ends_at': start.add(Duration(days: 7 * (a['p_weeks'] as int))).toUtc().toIso8601String(),
+          'zone_kind': zone.isEmpty ? null : zone, 'zone_value': switch (zone) { 'city' => cleanCity(me['city'] as String?).toLowerCase(), 'country' => me['country'], 'continent' => continentOf(me['country'] as String?), _ => null },
+          'zone_country': zone.isEmpty ? null : me['country'], 'zone_city': zone == 'city' ? me['city'] : null};
         (_s['squads'] as List).add(q);
         return {..._squad(q), 'code': 'DEMODEMO'};
       case 'get_squad':

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/countries.dart';
 import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
@@ -147,12 +148,6 @@ class _CredentialsPageState extends ConsumerState<CredentialsPage> {
   }
 }
 
-const countries = {
-  'CM': ('Cameroun', 'Cameroon'), 'BJ': ('Bénin', 'Benin'), 'BF': ('Burkina Faso', 'Burkina Faso'), 'CI': ('Côte d’Ivoire', 'Ivory Coast'), 'GA': ('Gabon', 'Gabon'), 'GN': ('Guinée', 'Guinea'), 'ML': ('Mali', 'Mali'),
-  'MA': ('Maroc', 'Morocco'), 'NE': ('Niger', 'Niger'), 'NG': ('Nigeria', 'Nigeria'), 'CG': ('Congo', 'Congo'), 'CD': ('RD Congo', 'DR Congo'), 'SN': ('Sénégal', 'Senegal'), 'TD': ('Tchad', 'Chad'), 'TG': ('Togo', 'Togo'), 'TN': ('Tunisie', 'Tunisia'),
-  'DZ': ('Algérie', 'Algeria'), 'BE': ('Belgique', 'Belgium'), 'CA': ('Canada', 'Canada'), 'CH': ('Suisse', 'Switzerland'), 'DE': ('Allemagne', 'Germany'), 'ES': ('Espagne', 'Spain'), 'FR': ('France', 'France'), 'GB': ('Royaume-Uni', 'United Kingdom'), 'IT': ('Italie', 'Italy'), 'US': ('États-Unis', 'United States'),
-};
-
 class OnboardingPage extends ConsumerStatefulWidget {
   const OnboardingPage({super.key});
   @override
@@ -160,7 +155,7 @@ class OnboardingPage extends ConsumerStatefulWidget {
 }
 
 class _OnboardingPageState extends ConsumerState<OnboardingPage> {
-  final pseudo = TextEditingController();
+  final pseudo = TextEditingController(), city = TextEditingController();
   DateTime? birth;
   String country = 'CM';
   bool ok = false;
@@ -169,12 +164,17 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   @override
   void dispose() {
     pseudo.dispose();
+    city.dispose();
     super.dispose();
   }
 
-  Future<void> submit() => ref.send('register', {
-    'p_pseudo': pseudo.text.trim(), 'p_birthdate': birth!.toIso8601String().substring(0, 10), 'p_locale': appLang, 'p_country': country, 'p_rules_version': rulesVersion, 'p_competitions': comps.toList(),
-  });
+  Future<void> submit() {
+    final town = cleanCity(city.text);
+    return ref.send('register', {
+      'p_pseudo': pseudo.text.trim(), 'p_birthdate': birth!.toIso8601String().substring(0, 10), 'p_locale': appLang, 'p_country': country, 'p_rules_version': rulesVersion, 'p_competitions': comps.toList(),
+      if (town.isNotEmpty) 'p_city': town,
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -193,7 +193,9 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
             child: birth == null ? null : Text(MaterialLocalizations.of(context).formatCompactDate(birth!), style: t.bodyLarge)),
       )),
       const SizedBox(height: 16),
-      DropdownButtonFormField<String>(initialValue: country, decoration: InputDecoration(labelText: tr('Pays', 'Country')), items: [for (final e in countries.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value.$1, e.value.$2)))], onChanged: (v) => country = v!),
+      DropdownButtonFormField<String>(isExpanded: true, initialValue: country, decoration: InputDecoration(labelText: tr('Pays de résidence', 'Country of residence'), helperText: tr('Obligatoire. Sert au classement, pas au calendrier des matchs.', 'Required. Used for ranking, not for the match calendar.')), items: [for (final e in countries.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value.$1, e.value.$2), overflow: TextOverflow.ellipsis))], onChanged: (v) => country = v!),
+      const SizedBox(height: 12),
+      TextField(controller: city, maxLength: 80, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: tr('Ville (facultatif)', 'City (optional)'), helperText: tr('Utile pour le classement ville et les coupes locales. Elle n’apparaît pas sur ton profil public.', 'Used for the city table and local cups. It does not appear on your public profile.'))),
       const SizedBox(height: 20),
       Text(tr('Tes compétitions', 'Your competitions'), style: t.titleMedium), const SizedBox(height: 8),
       Read(query('list_competitions'), rows: 1, (context, d) => Wrap(spacing: 8, runSpacing: 4, children: [

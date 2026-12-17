@@ -66,6 +66,10 @@ class ApiError implements Exception {
     'email_not_confirmed' => tr('Confirme d’abord ton adresse avec le lien reçu par e-mail.', 'First confirm your address using the link we emailed you.'),
     'user_already_exists' => tr('Un compte existe déjà avec cet e-mail.', 'An account already exists for this email.'),
     'weak_password' => tr('Mot de passe trop faible.', 'Password too weak.'),
+    'INVALID_COUNTRY' => tr('Choisis un pays de la liste.', 'Choose a country from the list.'),
+    'RESIDENCE_COOLDOWN' => tr('Pays ou ville déjà modifiés. Nouveau changement possible dans 30 jours.', 'Country or city already changed. You can change them again in 30 days.'),
+    'CITY_REQUIRED' => tr('Indique d’abord ta ville pour créer une coupe locale.', 'Set your city first to create a local cup.'),
+    'ZONE_MISMATCH' => tr('Cette coupe est réservée à une autre zone de résidence.', 'This cup is reserved for another residence zone.'),
     'INVALID_INPUT' || 'INVALID_SELECTIONS' => tr('Vérifie les informations saisies.', 'Check what you entered.'),
     _ => tr('Le service a répondu par une erreur ($code).', 'The service returned an error ($code).'),
   };

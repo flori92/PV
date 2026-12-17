@@ -19,6 +19,12 @@ String _state(String s) => switch (s) {
   _ => tr('Terminée', 'Finished'),
 };
 String _kind(String k) => switch (k) { 'duel' => 'VibeDuel', 'cup' => 'VibeCup', _ => 'VibeSquad' };
+String _zone(Json s) => switch (s['zone_kind']) {
+  'city' => tr('Ville · ${s['zone_city'] ?? ''}', 'City · ${s['zone_city'] ?? ''}'),
+  'country' => tr('Pays · ${s['zone_value'] ?? ''}', 'Country · ${s['zone_value'] ?? ''}'),
+  'continent' => tr('Continent · ${s['zone_value'] ?? ''}', 'Continent · ${s['zone_value'] ?? ''}'),
+  _ => tr('Ouverte à tous', 'Open to all'),
+};
 
 Future<void> joinWithCode(BuildContext context, WidgetRef ref, [String? code]) async {
   code ??= await askText(context, tr('Rejoindre avec un code', 'Join with a code'), label: tr('Code à 8 caractères', '8-character code'), ok: tr('Rejoindre', 'Join'), max: 8);
@@ -133,7 +139,7 @@ class SquadCard extends StatelessWidget {
     Crest(s['name'] as String, size: 42), const SizedBox(width: 12),
     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(s['name'] as String, style: context.text.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis), const SizedBox(height: 2),
-      Text('${_kind(s['kind'] as String)} · ${s['members']}/${s['capacity']} · ${_state(s['state'] as String)}', style: context.text.bodySmall)])),
+      Text('${_kind(s['kind'] as String)} · ${s['members']}/${s['capacity']} · ${_state(s['state'] as String)}${s['kind'] == 'cup' ? ' · ${_zone(s)}' : ''}', style: context.text.bodySmall)])),
     if (s['rank'] != null) Text(ordinal(s['rank'] as int), style: context.text.titleLarge) else Icon(Icons.chevron_right, color: context.pv.muted),
   ]))));
 }
@@ -146,7 +152,7 @@ class CreateSquadPage extends ConsumerStatefulWidget {
 
 class _CreateSquadPageState extends ConsumerState<CreateSquadPage> {
   final name = TextEditingController(), desc = TextEditingController();
-  String kind = 'squad', vis = 'private';
+  String kind = 'squad', vis = 'private', zone = '';
   int weeks = 8, cap = 20;
   bool now = true, late = true;
 
@@ -158,7 +164,7 @@ class _CreateSquadPageState extends ConsumerState<CreateSquadPage> {
   }
 
   Future<void> submit() async {
-    final r = await ref.send('create_squad', {'p_kind': kind, 'p_name': name.text.trim(), 'p_description': desc.text.trim(), 'p_visibility': vis, 'p_capacity': cap, 'p_weeks': weeks, 'p_start_now': kind == 'squad' && now, 'p_late_join': late}) as Json;
+    final r = await ref.send('create_squad', {'p_kind': kind, 'p_name': name.text.trim(), 'p_description': desc.text.trim(), 'p_visibility': vis, 'p_capacity': cap, 'p_weeks': weeks, 'p_start_now': kind == 'squad' && now, 'p_late_join': late, if (kind == 'cup' && zone.isNotEmpty) 'p_zone': zone}) as Json;
     if (!mounted) return;
     context.pushReplacement('/squad/${r['id']}');
     await shareInvite(context, r['name'] as String, r['code'] as String);
@@ -178,6 +184,9 @@ class _CreateSquadPageState extends ConsumerState<CreateSquadPage> {
       if (cup) ...[
         title(tr('Participants', 'Players')),
         Wrap(spacing: 8, children: [for (final n in const [8, 16, 32, 64]) ChoiceChip(label: Text('$n'), selected: cap == n, onSelected: (_) => setState(() => cap = n))]),
+        title(tr('Zone', 'Zone')),
+        Wrap(spacing: 8, runSpacing: 4, children: [for (final (k, l) in [('', tr('Tous', 'Everyone')), ('city', tr('Ma ville', 'My city')), ('country', tr('Mon pays', 'My country')), ('continent', tr('Mon continent', 'My continent'))]) ChoiceChip(label: Text(l), selected: zone == k, onSelected: (_) => setState(() => zone = k))]),
+        const SizedBox(height: 8), Text(tr('La zone est celle de ta résidence au moment de la création, puis figée. Une coupe ouverte accepte tout le monde.', 'The zone is your residence at creation, then locked. An open cup accepts everyone.'), style: t.bodySmall),
         const SizedBox(height: 12), Text(tr('Un tour par semaine à partir de lundi, 4 inscrits au moins. Égalité départagée par les scores exacts, les bons résultats, puis l’inscription la plus ancienne.', 'One round a week from Monday, at least 4 players. Ties go to exact scores, right results, then earliest entry.'), style: t.bodySmall),
       ] else ...[
         title(tr('Durée : ${plural(weeks, 'journée', 'journées', 'matchday', 'matchdays')}', 'Length: ${plural(weeks, '', '', 'matchday', 'matchdays')}')),
@@ -236,7 +245,7 @@ class _Board extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final role = s['role'] as String?, boss = role == 'owner' || role == 'admin';
     return PageList(children: [
-      Text('${_kind(s['kind'] as String)} · ${_state(s['state'] as String)} · ${dayMonth(localDate(s['starts_at'] as String))} – ${dayMonth(localDate(s['ends_at'] as String))}', style: context.text.bodySmall),
+      Text('${_kind(s['kind'] as String)} · ${_state(s['state'] as String)} · ${dayMonth(localDate(s['starts_at'] as String))} – ${dayMonth(localDate(s['ends_at'] as String))}${s['kind'] == 'cup' ? ' · ${_zone(s)}' : ''}', style: context.text.bodySmall),
       if ((s['description'] as String).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(s['description'] as String)),
       if (s['winner'] != null) Padding(padding: const EdgeInsets.only(top: 12), child: NoticeBar(Icons.emoji_events, tr('Vainqueur : ${s['winner']}', 'Winner: ${s['winner']}'))),
       const SizedBox(height: 12),

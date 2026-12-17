@@ -499,6 +499,77 @@ test("back-office : joueurs et ligues", async () => {
   assert.equal((await call("get_squad", { p_squad: s.id }, as(w))).state, "cancelled");
 });
 
+test("résidence : pays ISO, classements, délai, coupes de zone, calendrier identique", async () => {
+  const [{ id: bad }] = await q("insert into auth.users (email) values ('zz@example.test') returning id");
+  await fails(call("register", { p_pseudo: "SansPays", p_birthdate: "1990-01-01", p_locale: "fr", p_country: "ZZ", p_rules_version: "1" }, as(bad)), "INVALID_COUNTRY");
+  await fails(call("register", { p_pseudo: "PaysFaux", p_birthdate: "1990-01-01", p_locale: "fr", p_country: "XX", p_rules_version: "1" }, as(bad)), "INVALID_COUNTRY");
+
+  const cm = await player("VilleCM", { p_city: "  Douala  " });
+  const cm2 = await player("VilleCM2", { p_city: "douala" });
+  const fr = await player("ParisFR", { p_country: "FR", p_city: "Paris" });
+  const us = await player("BostonUS", { p_country: "US", p_city: "Boston" });
+  const bare = await player("SansVille");
+  assert.equal((await call("me", {}, as(cm))).city, "Douala");
+  assert.equal((await call("me", {}, as(cm))).continent, "AF");
+  assert.equal((await call("public_profile", { p_user: cm }, as(cm))).city, undefined);
+  assert.equal((await call("public_profile", { p_user: cm }, as(cm))).country, undefined);
+
+  const f = await fixture(undefined, true);
+  for (const [u, h, a] of [[cm, 2, 1], [cm2, 1, 0], [fr, 0, 0], [us, 3, 0], [bare, 1, 1]] as const) {
+    await call("put_pick", { p_fixture: f.id, p_home: h, p_away: a }, as(u));
+  }
+  await finish(f.id, 2, 1);
+
+  const country = await call("leaderboard", { p_scope: "country" }, as(cm));
+  assert.equal(country.rows.some((r: { user: { id: string } }) => r.user.id === cm), true);
+  assert.equal(country.rows.some((r: { user: { id: string } }) => r.user.id === cm2), true);
+  assert.equal(country.rows.some((r: { user: { id: string } }) => r.user.id === fr), false);
+  assert.equal(country.rows.some((r: { user: { id: string } }) => r.user.id === us), false);
+  const city = await call("leaderboard", { p_scope: "city" }, as(cm));
+  assert.deepEqual(city.rows.map((r: { user: { id: string } }) => r.user.id).sort(), [cm, cm2].sort());
+  assert.equal(city.rows.find((r: { me: boolean }) => r.me).city, "Douala");
+  const emptyCity = await call("leaderboard", { p_scope: "city" }, as(bare));
+  assert.deepEqual([emptyCity.need_city, emptyCity.rows.length], [true, 0]);
+  const continent = await call("leaderboard", { p_scope: "continent" }, as(cm));
+  assert.equal(continent.rows.some((r: { user: { id: string } }) => r.user.id === fr), false);
+  assert.equal(continent.rows.some((r: { user: { id: string } }) => r.user.id === us), false);
+  assert.equal(continent.rows.some((r: { user: { id: string } }) => r.user.id === cm2), true);
+  // Portée inconnue : refus explicite. L'ancien repli silencieux vers le classement mondial n'est plus appliqué.
+  await fails(call("leaderboard", { p_scope: "world" }, as(cm)), "INVALID_INPUT");
+
+  const moved = await call("update_settings", { p: { country: "FR" } }, as(bare));
+  assert.equal(moved.country, "FR");
+  await fails(call("update_settings", { p: { country: "CM" } }, as(bare)), "RESIDENCE_COOLDOWN");
+  const filled = await call("update_settings", { p: { city: "Lyon" } }, as(bare));
+  assert.equal(filled.city, "Lyon");
+  await fails(call("update_settings", { p: { city: "Nantes" } }, as(bare)), "RESIDENCE_COOLDOWN");
+  await fails(call("update_settings", { p: { country: "ZZ" } }, as(cm)), "INVALID_COUNTRY");
+
+  await fails(call("create_squad", { p_kind: "cup", p_name: "Coupe ville", p_description: "", p_visibility: "public", p_capacity: 8, p_weeks: 1, p_zone: "city" }, as(await player("NoCityCup"))), "CITY_REQUIRED");
+  const cup = await call("create_squad", { p_kind: "cup", p_name: "Coupe Douala", p_description: "", p_visibility: "public", p_capacity: 8, p_weeks: 1, p_zone: "city" }, as(cm));
+  assert.equal(cup.zone_kind, "city");
+  await fails(call("join_public", { p_squad: cup.id }, as(fr)), "ZONE_MISMATCH");
+  assert.equal((await call("join_public", { p_squad: cup.id }, as(cm2))).members, 2);
+  const open = await call("create_squad", { p_kind: "cup", p_name: "Coupe ouverte", p_description: "", p_visibility: "public", p_capacity: 8, p_weeks: 1 }, as(cm));
+  assert.equal((await call("join_public", { p_squad: open.id }, as(us))).members, 2);
+
+  const compsCM = await call("list_competitions", {}, as(cm));
+  const compsUS = await call("list_competitions", {}, as(us));
+  assert.deepEqual(compsCM, compsUS);
+  const from = new Date(Date.now() - 864e5).toISOString(), to = new Date(Date.now() + 3 * 864e5).toISOString();
+  const ids = (rows: { id: string }[]) => rows.map((f) => f.id);
+  assert.deepEqual(ids(await call("list_fixtures", { p_from: from, p_to: to }, as(cm))), ids(await call("list_fixtures", { p_from: from, p_to: to }, as(us))));
+
+  const wallet = await player("CoinsStay");
+  const g = await fixture();
+  await bet(wallet, 100, [sel(g)]);
+  assert.equal(await balance(wallet), 9900);
+  await q("select app.credit($1, -9900, 'manual', null, $2)", [wallet, "drain:" + wallet]);
+  assert.equal(await balance(wallet), 0);
+  await fails(bet(wallet, 100, [sel(g)]), "INSUFFICIENT_COINS");
+  assert.equal((await call("me", {}, as(wallet))).balance, 0);
+});
+
 test("résolution des marchés", async () => {
   const cases: [string, number, number, boolean][] = [["1N2:N", 1, 1, true], ["DC:1N", 0, 1, false], ["DC:12", 2, 1, true], ["OU2.5:O", 2, 1, true],
     ["OU2.5:U", 2, 1, false], ["BTTS:Y", 1, 0, false], ["BTTS:N", 0, 0, true], ["CS:2-1", 2, 1, true], ["CS:2-1", 1, 2, false],

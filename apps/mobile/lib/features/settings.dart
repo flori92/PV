@@ -10,7 +10,7 @@ import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
-import 'auth.dart';
+import '../core/countries.dart';
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key, this.password = false});
@@ -27,6 +27,26 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   Future<void> save(Json p) => guard(context, () => ref.send('update_settings', {'p': p}));
+
+  Future<void> _country(String current) async {
+    final chosen = await showModalBottomSheet<String>(context: context, useSafeArea: true, isScrollControlled: true, builder: (sheet) {
+      var q = '';
+      return StatefulBuilder(builder: (sheet, set) {
+        final items = countries.entries.where((e) => q.isEmpty || tr(e.value.$1, e.value.$2).toLowerCase().contains(q) || e.key.toLowerCase().contains(q)).toList();
+        return Padding(padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom), child: SizedBox(height: 420, child: Column(children: [
+          Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: TextField(autofocus: true, decoration: InputDecoration(labelText: tr('Pays de résidence', 'Country of residence')), onChanged: (v) => set(() => q = v.trim().toLowerCase()))),
+          Expanded(child: ListView(children: [for (final e in items) ListTile(title: Text(tr(e.value.$1, e.value.$2)), trailing: e.key == current ? const Icon(Icons.check) : null, onTap: () => Navigator.pop(sheet, e.key))])),
+        ])));
+      });
+    });
+    if (chosen != null && chosen != current) await save({'country': chosen});
+  }
+
+  Future<void> _city(String? current) async {
+    final v = await askText(context, tr('Ville de résidence', 'City of residence'), help: tr('Texte libre, 80 caractères au plus. Le premier ajout est immédiat. Ensuite, un changement de pays ou de ville attend 30 jours.', 'Free text, 80 characters at most. The first entry is immediate. After that, changing country or city waits 30 days.'), label: tr('Ville', 'City'), ok: tr('Enregistrer', 'Save'), max: 80);
+    if (v == null) return;
+    await save({'city': cleanCity(v)});
+  }
 
   Future<void> _password() async {
     final p = await askText(context, tr('Nouveau mot de passe', 'New password'), label: tr('10 caractères au moins', 'At least 10 characters'), ok: tr('Enregistrer', 'Save'), secret: true);
@@ -75,7 +95,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       group(tr('Confidentialité', 'Privacy'), [
         pick(tr('Mon profil', 'My profile'), me['visibility'] as String, {'private': tr('Privé', 'Private'), 'friends': tr('Amis', 'Friends'), 'public': tr('Public', 'Public')}, (v) => save({'visibility': v})),
         toggle(tr('Partager mon activité', 'Share my activity'), me['share_activity'] == true, (v) => {'share_activity': v}, tr('Tes amis voient tes trophées, tes scores exacts et ton solde.', 'Friends see your trophies, exact scores and balance.')),
-        pick(tr('Pays du classement', 'Ranking country'), me['country'] as String, {for (final e in countries.entries) e.key: tr(e.value.$1, e.value.$2), if (!countries.containsKey(me['country'])) me['country'] as String: me['country'] as String}, (v) => save({'country': v})),
+        ListTile(title: Text(tr('Pays de résidence', 'Country of residence')), subtitle: Text(countries[me['country']] == null ? me['country'] as String : tr(countries[me['country']]!.$1, countries[me['country']]!.$2)), trailing: const Icon(Icons.chevron_right), onTap: () => _country(me['country'] as String)),
+        ListTile(title: Text(tr('Ville de résidence', 'City of residence')), subtitle: Text(me['city'] == null ? tr('Non renseignée. Touche pour l’ajouter. Elle reste privée.', 'Not set. Tap to add it. It stays private.') : '${me['city']}${me['residence_locked'] == true ? tr(' · prochain changement dans 30 jours', ' · next change in 30 days') : ''}'), trailing: const Icon(Icons.chevron_right), onTap: () => _city(me['city'] as String?)),
         ListTile(title: Text(tr('Amis et blocages', 'Friends and blocks')), trailing: const Icon(Icons.chevron_right), onTap: () => context.push('/friends')),
       ]),
       group(tr('Mes compétitions', 'My competitions'), [Padding(padding: const EdgeInsets.all(12), child: Read(query('list_competitions'), rows: 1, (context, d) {

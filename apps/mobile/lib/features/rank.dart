@@ -108,21 +108,22 @@ class _RankPageState extends ConsumerState<RankPage> {
         ]);
       })]),
       PageList(children: [
-        SegmentedButton(showSelectedIcon: false, segments: [ButtonSegment(value: 'global', label: Text(tr('Général', 'Global'))), ButtonSegment(value: 'friends', label: Text(tr('Amis', 'Friends'))), ButtonSegment(value: 'country', label: Text(tr('Mon pays', 'My country')))], selected: {scope}, onSelectionChanged: (v) => setState(() => scope = v.first)),
+        Wrap(spacing: 8, runSpacing: 4, children: [for (final (k, l) in [('global', tr('Général', 'Global')), ('friends', tr('Amis', 'Friends')), ('country', tr('Mon pays', 'My country')), ('city', tr('Ma ville', 'My city')), ('continent', tr('Continent', 'Continent'))]) ChoiceChip(label: Text(l), selected: scope == k, onSelected: (_) => setState(() => scope = k))]),
         const SizedBox(height: 8),
-        Row(children: [for (final (k, l) in [('season', tr('Saison', 'Season')), ('week', tr('Cette semaine', 'This week')), ('coins', tr('Jetons (amis)', 'Tokens (friends)'))]) Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(label: Text(l), selected: period == k, onSelected: (_) => setState(() => period = k)))]),
+        Wrap(spacing: 8, runSpacing: 4, children: [for (final (k, l) in [('season', tr('Saison', 'Season')), ('week', tr('Cette semaine', 'This week')), ('coins', tr('Jetons (amis)', 'Tokens (friends)'))]) ChoiceChip(label: Text(l), selected: period == k, onSelected: (_) => setState(() => period = k))]),
         const SizedBox(height: 12),
         if (period == 'coins') Read(query('coin_leaderboard'), (context, d) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Card(child: Column(children: [for (final (i, r) in (d as List).cast<Json>().indexed) _Row(i + 1, r['user'] as Json, vc(r['balance'] as int), '', r['me'] == true)])),
           const SizedBox(height: 10), Text(tr('Classement de jeu, sans prix ni grade. Seuls tes amis qui partagent leur activité y figurent.', 'Just for fun, no prize or grade. Only friends who share their activity appear.'), style: context.text.bodySmall)]))
         else Read(query('leaderboard', {'p_scope': scope, 'p_period': period}), (context, d) {
-          final rows = ((d as Json)['rows'] as List).cast<Json>();
+          final board = d as Json, rows = (board['rows'] as List).cast<Json>();
+          if (board['need_city'] == true) return EmptyState(Icons.location_city_outlined, tr('Indique ta ville', 'Set your city'), tr('Le classement ville n’affiche que les joueurs qui ont renseigné la même ville, dans le même pays. Ajoute-la dans les réglages.', 'The city table only lists players who set the same city, in the same country. Add yours in settings.'), action: tr('Ouvrir les réglages', 'Open settings'), onAction: () => context.push('/settings'));
           if (rows.isEmpty) return EmptyState(Icons.leaderboard_outlined, tr('Personne au classement', 'Nobody ranked yet'), tr('Les points arrivent avec les premiers résultats classés.', 'Points arrive with the first ranked results.'));
           final me = rows.where((r) => r['me'] == true).firstOrNull;
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (me != null) ...[_Pinned(me, d['players'] as int), const SizedBox(height: 12)],
+            if (me != null) ...[_Pinned(me, board['players'] as int), const SizedBox(height: 12)],
             Card(child: Column(children: [for (final r in rows) _Row(r['rank'] as int, r['user'] as Json, '${r['points']} pts',
-                [tr('${r['exacts']} exacts', '${r['exacts']} exact'), percent(r['hits'] as int, r['played'] as int), if (r['eligible'] != true) tr('provisoire', 'provisional')].join(' · '), r['me'] == true)])),
+                [if (scope == 'city' && r['city'] != null) r['city'] as String, tr('${r['exacts']} exacts', '${r['exacts']} exact'), percent(r['hits'] as int, r['played'] as int), if (r['eligible'] != true) tr('provisoire', 'provisional')].join(' · '), r['me'] == true)])),
             const SizedBox(height: 10),
             Text(tr('Égalité : scores exacts, puis précision, sinon même rang. Classement définitif dès 10 matchs sur 3 journées. Calculé à ${hour(localDate(d['computed_at'] as String))}.', 'Ties: exact scores, then accuracy, otherwise shared rank. Official from 10 matches over 3 matchdays. Computed at ${hour(localDate(d['computed_at'] as String))}.'), style: context.text.bodySmall),
           ]);

@@ -472,7 +472,7 @@ class _PlayersState extends ConsumerState<_Players> {
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Card(child: Column(children: [for (final u in rows) ListTile(
             leading: Avatar(u['pseudo'] as String), title: Text('${u['pseudo']}${u['status'] == 'suspended' ? ' · suspendu' : ''}${u['staff'] == null ? '' : ' · ${u['staff']}'}'),
-            subtitle: Text('${vc(u['balance'] as int)} · ${num0(u['xp'] as int)} XP · ${u['tickets']} tickets · ${u['country']} · inscrit le ${dayMonth(localDate(u['created_at'] as String))}${u['reports'] == 0 ? '' : ' · ${u['reports']} signalement(s)'}'),
+            subtitle: Text('${vc(u['balance'] as int)} · ${num0(u['xp'] as int)} XP · ${u['tickets']} tickets · ${u['country']}${u['city'] == null ? '' : ' · ${u['city']}'} · inscrit le ${dayMonth(localDate(u['created_at'] as String))}${u['reports'] == 0 ? '' : ' · ${u['reports']} signalement(s)'}'),
             trailing: const Icon(Icons.chevron_right), onTap: () => setState(() => open = u['id'] as String))])),
           const SizedBox(height: 12),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -523,7 +523,7 @@ class _Player extends ConsumerWidget {
       Widget block(String title, List<Widget> l) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [SectionTitle(title), if (l.isEmpty) Text('Rien à afficher.', style: t.bodySmall) else Card(child: Column(children: l))]);
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [Avatar(u['pseudo'] as String, size: 64), const SizedBox(width: 16), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${u['pseudo']}${active ? '' : ' (suspendu)'}', style: t.headlineSmall), Text('${u['grade']}, niveau ${u['level']} · ${u['country']} · inscrit le ${dateTime(localDate(u['created_at'] as String))}${u['staff'] == null ? '' : ' · ${u['staff']}'}', style: t.bodySmall)]))]),
+          Text('${u['pseudo']}${active ? '' : ' (suspendu)'}', style: t.headlineSmall), Text('${u['grade']}, niveau ${u['level']} · ${u['country']}${u['city'] == null ? '' : ' · ${u['city']}'} · ${u['continent'] ?? ''} · inscrit le ${dateTime(localDate(u['created_at'] as String))}${u['staff'] == null ? '' : ' · ${u['staff']}'}', style: t.bodySmall)]))]),
         const SizedBox(height: 16),
         if (gap) NoticeBar(Icons.warning_amber, 'Solde affiché ${vc(u['balance'] as int)}, registre ${vc(u['ledger_sum'] as int)}.'),
         Wrap(spacing: 8, runSpacing: 8, children: [
@@ -557,14 +557,29 @@ class _Squads extends ConsumerStatefulWidget {
 
 class _SquadsState extends ConsumerState<_Squads> {
   String filter = 'live', search = '';
+  Future<void> _cup() async {
+    final name = await askText(context, 'Nouvelle coupe', label: 'Nom', ok: 'Suivant');
+    if (name == null || !mounted) return;
+    final zone = await showDialog<String>(context: context, builder: (c) => SimpleDialog(title: const Text('Zone'), children: [
+      for (final (k, l) in const [('', 'Ouverte à tous'), ('city', 'Ville de l’administrateur'), ('country', 'Pays de l’administrateur'), ('continent', 'Continent de l’administrateur')])
+        SimpleDialogOption(onPressed: () => Navigator.pop(c, k), child: Text(l)),
+    ]));
+    if (zone == null || !mounted) return;
+    final why = await askText(context, 'Motif', help: 'Conservé dans le journal d’audit. La zone est figée sur ta résidence actuelle.', ok: 'Créer');
+    if (why == null || !mounted) return;
+    await guard(context, () => ref.send('admin_create_cup', {'p_name': name, 'p_capacity': 8, 'p_zone': zone, 'p_reason': why}));
+  }
+
   @override
   Widget build(BuildContext context) => _Page('Ligues des joueurs', [
+    if (can(widget.role, 'operator')) Align(alignment: Alignment.centerLeft, child: FilledButton.icon(onPressed: _cup, icon: const Icon(Icons.emoji_events_outlined), label: const Text('Créer une coupe'))),
+    if (can(widget.role, 'operator')) const SizedBox(height: 12),
     Row(children: [SegmentedButton(showSelectedIcon: false, segments: const [ButtonSegment(value: 'live', label: Text('Ouvertes')), ButtonSegment(value: 'closed', label: Text('Terminées'))], selected: {filter}, onSelectionChanged: (v) => setState(() => filter = v.first)),
       const SizedBox(width: 16), Expanded(child: TextField(onSubmitted: (v) => setState(() => search = v), decoration: const InputDecoration(hintText: 'Nom, puis Entrée')))]),
     const SizedBox(height: 16),
     Read(query('admin_squads', {'p_search': search, 'p_filter': filter}), (context, d) => (d as List).isEmpty ? const EmptyState(Icons.groups_outlined, 'Aucune ligue', '') : Card(child: Column(children: [for (final s in d.cast<Json>()) ListTile(
       leading: Crest(s['name'] as String), title: Text(s['name'] as String),
-      subtitle: Text('${switch (s['kind']) { 'duel' => 'Duel', 'cup' => 'Coupe', _ => 'Ligue' }} ${s['visibility'] == 'public' ? 'publique' : 'privée'} · ${s['members']}/${s['capacity']} · par ${s['owner'] ?? 'compte supprimé'} · jusqu’au ${dayMonth(localDate(s['ends_at'] as String))}${s['reports'] == 0 ? '' : ' · ${s['reports']} signalement(s)'}'),
+      subtitle: Text('${switch (s['kind']) { 'duel' => 'Duel', 'cup' => 'Coupe', _ => 'Ligue' }} ${s['visibility'] == 'public' ? 'publique' : 'privée'} · ${s['members']}/${s['capacity']} · par ${s['owner'] ?? 'compte supprimé'}${s['zone_kind'] == null ? '' : ' · zone ${s['zone_kind']} ${s['zone_city'] ?? s['zone_value'] ?? ''}'} · jusqu’au ${dayMonth(localDate(s['ends_at'] as String))}${s['reports'] == 0 ? '' : ' · ${s['reports']} signalement(s)'}'),
       trailing: filter != 'live' || !can(widget.role, 'moderator') ? null : PopupMenuButton<String>(tooltip: 'Actions', onSelected: (v) async {
         final why = await askText(context, v == 'close' ? 'Fermer ${s['name']}' : 'Renommer ${s['name']}', label: 'Motif', help: v == 'close' ? 'Les membres seront prévenus. Une ligue fermée ne rouvre pas.' : 'Le nom et la description seront remplacés par un texte neutre.', ok: 'Appliquer');
         if (why != null && context.mounted) await guard(context, () => ref.send('admin_squad_action', {'p_squad': s['id'], 'p_action': v, 'p_reason': why}));
