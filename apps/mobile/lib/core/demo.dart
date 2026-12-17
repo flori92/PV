@@ -244,7 +244,7 @@ class DemoBackend extends Backend {
     bool keep(String country, String city) => switch (scope) {
       'friends' => false,
       'country' => country == myCountry,
-      'city' => myCity.isNotEmpty && country == myCountry && city.toLowerCase() == myCity.toLowerCase(),
+      'city' => myCity.isNotEmpty && country == myCountry && fold(city) == fold(myCity),
       'continent' => continentOf(country) == myContinent,
       _ => true,
     };
@@ -344,7 +344,7 @@ class DemoBackend extends Backend {
           final next = town.isEmpty ? null : town;
           if (next != me['city']) {
             final first = me['city'] == null && next != null;
-            if (!first && _locked(me)) throw const ApiError('RESIDENCE_COOLDOWN');
+            if (!first && next != null && _locked(me)) throw const ApiError('RESIDENCE_COOLDOWN');
             me['city'] = next;
             if (!first) me['residence_changed_at'] = now.toUtc().toIso8601String();
           }
@@ -431,8 +431,8 @@ class DemoBackend extends Backend {
         if (zone == 'city' && cleanCity(me['city'] as String?).isEmpty) throw const ApiError('CITY_REQUIRED');
         final q = <String, dynamic>{'id': 'demo-${(_s['squads'] as List).length + 1}', 'kind': a['p_kind'], 'name': a['p_name'], 'description': a['p_description'], 'visibility': a['p_visibility'], 'capacity': a['p_capacity'], 'late_join': a['p_late_join'],
           'starts_at': start.toUtc().toIso8601String(), 'ends_at': start.add(Duration(days: 7 * (a['p_weeks'] as int))).toUtc().toIso8601String(),
-          'zone_kind': zone.isEmpty ? null : zone, 'zone_value': switch (zone) { 'city' => cleanCity(me['city'] as String?).toLowerCase(), 'country' => me['country'], 'continent' => continentOf(me['country'] as String?), _ => null },
-          'zone_country': zone.isEmpty ? null : me['country'], 'zone_city': zone == 'city' ? me['city'] : null};
+          'zone_kind': zone.isEmpty ? null : zone, 'zone_value': switch (zone) { 'city' => fold(me['city'] as String), 'country' => me['country'], 'continent' => continentOf(me['country'] as String?), _ => null },
+          'zone_country': zone == 'city' || zone == 'country' ? me['country'] : null, 'zone_city': zone == 'city' ? me['city'] : null};
         (_s['squads'] as List).add(q);
         return {..._squad(q), 'code': 'DEMODEMO'};
       case 'get_squad':

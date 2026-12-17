@@ -1,3 +1,5 @@
+import 'l10n.dart';
+
 /// Pays ISO 3166-1 alpha-2 : nom français, nom anglais, continent UN.
 /// Le défaut d'inscription reste le Cameroun (CM). Le serveur refuse tout code hors de cette liste.
 const countries = {
@@ -252,9 +254,28 @@ const countries = {
   'ZW': ('Zimbabwe', 'Zimbabwe', 'AF'),
 };
 
+const continents = {
+  'AF': ('Afrique', 'Africa'), 'AN': ('Antarctique', 'Antarctica'), 'AS': ('Asie', 'Asia'), 'EU': ('Europe', 'Europe'),
+  'NA': ('Amérique du Nord', 'North America'), 'OC': ('Océanie', 'Oceania'), 'SA': ('Amérique du Sud', 'South America'),
+};
+
+String countryName(String? code) => countries[code] == null ? code ?? '' : tr(countries[code]!.$1, countries[code]!.$2);
+
+/// Nom lisible de la zone d'une coupe.
+String zoneName(Map<String, dynamic> s) => switch (s['zone_kind']) {
+  'city' => '${s['zone_city'] ?? ''}',
+  'country' => countryName(s['zone_value'] as String?),
+  'continent' => continents[s['zone_value']] == null ? '' : tr(continents[s['zone_value']]!.$1, continents[s['zone_value']]!.$2),
+  _ => tr('Ouverte à tous', 'Open to all'),
+};
+
+/// Comparaison sans accents, tirets ni majuscules. Même règle que app.city_key côté serveur.
+String fold(String raw) {
+  const from = 'àáâãäåçèéêëìíîïñòóôõöùúûüýÿ', to = 'aaaaaaceeeeiiiinooooouuuuyy';
+  final out = raw.toLowerCase().split('').map((c) => from.contains(c) ? to[from.indexOf(c)] : c).join();
+  return out.replaceAll(RegExp(r"[-'’.\s]+"), ' ').trim();
+}
+
 String? continentOf(String? country) => country == null ? null : countries[country]?.$3;
 
-String cleanCity(String? raw) {
-  final city = (raw ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
-  return city;
-}
+String cleanCity(String? raw) => (raw ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');

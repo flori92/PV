@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:predvibe/core/api.dart';
+import 'package:predvibe/core/countries.dart';
 import 'package:predvibe/core/demo.dart';
 import 'package:predvibe/core/l10n.dart';
 import 'package:predvibe/core/state.dart';
@@ -389,5 +390,12 @@ void main() {
       await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
     }
     handle.dispose();
+  });
+
+  test('pays et villes se comparent sans accents', () {
+    expect(fold('Yaoundé'), fold('YAOUNDE'));
+    expect(fold(' Saint-Louis '), fold('saint louis'));
+    expect(countries.values.where((c) => fold(c.$1).contains(fold('cote d\'ivoire'))).length, 1);
+    expect(zoneName({'zone_kind': 'continent', 'zone_value': 'AF'}), isNot('AF'));
   });
 }

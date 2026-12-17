@@ -193,7 +193,15 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
             child: birth == null ? null : Text(MaterialLocalizations.of(context).formatCompactDate(birth!), style: t.bodyLarge)),
       )),
       const SizedBox(height: 16),
-      DropdownButtonFormField<String>(isExpanded: true, initialValue: country, decoration: InputDecoration(labelText: tr('Pays de résidence', 'Country of residence'), helperText: tr('Obligatoire. Sert au classement, pas au calendrier des matchs.', 'Required. Used for ranking, not for the match calendar.')), items: [for (final e in countries.entries) DropdownMenuItem(value: e.key, child: Text(tr(e.value.$1, e.value.$2), overflow: TextOverflow.ellipsis))], onChanged: (v) => country = v!),
+      Semantics(button: true, child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () async {
+          final c = await pickCountry(context, country);
+          if (c != null) setState(() => country = c);
+        },
+        child: InputDecorator(decoration: InputDecoration(labelText: tr('Pays de résidence', 'Country of residence'), suffixIcon: const Icon(Icons.expand_more), helperText: tr('Sert au classement, pas au calendrier des matchs.', 'Used for ranking, not for the match calendar.')),
+            child: Text(countryName(country), style: t.bodyLarge)),
+      )),
       const SizedBox(height: 12),
       TextField(controller: city, maxLength: 80, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: tr('Ville (facultatif)', 'City (optional)'), helperText: tr('Utile pour le classement ville et les coupes locales. Elle n’apparaît pas sur ton profil public.', 'Used for the city table and local cups. It does not appear on your public profile.'))),
       const SizedBox(height: 20),

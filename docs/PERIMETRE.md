@@ -8,6 +8,10 @@ P1 : combinés, duels, coupes à élimination, ligues publiques, trophées, fil 
 
 Annexe data V1.1 : sources à statut et quotas, direct en lecture seule, rapprochement et conflits, carrousel d'accueil classé par le serveur (pondérations 35/25/20/10/10), épinglage et retrait avec motif, expiration et journal. Discussion de ligue (P2 en V1.0, demandée par l'écran 07 de la V1.1).
 
+Résidence déclarée : pays obligatoire, ville facultative, un changement tous les 30 jours. Elle sert aux classements pays, ville et continent et aux coupes réservées à une zone, jamais au calendrier. La ville n'apparaît que dans le classement de cette ville et sur les coupes locales créées par le joueur.
+
+Logos des clubs : affichés par défaut, coupés par un interrupteur du back-office (Sources). Les droits sont à vérifier avant une publication en store.
+
 ## Choix différents du cahier
 
 | Cahier | Réalisé | Raison |

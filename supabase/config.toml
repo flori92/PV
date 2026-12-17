@@ -14,6 +14,14 @@ enable_refresh_token_rotation = true
 [auth.email]
 enable_confirmations = true
 
+[auth.email.template.confirmation]
+subject = "Confirme ton adresse PredVibe / Confirm your PredVibe address"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Ton nouveau mot de passe PredVibe / Your new PredVibe password"
+content_path = "./supabase/templates/recovery.html"
+
 [auth.mfa.totp]
 enroll_enabled = true
 verify_enabled = true

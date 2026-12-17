@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'countries.dart';
 import 'l10n.dart';
 import 'state.dart';
 import 'theme.dart';
@@ -333,16 +334,30 @@ Future<bool> confirm(BuildContext c, String title, String body, String yes) asyn
       FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(yes)),
     ])) ?? false;
 
-Future<String?> askText(BuildContext c, String title, {String? label, String? help, required String ok, int max = 200, int lines = 1, bool secret = false}) {
-  final t = TextEditingController();
+/// Avec [initial], le champ est prérempli et peut être vidé : la réponse est alors une chaîne vide.
+Future<String?> askText(BuildContext c, String title, {String? label, String? help, String? initial, required String ok, int max = 200, int lines = 1, bool secret = false}) {
+  final t = TextEditingController(text: initial);
   return showDialog<String>(context: c, builder: (c) => AlertDialog(title: Text(title), content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
     if (help != null) ...[Text(help), const SizedBox(height: 12)],
     TextField(controller: t, autofocus: true, obscureText: secret, maxLength: max, maxLines: lines, decoration: InputDecoration(labelText: label)),
   ]), actions: [
     TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Retour', 'Back'))),
-    FilledButton(onPressed: () => Navigator.pop(c, t.text.trim().isEmpty ? null : t.text.trim()), child: Text(ok)),
+    FilledButton(onPressed: () => Navigator.pop(c, t.text.trim().isEmpty && initial == null ? null : t.text.trim()), child: Text(ok)),
   ]));
 }
+
+Future<String?> pickCountry(BuildContext context, String? current) => showModalBottomSheet<String>(context: context, useSafeArea: true, isScrollControlled: true, builder: (sheet) {
+  var q = '';
+  return StatefulBuilder(builder: (sheet, set) {
+    final items = countries.entries.where((e) => fold(e.value.$1).contains(q) || fold(e.value.$2).contains(q) || e.key.toLowerCase() == q).toList();
+    return Padding(padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom), child: SizedBox(height: 420, child: Column(children: [
+      Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: TextField(autofocus: true, decoration: InputDecoration(labelText: tr('Chercher un pays', 'Search for a country'), prefixIcon: const Icon(Icons.search)), onChanged: (v) => set(() => q = fold(v)))),
+      Expanded(child: items.isEmpty
+          ? Center(child: Text(tr('Aucun pays trouvé.', 'No country found.')))
+          : ListView(children: [for (final e in items) ListTile(title: Text(countryName(e.key)), trailing: e.key == current ? const Icon(Icons.check) : null, onTap: () => Navigator.pop(sheet, e.key))])),
+    ])));
+  });
+});
 
 Future<void> reportDialog(BuildContext c, WidgetRef ref, String type, String id) async {
   final reason = await askText(c, tr('Signaler', 'Report'), label: tr('Que se passe-t-il ?', 'What is wrong?'), ok: tr('Envoyer', 'Send'), max: 500, lines: 3);

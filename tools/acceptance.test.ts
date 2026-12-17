@@ -576,3 +576,19 @@ test("résolution des marchés", async () => {
     ["ML:2", 99, 101, true], ["HC-4.5:1", 104, 100, false], ["HC-4.5:1", 105, 100, true], ["HC-4.5:2", 104, 100, true], ["HC4.5:1", 100, 104, true], ["OU215.5:O", 110, 106, true]];
   for (const [k, h, a, ok] of cases) assert.equal((await q("select app.resolve_key($1, $2, $3) v", [k, h, a]))[0].v, ok, k);
 });
+
+test("résidence : accents ignorés, coupe qui ne révèle que sa zone, ville effaçable", async () => {
+  const a = await player("YaoundeA", { p_city: "Yaoundé" });
+  const b = await player("YaoundeB", { p_city: "YAOUNDE" });
+  const c = await player("SaintLouisC", { p_city: "Saint-Louis" });
+  const cup = await call("create_squad", { p_kind: "cup", p_name: "Coupe Yaoundé", p_description: "", p_visibility: "public", p_capacity: 8, p_weeks: 1, p_zone: "city" }, as(a));
+  assert.equal((await call("join_public", { p_squad: cup.id }, as(b))).members, 2);
+  await fails(call("join_public", { p_squad: cup.id }, as(c)), "ZONE_MISMATCH");
+  const national = await call("create_squad", { p_kind: "cup", p_name: "Coupe pays", p_description: "", p_visibility: "public", p_capacity: 8, p_weeks: 1, p_zone: "country" }, as(a));
+  assert.deepEqual([national.zone_value, national.zone_city], ["CM", null]);
+  const regional = await call("create_squad", { p_kind: "cup", p_name: "Coupe continent", p_description: "", p_visibility: "public", p_capacity: 8, p_weeks: 1, p_zone: "continent" }, as(a));
+  assert.deepEqual([regional.zone_value, regional.zone_country, regional.zone_city], ["AF", null, null]);
+  await call("update_settings", { p: { city: "Douala" } }, as(c));
+  assert.equal((await call("update_settings", { p: { city: "" } }, as(c))).city, null);
+  await fails(call("update_settings", { p: { city: "Kribi" } }, as(c)), "RESIDENCE_COOLDOWN");
+});

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide LocalStorage;
 
 import '../core/api.dart';
+import '../core/countries.dart';
 import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
@@ -472,7 +473,7 @@ class _PlayersState extends ConsumerState<_Players> {
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Card(child: Column(children: [for (final u in rows) ListTile(
             leading: Avatar(u['pseudo'] as String), title: Text('${u['pseudo']}${u['status'] == 'suspended' ? ' · suspendu' : ''}${u['staff'] == null ? '' : ' · ${u['staff']}'}'),
-            subtitle: Text('${vc(u['balance'] as int)} · ${num0(u['xp'] as int)} XP · ${u['tickets']} tickets · ${u['country']}${u['city'] == null ? '' : ' · ${u['city']}'} · inscrit le ${dayMonth(localDate(u['created_at'] as String))}${u['reports'] == 0 ? '' : ' · ${u['reports']} signalement(s)'}'),
+            subtitle: Text('${vc(u['balance'] as int)} · ${num0(u['xp'] as int)} XP · ${u['tickets']} tickets · ${countryName(u['country'] as String?)}${u['city'] == null ? '' : ' · ${u['city']}'} · inscrit le ${dayMonth(localDate(u['created_at'] as String))}${u['reports'] == 0 ? '' : ' · ${u['reports']} signalement(s)'}'),
             trailing: const Icon(Icons.chevron_right), onTap: () => setState(() => open = u['id'] as String))])),
           const SizedBox(height: 12),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -523,7 +524,7 @@ class _Player extends ConsumerWidget {
       Widget block(String title, List<Widget> l) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [SectionTitle(title), if (l.isEmpty) Text('Rien à afficher.', style: t.bodySmall) else Card(child: Column(children: l))]);
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [Avatar(u['pseudo'] as String, size: 64), const SizedBox(width: 16), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${u['pseudo']}${active ? '' : ' (suspendu)'}', style: t.headlineSmall), Text('${u['grade']}, niveau ${u['level']} · ${u['country']}${u['city'] == null ? '' : ' · ${u['city']}'} · ${u['continent'] ?? ''} · inscrit le ${dateTime(localDate(u['created_at'] as String))}${u['staff'] == null ? '' : ' · ${u['staff']}'}', style: t.bodySmall)]))]),
+          Text('${u['pseudo']}${active ? '' : ' (suspendu)'}', style: t.headlineSmall), Text('${u['grade']}, niveau ${u['level']} · ${countryName(u['country'] as String?)}${u['city'] == null ? '' : ' · ${u['city']}'} · inscrit le ${dateTime(localDate(u['created_at'] as String))}${u['staff'] == null ? '' : ' · ${u['staff']}'}', style: t.bodySmall)]))]),
         const SizedBox(height: 16),
         if (gap) NoticeBar(Icons.warning_amber, 'Solde affiché ${vc(u['balance'] as int)}, registre ${vc(u['ledger_sum'] as int)}.'),
         Wrap(spacing: 8, runSpacing: 8, children: [
@@ -579,7 +580,7 @@ class _SquadsState extends ConsumerState<_Squads> {
     const SizedBox(height: 16),
     Read(query('admin_squads', {'p_search': search, 'p_filter': filter}), (context, d) => (d as List).isEmpty ? const EmptyState(Icons.groups_outlined, 'Aucune ligue', '') : Card(child: Column(children: [for (final s in d.cast<Json>()) ListTile(
       leading: Crest(s['name'] as String), title: Text(s['name'] as String),
-      subtitle: Text('${switch (s['kind']) { 'duel' => 'Duel', 'cup' => 'Coupe', _ => 'Ligue' }} ${s['visibility'] == 'public' ? 'publique' : 'privée'} · ${s['members']}/${s['capacity']} · par ${s['owner'] ?? 'compte supprimé'}${s['zone_kind'] == null ? '' : ' · zone ${s['zone_kind']} ${s['zone_city'] ?? s['zone_value'] ?? ''}'} · jusqu’au ${dayMonth(localDate(s['ends_at'] as String))}${s['reports'] == 0 ? '' : ' · ${s['reports']} signalement(s)'}'),
+      subtitle: Text('${switch (s['kind']) { 'duel' => 'Duel', 'cup' => 'Coupe', _ => 'Ligue' }} ${s['visibility'] == 'public' ? 'publique' : 'privée'} · ${s['members']}/${s['capacity']} · par ${s['owner'] ?? 'compte supprimé'}${s['zone_kind'] == null ? '' : ' · ${zoneName(s)}'} · jusqu’au ${dayMonth(localDate(s['ends_at'] as String))}${s['reports'] == 0 ? '' : ' · ${s['reports']} signalement(s)'}'),
       trailing: filter != 'live' || !can(widget.role, 'moderator') ? null : PopupMenuButton<String>(tooltip: 'Actions', onSelected: (v) async {
         final why = await askText(context, v == 'close' ? 'Fermer ${s['name']}' : 'Renommer ${s['name']}', label: 'Motif', help: v == 'close' ? 'Les membres seront prévenus. Une ligue fermée ne rouvre pas.' : 'Le nom et la description seront remplacés par un texte neutre.', ok: 'Appliquer');
         if (why != null && context.mounted) await guard(context, () => ref.send('admin_squad_action', {'p_squad': s['id'], 'p_action': v, 'p_reason': why}));
