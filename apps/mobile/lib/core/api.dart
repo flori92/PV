@@ -1,0 +1,204 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'demo.dart';
+import 'l10n.dart';
+
+typedef Json = Map<String, dynamic>;
+
+const _url = String.fromEnvironment('SUPABASE_URL');
+const _key = String.fromEnvironment('SUPABASE_KEY');
+
+/// Sans serveur configuré à la compilation, l'app démarre en démonstration locale.
+const isDemo = _url == '' || _key == '';
+const appVersion = '1.0.0';
+const rulesVersion = '2026-12';
+
+class ApiError implements Exception {
+  const ApiError(this.code, [this.detail = '']);
+  final String code;
+  final String detail;
+  bool get offline => code == 'OFFLINE';
+
+  @override
+  String toString() => switch (code) {
+    'OFFLINE' => tr('Pas de connexion. Réessaie dans un instant.', 'No connection. Try again shortly.'),
+    'MARKET_CLOSED' => tr('Ce marché est fermé. Aucun jeton débité.', 'This market is closed. No tokens were taken.'),
+    'COEFFICIENT_CHANGED' => tr('Un multiplicateur a changé. Vérifie le ticket puis confirme.', 'A multiplier changed. Check the ticket, then confirm.'),
+    'INSUFFICIENT_COINS' => tr('Solde insuffisant. Les points VibeRank restent gratuits.', 'Not enough tokens. VibeRank picks stay free.'),
+    'LIMIT_REACHED' => switch (detail) {
+      'match' => tr('Maximum 3 tickets sur le même match.', 'At most 3 tickets per match.'),
+      'count' => tr('Maximum 10 tickets par jour.', 'At most 10 tickets per day.'),
+      'factor' => tr('Multiplicateur total limité à 20,00.', 'Total multiplier is capped at 20.00.'),
+      _ => tr('Limite de jetons du jour atteinte.', 'Daily token limit reached.'),
+    },
+    'DATA_STALE' => tr('Données trop anciennes : marché suspendu le temps de la mise à jour.', 'Data is out of date: market paused until it refreshes.'),
+    'PAUSED' => tr('Ta pause est active. Les tickets reprendront à la date choisie.', 'Your break is on. Tickets resume on the date you chose.'),
+    'RATE_LIMIT' => tr('Trop de demandes. Patiente un peu.', 'Too many requests. Wait a moment.'),
+    'FORBIDDEN' => tr('Accès non autorisé.', 'Not allowed.'),
+    'NOT_FOUND' => tr('Introuvable.', 'Not found.'),
+    'SUSPENDED' => tr('Compte suspendu. Contacte l’assistance pour un recours.', 'Account suspended. Contact support to appeal.'),
+    'UNDERAGE' => tr('PredVibe est réservé aux personnes de 18 ans et plus.', 'PredVibe is for people aged 18 and over.'),
+    'PSEUDO_TAKEN' => tr('Ce pseudo est déjà pris.', 'This username is taken.'),
+    'INVALID_PSEUDO' => tr('3 à 20 caractères : lettres, chiffres, point, tiret.', '3 to 20 characters: letters, digits, dot, dash.'),
+    'INVALID_STAKE' => tr('Choisis entre 100 et 1 000 VC.', 'Choose between 100 and 1,000 VC.'),
+    'INVALID_CONFIRMATION' => tr('Le pseudo ne correspond pas.', 'The username does not match.'),
+    'INVITE_INVALID' => tr('Code inconnu, expiré ou révoqué.', 'Unknown, expired or revoked code.'),
+    'SQUAD_FULL' => tr('Cette ligue est complète.', 'This league is full.'),
+    'SQUAD_CLOSED' => tr('Les inscriptions sont closes.', 'Registration is closed.'),
+    'VERSION_CONFLICT' => tr('Ce score a changé sur un autre appareil. Il vient d’être rechargé.', 'This score changed on another device. It was just reloaded.'),
+    'NOT_ENOUGH_FIXTURES' => tr('Pas assez de matchs classés à venir pour ce duel.', 'Not enough upcoming ranked matches for this duel.'),
+    'MFA_REQUIRED' => tr('Double authentification requise.', 'Two-factor authentication required.'),
+    'FOUR_EYES' => tr('Une autre personne doit valider cette demande.', 'Someone else must approve this request.'),
+    'COMPETITION_EXISTS' => 'Ce championnat est déjà enregistré.',
+    'COMPETITION_IN_USE' => 'Des joueurs ont déjà pronostiqué sur ce championnat : désactive-le plutôt que de le supprimer ou d’en changer la source.',
+    'FIXTURE_IN_USE' => 'Des joueurs ont déjà donné leur score pour ce match.',
+    'MATCHDAY_FULL' => 'La journée compte déjà 5 matchs classés.',
+    'NO_SEASON' => 'Aucune saison VibeRank ne couvre cette date.',
+    'DEMO_ONLY' => tr('Disponible une fois l’app reliée au serveur PredVibe.', 'Available once the app is connected to a PredVibe server.'),
+    'invalid_credentials' => tr('E-mail ou mot de passe incorrect.', 'Wrong email or password.'),
+    'email_not_confirmed' => tr('Confirme d’abord ton adresse avec le lien reçu par e-mail.', 'First confirm your address using the link we emailed you.'),
+    'user_already_exists' => tr('Un compte existe déjà avec cet e-mail.', 'An account already exists for this email.'),
+    'weak_password' => tr('Mot de passe trop faible.', 'Password too weak.'),
+    'INVALID_INPUT' || 'INVALID_SELECTIONS' => tr('Vérifie les informations saisies.', 'Check what you entered.'),
+    _ => tr('Le service a répondu par une erreur ($code).', 'The service returned an error ($code).'),
+  };
+}
+
+abstract class Backend {
+  Stream<bool> get signedIn;
+  String? get email;
+
+  /// Faux quand l'adresse doit encore être confirmée par e-mail.
+  Future<bool> signUp(String email, String password);
+  Future<void> signIn(String email, String password);
+  Future<void> resetPassword(String email);
+  Future<void> changePassword(String password);
+
+  /// Vrai après l'ouverture d'un lien de réinitialisation.
+  bool recovering = false;
+  Future<void> signOut();
+  Future<dynamic> rpc(String fn, Json args);
+}
+
+class SupabaseBackend extends Backend {
+  static Future<SupabaseBackend> start() async {
+    await Supabase.initialize(
+      url: _url,
+      publishableKey: _key,
+      debug: false,
+      authOptions: FlutterAuthClientOptions(localStorage: _SecureStorage()),
+    );
+    return SupabaseBackend();
+  }
+
+  SupabaseClient get _c => Supabase.instance.client;
+
+  @override
+  Stream<bool> get signedIn => _c.auth.onAuthStateChange.map((e) {
+    if (e.event == AuthChangeEvent.passwordRecovery) recovering = true;
+    return e.session != null;
+  }).distinct();
+  @override
+  String? get email => _c.auth.currentUser?.email;
+
+  Future<T> _guard<T>(Future<T> Function() f) async {
+    try {
+      return await f().timeout(const Duration(seconds: 15));
+    } on PostgrestException catch (e) {
+      throw ApiError(e.message, '${e.details ?? ''}');
+    } on AuthRetryableFetchException {
+      throw const ApiError('OFFLINE');
+    } on AuthException catch (e) {
+      throw ApiError(e.code ?? e.message);
+    } on Exception {
+      // Délai dépassé, réseau coupé, TLS, portail captif : le serveur n'a rien confirmé.
+      throw const ApiError('OFFLINE');
+    }
+  }
+
+  @override
+  Future<bool> signUp(String email, String password) => _guard(() async {
+    final r = await _c.auth.signUp(email: email, password: password, emailRedirectTo: 'predvibe://login');
+    return r.session != null;
+  });
+  @override
+  Future<void> signIn(String email, String password) => _guard(() => _c.auth.signInWithPassword(email: email, password: password));
+  @override
+  Future<void> resetPassword(String email) => _guard(() => _c.auth.resetPasswordForEmail(email, redirectTo: 'predvibe://login'));
+  @override
+  Future<void> changePassword(String password) => _guard(() => _c.auth.updateUser(UserAttributes(password: password)));
+  @override
+  Future<void> signOut() => _guard(() => _c.auth.signOut(scope: SignOutScope.local));
+  @override
+  Future<dynamic> rpc(String fn, Json args) => _guard(() async => await _c.rpc<dynamic>(fn, params: args));
+}
+
+/// Session dans le Keychain / Keystore plutôt que dans les préférences.
+class _SecureStorage extends LocalStorage {
+  static const _s = FlutterSecureStorage();
+  static const _k = 'session';
+  @override
+  Future<void> initialize() async {}
+  @override
+  Future<bool> hasAccessToken() async => await accessToken() != null;
+  @override
+  Future<String?> accessToken() async {
+    try {
+      return await _s.read(key: _k);
+    } catch (_) {
+      // Clé Keystore perdue (restauration d'appareil) : on repart d'une session vide.
+      await _s.deleteAll();
+      return null;
+    }
+  }
+
+  @override
+  Future<void> persistSession(String v) => _s.write(key: _k, value: v);
+  @override
+  Future<void> removePersistedSession() => _s.delete(key: _k);
+}
+
+Future<Backend> startBackend(SharedPreferences prefs) async => isDemo ? DemoBackend(prefs) : await SupabaseBackend.start();
+
+final prefsProvider = Provider<SharedPreferences>((_) => throw UnimplementedError());
+final backendProvider = Provider<Backend>((_) => throw UnimplementedError());
+
+/// Réponse et heure de la donnée ; [offline] quand elle vient du cache.
+class Loaded {
+  const Loaded(this.data, this.at, {this.offline = false});
+  final dynamic data;
+  final DateTime at;
+  final bool offline;
+}
+
+typedef Query = ({String fn, String args});
+Query query(String fn, [Json args = const {}]) => (fn: fn, args: jsonEncode(args));
+
+/// Toutes les lectures passent ici : réseau d'abord, dernière copie connue en secours.
+final readProvider = FutureProvider.autoDispose.family<Loaded, Query>((ref, q) async {
+  final prefs = ref.watch(prefsProvider);
+  final key = 'cache:${q.fn}:${q.args}';
+  try {
+    final data = await ref.watch(backendProvider).rpc(q.fn, jsonDecode(q.args) as Json);
+    final now = DateTime.now();
+    if (!isDemo) await prefs.setString(key, jsonEncode({'at': now.toIso8601String(), 'data': data}));
+    return Loaded(data, now);
+  } on ApiError catch (e) {
+    final hit = e.offline ? prefs.getString(key) : null;
+    if (hit == null) rethrow;
+    final c = jsonDecode(hit) as Json;
+    return Loaded(c['data'], DateTime.parse(c['at'] as String), offline: true);
+  }
+});
+
+Future<void> clearCache(SharedPreferences p) async {
+  for (final k in p.getKeys().where((k) => k.startsWith('cache:')).toList()) {
+    await p.remove(k);
+  }
+}

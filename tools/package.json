@@ -1,0 +1,10 @@
+{
+  "name": "predvibe-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test acceptance.test.ts",
+    "dev": "node dev_server.ts"
+  },
+  "dependencies": { "pg": "^8.16.0" }
+}

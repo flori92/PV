@@ -1,0 +1,105 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/api.dart';
+import '../core/l10n.dart';
+import '../core/state.dart';
+import '../core/theme.dart';
+import '../core/widgets.dart';
+
+/// Barre persistante : le brouillon suit le joueur d'un écran à l'autre.
+class SlipBar extends ConsumerWidget {
+  const SlipBar({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(slipProvider);
+    if (s.picks.isEmpty) return const SizedBox();
+    final cs = Theme.of(context).colorScheme;
+    return Padding(padding: const EdgeInsets.fromLTRB(12, 6, 12, 8), child: Semantics(button: true, child: Material(color: cs.primary, borderRadius: BorderRadius.circular(12), child: InkWell(
+      borderRadius: BorderRadius.circular(12), onTap: () => showTicket(context),
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), child: Row(children: [
+        Icon(Icons.receipt_long, color: cs.onPrimary, size: 20), const SizedBox(width: 10),
+        Expanded(child: Text(tr('Voir mon ticket (${s.picks.length})', 'View my ticket (${s.picks.length})'), style: context.text.labelLarge!.copyWith(color: cs.onPrimary))),
+        Text(factor(s.factor), style: context.text.labelLarge!.copyWith(color: cs.onPrimary, fontFeatures: tabular)),
+      ])),
+    ))));
+  }
+}
+
+Future<void> showTicket(BuildContext context) => showModalBottomSheet<void>(context: context, isScrollControlled: true, useSafeArea: true, constraints: const BoxConstraints(maxWidth: 640), builder: (_) => const _TicketSheet());
+
+class _TicketSheet extends ConsumerStatefulWidget {
+  const _TicketSheet();
+  @override
+  ConsumerState<_TicketSheet> createState() => _TicketSheetState();
+}
+
+class _TicketSheetState extends ConsumerState<_TicketSheet> {
+  Json? receipt;
+  ApiError? error;
+
+  Future<void> send() async {
+    final s = ref.read(slipProvider), slip = ref.read(slipProvider.notifier);
+    setState(() => error = null);
+    try {
+      final r = await ref.send('place_ticket', {'p_stake': s.stake, 'p_idempotency_key': s.key,
+        'p_selections': [for (final p in s.picks) {'fixture': p.fixture, 'key': p.key, 'odds_id': p.oddsId}]}) as Json;
+      slip.clear();
+      if (mounted) setState(() => receipt = r);
+    } on ApiError catch (e) {
+      // Le brouillon reste en place ; on ne prétend jamais que le ticket est enregistré.
+      if (mounted) setState(() => error = e);
+      if (mounted && (e.code == 'COEFFICIENT_CHANGED' || e.code == 'MARKET_CLOSED')) await guard(context, slip.refresh);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.text, s = ref.watch(slipProvider), me = ref.watch(profileProvider), balance = me?['balance'] as int? ?? 0;
+    final pad = EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom);
+    if (receipt != null) {
+      return SingleChildScrollView(padding: pad, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.check_circle, size: 52, color: context.pv.good), const SizedBox(height: 10),
+        Semantics(liveRegion: true, child: Text(tr('Pronostic enregistré', 'Pick saved'), style: t.headlineSmall)), const SizedBox(height: 6),
+        Text(tr('${vc(receipt!['stake'] as int)} engagés. Retour potentiel : ${vc(receipt!['potential'] as num)}.', '${vc(receipt!['stake'] as int)} played. Potential return: ${vc(receipt!['potential'] as num)}.'), textAlign: TextAlign.center, style: t.bodyLarge),
+        const SizedBox(height: 4), Text(tr('Reçu ${(receipt!['id'] as String).substring(0, 8)}', 'Receipt ${(receipt!['id'] as String).substring(0, 8)}'), style: t.bodySmall), const SizedBox(height: 20),
+        SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Terminé', 'Done')))),
+        TextButton(onPressed: () { final r = GoRouter.of(context); Navigator.pop(context); r.go('/history'); }, child: Text(tr('Voir l’historique', 'See history'))),
+      ]));
+    }
+    if (s.picks.isEmpty) {
+      return Padding(padding: pad, child: EmptyState(Icons.receipt_long_outlined, tr('Ticket vide', 'Empty ticket'), error?.toString() ?? tr('Touche un multiplicateur pour commencer.', 'Tap a multiplier to begin.')));
+    }
+    final over = s.factor > 20, left = (me?['daily_limit'] as int? ?? 2000) - (me?['staked_today'] as int? ?? 0);
+    final why = over ? const ApiError('LIMIT_REACHED', 'factor') : balance < s.stake ? const ApiError('INSUFFICIENT_COINS') : left < s.stake ? const ApiError('LIMIT_REACHED') : null;
+    Widget line(String k, String v, {bool strong = false}) => Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [Expanded(child: Text(k, style: t.bodyMedium!.copyWith(color: context.pv.muted))), Text(v, style: (strong ? t.titleLarge : t.titleSmall)!.copyWith(fontFeatures: tabular))]));
+    return SingleChildScrollView(padding: pad, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Semantics(header: true, child: Text(s.picks.length == 1 ? tr('Pronostic simple', 'Single pick') : tr('Combiné de ${s.picks.length} matchs', '${s.picks.length}-match combo'), style: t.headlineSmall)), const SizedBox(height: 8),
+      for (final p in s.picks) Row(children: [
+        Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${marketName(p.key)} : ${selectionName(p.key, p.home, p.away)}', style: t.titleSmall), Text('${p.home} – ${p.away}, ${dayLabel(p.kickoff, short: true)} ${hour(p.kickoff)}', style: t.bodySmall)]))),
+        Text(factor(p.factor), style: t.titleSmall!.copyWith(fontFeatures: tabular)),
+        IconButton(icon: const Icon(Icons.close, size: 20), tooltip: tr('Retirer', 'Remove'), onPressed: () => ref.read(slipProvider.notifier).remove(p.fixture)),
+      ]),
+      const Divider(height: 20),
+      Text(tr('Jetons engagés', 'Tokens to play'), style: t.titleSmall), const SizedBox(height: 8),
+      Row(children: [
+        IconButton.outlined(icon: const Icon(Icons.remove), tooltip: tr('Retirer 50 jetons', 'Remove 50 tokens'), onPressed: s.stake <= 100 ? null : () => ref.read(slipProvider.notifier).stake(s.stake - 50)),
+        Expanded(child: Center(child: Semantics(liveRegion: true, child: Text(vc(s.stake), style: t.headlineMedium!.copyWith(fontFeatures: tabular))))),
+        IconButton.outlined(icon: const Icon(Icons.add), tooltip: tr('Ajouter 50 jetons', 'Add 50 tokens'), onPressed: s.stake >= 1000 ? null : () => ref.read(slipProvider.notifier).stake(s.stake + 50)),
+      ]),
+      const SizedBox(height: 8),
+      Row(children: [for (final (i, v) in const [100, 250, 500, 1000].indexed) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: ChoiceChip(label: SizedBox(width: double.infinity, child: Text(num0(v), textAlign: TextAlign.center)), selected: s.stake == v, onSelected: (_) => ref.read(slipProvider.notifier).stake(v)))]]),
+      const Divider(height: 24),
+      if (s.picks.length > 1) line(tr('Multiplicateur total', 'Total multiplier'), factor(s.factor)),
+      line(tr('Retour potentiel', 'Potential return'), vc(s.payout), strong: true),
+      line(tr('dont bénéfice', 'of which profit'), signedVc(s.payout - s.stake)),
+      line(tr('Solde après', 'Balance after'), vc(balance - s.stake)),
+      const SizedBox(height: 10),
+      if (error ?? why case final e?) NoticeBar(Icons.info_outline, '$e'),
+      AsyncButton(tr('Confirmer le pronostic', 'Confirm pick'), why == null ? send : null),
+      const SizedBox(height: 8), Text(tr('Jetons virtuels, sans valeur réelle.', 'Virtual tokens with no real value.'), textAlign: TextAlign.center, style: t.bodySmall),
+    ]));
+  }
+}

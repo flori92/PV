@@ -1,0 +1,539 @@
+// Recette serveur AC01 à AC12 (hors AC09 et AC11, testés côté Flutter), sur une base jetable.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, test } from "node:test";
+import { call, pool } from "./db.ts";
+import { fromApiFootball, fromApiSports, fromOpenLiga, fromSportmonks } from "../supabase/functions/sync/live.ts";
+import { clubName, fdPause, mapStatus, normalize, normalizeFd } from "../supabase/functions/sync/sync.ts";
+
+const q = (sql: string, p: unknown[] = []) => pool.query(sql, p).then((r) => r.rows);
+const as = (id: string, aal = "aal1") => ({ sub: id, aal });
+const fails = (p: Promise<unknown>, code: string) => assert.rejects(p, (e: Error) => (assert.equal(e.message, code), true));
+let seq = 0;
+
+async function player(name = `joueur${++seq}`, extra: Record<string, unknown> = {}) {
+  const [{ id }] = await q("insert into auth.users (email) values ($1) returning id", [`${name}@example.test`]);
+  await call("register", { p_pseudo: name, p_birthdate: "1990-01-01", p_locale: "fr", p_country: "CM", p_rules_version: "1", ...extra }, as(id));
+  return id as string;
+}
+/** Match fictif ouvert, coefficients fixés. */
+async function fixture(factors: Record<string, number> = { "1N2:1": 2.1, "1N2:N": 3.4, "1N2:2": 3.65 }, ranked = false, kickoff = "2 hours") {
+  const n = ++seq;
+  const [f] = await q(
+    `with t as (insert into app.teams (source_id, name) values ('h${n}', 'Lions ${n}'), ('a${n}', 'Aigles ${n}') returning id)
+     insert into app.fixtures (competition_id, season, round, provider_id, home_id, away_id, kickoff)
+     select 1, '2026-2027', 1, 'p${n}', min(id), max(id), now() + $1::interval from t returning id`, [kickoff]);
+  const [o] = await q("insert into app.odds (fixture_id, model, lambda_home, lambda_away, factors) values ($1, 'test', 1, 1, $2) returning id", [f.id, JSON.stringify(factors)]);
+  await q("update app.fixtures set odds_id = $2 where id = $1", [f.id, o.id]);
+  if (ranked) await q("insert into app.ranked_fixtures select $1, id, 1 from app.seasons order by id limit 1", [f.id]);
+  return { id: f.id as string, odds_id: Number(o.id), provider: `p${n}` };
+}
+const sel = (f: { id: string; odds_id: number }, key = "1N2:1") => ({ fixture: f.id, key, odds_id: f.odds_id });
+const bet = (u: string, stake: number, s: unknown[], key = randomUUID()) => call("place_ticket", { p_stake: stake, p_selections: s, p_idempotency_key: key }, as(u));
+const finish = async (id: string, h: number, a: number) => {
+  await q("update app.fixtures set status = 'finished', home_score = $2, away_score = $3, kickoff = least(kickoff, now() - interval '2 hours'), result_version = result_version + 1 where id = $1", [id, h, a]);
+  await q("select app.tick()");
+};
+const balance = async (u: string) => (await call("me", {}, as(u))).balance;
+
+before(async () => {
+  await q("select app.tick()"); // premier démarrage, aucune journée encore lue
+  assert.deepEqual(await q("select key from app.jobs where key like 'error:%'"), []);
+  // Les matchs fictifs portent la source par défaut : le championnat 1 doit l'utiliser aussi.
+  await q("update app.competitions set source = 'thesportsdb', source_id = '4328' where id = 1");
+  await q("update app.rounds set synced_at = now(), tried_at = now()");
+  await q("select app.tick()");
+});
+after(async () => {
+  assert.deepEqual(await q("select key from app.jobs where key like 'error:%'"), []);
+  // Invariant global : solde = somme du registre, XP = somme du registre XP.
+  assert.deepEqual(await q("select id from app.profiles p where balance <> (select coalesce(sum(delta),0) from app.ledger where user_id = p.id) or xp <> (select coalesce(sum(delta),0) from app.xp_ledger where user_id = p.id)"), []);
+  await pool.end();
+});
+
+test("AC01 inscription : 10 000 VC une seule fois, mineur refusé", async () => {
+  const u = await player("VibeFan");
+  const again = await call("register", { p_pseudo: "VibeFan2", p_birthdate: "1990-01-01", p_locale: "fr", p_country: "CM", p_rules_version: "1" }, as(u));
+  assert.equal(again.pseudo, "VibeFan");
+  assert.equal(again.balance, 10000);
+  assert.equal(again.xp, 50);
+  const [{ id }] = await q("insert into auth.users (email) values ('mineur@example.test') returning id");
+  const reg = (p: string, b: string) => call("register", { p_pseudo: p, p_birthdate: b, p_locale: "fr", p_country: "CM", p_rules_version: "1" }, as(id));
+  await fails(reg("Mineur", "2015-01-01"), "UNDERAGE");
+  await fails(reg("vibefan", "1990-01-01"), "PSEUDO_TAKEN");
+});
+
+test("AC02 ticket simple : 500 à 2,10 donne 10 550", async () => {
+  const u = await player(); const f = await fixture();
+  const t = await bet(u, 500, [sel(f)]);
+  assert.equal(t.potential, 1050);
+  assert.equal(await balance(u), 9500);
+  await finish(f.id, 2, 1);
+  assert.equal(await balance(u), 10550);
+});
+
+test("calculs du cahier : combinés réussi, annulé partiel, échec", async () => {
+  for (const [r2, expected] of [["won", 1080], ["void", 540], ["lost", 0]] as const) {
+    const u = await player();
+    const a = await fixture({ "1N2:1": 1.8 }), b = await fixture({ "1N2:1": 2.0 }), c = await fixture({ "1N2:1": 1.5 });
+    await bet(u, 200, [sel(a), sel(b), sel(c)]);
+    await finish(a.id, 1, 0); await finish(c.id, 1, 0);
+    assert.equal((await call("my_tickets", {}, as(u)))[0].status, "pending");
+    if (r2 === "void") { await q("update app.fixtures set status = 'cancelled', result_version = 1 where id = $1", [b.id]); await q("select app.tick()"); }
+    else await finish(b.id, r2 === "won" ? 1 : 0, r2 === "won" ? 0 : 1);
+    assert.equal(await balance(u), 9800 + expected);
+  }
+});
+
+test("AC03 concurrence : un seul ticket de 800 avec 1 000 VC", async () => {
+  const u = await player(); const f = await fixture();
+  await q("select app.credit($1, -9000, 'manual', null, $2)", [u, "test:" + u]);
+  const r = await Promise.allSettled([bet(u, 800, [sel(f)]), bet(u, 800, [sel(f)])]);
+  assert.equal(r.filter((x) => x.status === "fulfilled").length, 1);
+  assert.equal(await balance(u), 200);
+});
+
+test("AC04 clôture, match suspendu et données périmées : aucun débit", async () => {
+  const u = await player(); const f = await fixture(undefined, false, "-1 second");
+  await fails(bet(u, 500, [sel(f)]), "MARKET_CLOSED");
+  const g = await fixture();
+  await q("update app.fixtures set suspended = true where id = $1", [g.id]);
+  await fails(bet(u, 500, [sel(g)]), "MARKET_CLOSED");
+  const s = await fixture();
+  await q("update app.rounds set synced_at = now() - interval '14 hours' where competition_id = 1 and round = 1");
+  await fails(bet(u, 500, [sel(s)]), "DATA_STALE");
+  await q("update app.rounds set synced_at = now()");
+  assert.equal(await balance(u), 10000);
+});
+
+test("AC05 retry : reçu identique, payload différent refusé", async () => {
+  const u = await player(); const f = await fixture(); const key = randomUUID();
+  const a = await bet(u, 300, [sel(f)], key), b = await bet(u, 300, [sel(f)], key);
+  assert.deepEqual(a, b);
+  assert.equal(await balance(u), 9700);
+  await fails(bet(u, 400, [sel(f)], key), "IDEMPOTENCY_CONFLICT");
+});
+
+test("limites : mise, journée, match, coefficient, pause", async () => {
+  const u = await player(); const f = await fixture(); const g = await fixture();
+  await fails(bet(u, 99, [sel(f)]), "INVALID_STAKE");
+  await fails(bet(u, 1001, [sel(f)]), "INVALID_STAKE");
+  await fails(bet(u, 100, [sel(f), sel(f, "1N2:N")]), "INVALID_SELECTIONS");
+  await fails(bet(u, 100, [{ ...sel(f), odds_id: f.odds_id + 999 }]), "COEFFICIENT_CHANGED");
+  await fails(bet(u, 100, [sel(f, "1N2:9")]), "MARKET_CLOSED");
+  const big = await fixture({ "1N2:1": 8 }), big2 = await fixture({ "1N2:1": 8 });
+  await fails(bet(u, 100, [sel(big), sel(big2)]), "LIMIT_REACHED");
+  for (let i = 0; i < 3; i++) await bet(u, 100, [sel(f)]);
+  await fails(bet(u, 100, [sel(f)]), "LIMIT_REACHED");
+  await bet(u, 1000, [sel(g)]);
+  await fails(bet(u, 800, [sel(g)]), "LIMIT_REACHED");
+  await call("update_settings", { p: { pause_days: 7 } }, as(u));
+  await call("update_settings", { p: { pause_days: 1 } }, as(u));
+  assert.ok(new Date((await call("me", {}, as(u))).paused_until) > new Date(Date.now() + 6 * 864e5));
+  await fails(bet(u, 100, [sel(g)]), "PAUSED");
+});
+
+test("AC06 correction : quatre yeux, écriture compensatoire, rejeu sans doublon", async () => {
+  const u = await player(); const f = await fixture(undefined, true);
+  await bet(u, 500, [sel(f)]);
+  await call("put_pick", { p_fixture: f.id, p_home: 2, p_away: 1 }, as(u));
+  await finish(f.id, 2, 1);
+  assert.equal(await balance(u), 10550);
+  assert.equal((await call("me", {}, as(u))).xp, 80);
+  const op = await player(), val = await player();
+  await q("insert into app.staff values ($1, 'operator'), ($2, 'validator')", [op, val]);
+  const ask = (c: object) => call("admin_request", { p_kind: "result", p_payload: { fixture: f.id, home: 0, away: 1 }, p_reason: "Feuille de match rectifiée" }, c as never);
+  await fails(ask(as(op)), "MFA_REQUIRED");
+  await fails(ask(as(u, "aal2")), "FORBIDDEN");
+  const id = await ask(as(op, "aal2"));
+  await fails(call("admin_decide", { p_id: id, p_approve: true }, as(op, "aal2")), "FORBIDDEN");
+  await call("admin_decide", { p_id: id, p_approve: true }, as(val, "aal2"));
+  await q("select app.tick()"); await q("select app.settle_fixture($1)", [f.id]);
+  assert.equal(await balance(u), 9500);
+  assert.equal((await call("me", {}, as(u))).xp, 50);
+  assert.deepEqual((await q("select delta from app.ledger where user_id = $1 order by id", [u])).map((x) => x.delta), [10000, -500, 1050, -1050]);
+  assert.equal((await call("my_tickets", {}, as(u)))[0].corrected, true);
+  await assert.rejects(q("update app.ledger set delta = 1 where user_id = $1", [u]), /immuable/);
+});
+
+test("AC07 classement : 5, 3, 0 points, sans effet des VC", async () => {
+  const f = await fixture(undefined, true); const pts: number[] = [];
+  const us = [await player(), await player(), await player()];
+  const p = [[2, 1], [1, 0], [0, 0]];
+  for (const [i, u] of us.entries()) await call("put_pick", { p_fixture: f.id, p_home: p[i][0], p_away: p[i][1] }, as(u));
+  await fails(call("put_pick", { p_fixture: f.id, p_home: 3, p_away: 3, p_version: 9 }, as(us[0])), "VERSION_CONFLICT");
+  await finish(f.id, 2, 1);
+  for (const u of us) pts.push((await q("select points from app.picks where user_id = $1", [u]))[0].points);
+  assert.deepEqual(pts, [5, 3, 0]);
+  const lb = await call("leaderboard", {}, as(us[2]));
+  assert.ok(lb.rows.find((r: { me: boolean }) => r.me).rank > 1);
+  await fails(call("put_pick", { p_fixture: f.id, p_home: 1, p_away: 1, p_version: 1 }, as(us[0])), "MARKET_CLOSED");
+});
+
+test("AC08 ligue : code expiré, révoqué, pleine, privée", async () => {
+  const [a, b, c, d] = [await player(), await player(), await player(), await player()];
+  const s = await call("create_squad", { p_kind: "squad", p_name: "Les amis", p_description: "", p_visibility: "private", p_capacity: 2, p_weeks: 4, p_start_now: true }, as(a));
+  await fails(call("get_squad", { p_squad: s.id }, as(b)), "NOT_FOUND");
+  await fails(call("join_public", { p_squad: s.id }, as(b)), "NOT_FOUND");
+  await fails(call("squad_messages", { p_squad: s.id }, as(b)), "FORBIDDEN");
+  assert.equal((await call("redeem_invite", { p_code: ` ${s.code.toLowerCase()} ` }, as(b))).members, 2);
+  await fails(call("redeem_invite", { p_code: s.code }, as(c)), "SQUAD_FULL");
+  await call("manage_member", { p_squad: s.id, p_user: b, p_action: "exclude", p_reason: "Insultes répétées" }, as(a));
+  await fails(call("redeem_invite", { p_code: s.code }, as(b)), "FORBIDDEN");
+  await q("update app.invites set expires_at = now() where squad_id = $1", [s.id]);
+  await fails(call("redeem_invite", { p_code: s.code }, as(d)), "INVITE_INVALID");
+  const code = await call("create_invite", { p_squad: s.id }, as(a));
+  await call("revoke_invites", { p_squad: s.id }, as(a));
+  await fails(call("redeem_invite", { p_code: code }, as(d)), "INVITE_INVALID");
+});
+
+test("pas de points rétroactifs dans une ligue", async () => {
+  const [a, b] = [await player(), await player()]; const f = await fixture(undefined, true);
+  const s = await call("create_squad", { p_kind: "squad", p_name: "Retard", p_description: "", p_visibility: "public", p_capacity: 10, p_weeks: 1, p_start_now: true }, as(a));
+  await q("update app.squads set starts_at = now() - interval '1 day' where id = $1", [s.id]);
+  await q("update app.members set joined_at = now() - interval '1 day' where squad_id = $1", [s.id]);
+  for (const u of [a, b]) await call("put_pick", { p_fixture: f.id, p_home: 1, p_away: 0 }, as(u));
+  await finish(f.id, 1, 0);
+  await call("join_public", { p_squad: s.id }, as(b));
+  const g = await call("get_squad", { p_squad: s.id }, as(b));
+  assert.deepEqual(g.board.map((x: { points: number }) => x.points), [5, 0]);
+});
+
+test("AC10 confidentialité : blocage, profil privé, accès direct, suppression", async () => {
+  const [a, b] = [await player("Alice10"), await player("Bob10")];
+  await fails(call("public_profile", { p_user: b }, as(a)), "FORBIDDEN");
+  await call("request_friend", { p_pseudo: "bob10" }, as(a));
+  await fails(call("public_profile", { p_user: b }, as(a)), "FORBIDDEN");
+  await call("respond_friend", { p_user: a, p_accept: true }, as(b));
+  assert.equal((await call("public_profile", { p_user: b }, as(a))).pseudo, "Bob10");
+  await call("block_user", { p_user: a }, as(b));
+  await fails(call("public_profile", { p_user: b }, as(a)), "FORBIDDEN");
+  await fails(call("request_friend", { p_pseudo: "Bob10" }, as(a)), "NOT_FOUND");
+  await assert.rejects(call("me"), /permission denied/); // anonyme
+  await assert.rejects(call("worker_tick", {}, as(a)), /permission denied/);
+  const c = await pool.connect();
+  await c.query("begin; set local role authenticated");
+  await assert.rejects(c.query("select * from app.profiles"), /permission denied/);
+  await c.query("rollback"); c.release();
+  assert.equal((await call("export_me", {}, as(a))).profile.pseudo, "Alice10");
+  await fails(call("delete_me", { p_confirm: "non" }, as(a)), "INVALID_CONFIRMATION");
+  await call("delete_me", { p_confirm: "Alice10" }, as(a));
+  assert.equal((await q("select 1 from app.profiles where id = $1", [a])).length, 0);
+});
+
+test("AC12 fournisseur : rien d'inventé, score changé en revue, report remboursé", async () => {
+  const u = await player(); const f = await fixture(); await bet(u, 500, [sel(f)]);
+  const base = { competition: 1, season: "2026-2027", round: 1 };
+  const [{ kickoff, h, a }] = await q("select kickoff, h.source_id h, a.source_id a from app.fixtures f join app.teams h on h.id = home_id join app.teams a on a.id = away_id where f.id = $1", [f.id]);
+  const ev = (o: object) => ({ p: { ...base, events: [{ id: f.provider, home: { id: h, name: "L" }, away: { id: a, name: "A" }, kickoff, status: "finished", home_score: null, away_score: null, ...o }] } });
+  await call("worker_ingest", ev({}), "service"); await call("worker_tick", {}, "service");
+  assert.equal((await call("my_tickets", {}, as(u)))[0].status, "pending");
+  await call("worker_ingest", ev({ home_score: 2, away_score: 0 }), "service"); await call("worker_tick", {}, "service");
+  assert.equal(await balance(u), 10550);
+  for (let i = 0; i < 2; i++) await call("worker_ingest", ev({ home_score: 0, away_score: 0 }), "service");
+  await call("worker_tick", {}, "service");
+  assert.equal(await balance(u), 10550);
+  assert.equal((await q("select 1 from app.change_requests where payload ->> 'fixture' = $1", [f.id])).length, 1);
+
+  const g = await fixture(); await bet(u, 400, [sel(g)]);
+  const [t] = await q("select h.source_id h, a.source_id a from app.fixtures f join app.teams h on h.id = home_id join app.teams a on a.id = away_id where f.id = $1", [g.id]);
+  const later = new Date(Date.now() + 5 * 864e5).toISOString();
+  const mv = { p: { ...base, events: [{ id: g.provider, home: { id: t.h, name: "L" }, away: { id: t.a, name: "A" }, kickoff: later, status: "scheduled", home_score: null, away_score: null }] } };
+  await call("worker_ingest", mv, "service"); await call("worker_ingest", mv, "service"); await call("worker_tick", {}, "service");
+  assert.equal(await balance(u), 10550);
+  assert.equal((await call("my_tickets", {}, as(u)))[0].status, "void");
+  assert.equal((await q("select status from app.fixtures where id = $1", [g.id]))[0].status, "scheduled");
+});
+
+test("recharge hebdomadaire : une fois, plafonnée à 20 000", async () => {
+  const [a, b] = [await player(), await player()];
+  await q("update app.profiles set created_at = now() - interval '8 days' where id in ($1, $2)", [a, b]);
+  await q("select app.credit($1, 9600, 'manual', null, $2)", [b, "t2:" + b]);
+  await q("delete from app.jobs"); await q("select app.tick()"); await q("select app.tick()");
+  assert.equal(await balance(a), 11000);
+  assert.equal(await balance(b), 20000);
+});
+
+test("XP : niveau, grade, plafond quotidien", async () => {
+  const u = await player();
+  await q("select app.give_xp($1, 950, 'trophy', 'x', $2)", [u, "x:" + u]); // 50 -> 1000 : niveaux 2 à 5, Bronze
+  assert.equal(await balance(u), 10000 + 400 + 250);
+  for (let i = 0; i < 6; i++) { const f = await fixture(undefined, true); await call("put_pick", { p_fixture: f.id, p_home: 1, p_away: 0 }, as(u)); await finish(f.id, 3, 0); }
+  assert.equal((await call("me", {}, as(u))).xp, 1100);
+});
+
+test("coupe à 5 : exemptions, tours, vainqueur, dotation unique", async () => {
+  const us = []; for (let i = 0; i < 5; i++) us.push(await player());
+  const s = await call("create_squad", { p_kind: "cup", p_name: "Coupe test", p_description: "", p_visibility: "public", p_capacity: 8, p_weeks: 1 }, as(us[0]));
+  for (const u of us.slice(1)) await call("join_public", { p_squad: s.id }, as(u));
+  for (let i = 0; i < 5; i++) {
+    await q("update app.squads set starts_at = starts_at - interval '10 days', ends_at = ends_at - interval '10 days' where id = $1", [s.id]);
+    await q("select app.tick()");
+  }
+  const g = await call("get_squad", { p_squad: s.id }, as(us[0]));
+  assert.equal(g.state, "archived");
+  assert.deepEqual([1, 2, 3].map((r) => g.ties.filter((t: { round: number }) => t.round === r).length), [4, 2, 1]);
+  assert.ok(g.winner);
+  assert.equal((await q("select count(*)::int n from app.ledger where kind = 'squad_win' and source_id = $1", [s.id]))[0].n, 1);
+});
+
+test("duel, fil social, discussion et signalement", async () => {
+  const [a, b] = [await player("Duel1"), await player("Duel2")];
+  await call("request_friend", { p_pseudo: "Duel2" }, as(a)); await call("request_friend", { p_pseudo: "Duel1" }, as(b));
+  const f = await fixture(undefined, true, "3 hours");
+  const d = await call("create_duel", { p_friend: b, p_matches: 1 }, as(a));
+  const n = (await call("my_notifications", {}, as(b))).find((x: { kind: string }) => x.kind === "invite");
+  await call("redeem_invite", { p_code: n.payload.code }, as(b));
+  await call("post_message", { p_squad: d.id, p_body: "Bonne chance" }, as(a));
+  const [m] = await call("squad_messages", { p_squad: d.id }, as(b));
+  await call("report", { p_type: "message", p_target: String(m.id), p_reason: "test de signalement" }, as(b));
+  await fails(call("report", { p_type: "message", p_target: "999999", p_reason: "inexistant" }, as(b)), "NOT_FOUND");
+  await call("update_settings", { p: { share_activity: true } }, as(a));
+  await call("put_pick", { p_fixture: f.id, p_home: 2, p_away: 2 }, as(a));
+  await finish(f.id, 2, 2);
+  const [item] = await call("feed", {}, as(b));
+  assert.equal(item.kind, "exact");
+  await call("clap", { p_item: item.key }, as(b));
+  assert.equal((await call("feed", {}, as(a)))[0].claps, 1);
+  const st = await call("my_stats", {}, as(a));
+  assert.equal(st.picks.exacts, 1);
+});
+
+test("fin de saison : archivage et nouvelle saison", async () => {
+  await q("update app.seasons set starts_at = starts_at - interval '70 days', ends_at = ends_at - interval '70 days'");
+  await q("select app.tick()");
+  const s = await q("select closed_at is not null closed from app.seasons order by id");
+  assert.deepEqual(s.map((x) => x.closed), [true, false]);
+});
+
+test("multisport : marchés selon le sport, probabilités cohérentes, trophée Explorateur", async () => {
+  const u = await player();
+  for (const [sport, has, not] of [["basketball", "ML:1", "1N2:N"], ["rugby", "1N2:N", "ML:1"]] as const) {
+    const [{ id }] = await q("select id from app.competitions where sport = $1 order by id limit 1", [sport]);
+    const [{ season, by_day }] = await q("select season, by_day from app.competitions where id = $1", [id]);
+    const ev = (n: number, h: string, a: string, o: object) => ({ id: `${sport}${n}`, home: { id: sport + h, name: h }, away: { id: sport + a, name: a }, kickoff: new Date(Date.now() - n * 864e5).toISOString(), status: "finished", home_score: 103, away_score: 100 + (n % 2), ...o });
+    const events = Array.from({ length: 6 }, (_, i) => ev(i + 1, "Aa", "Bb", {}));
+    const next = ev(99, "Aa", "Bb", { status: "scheduled", home_score: null, away_score: null, kickoff: new Date(Date.now() + 36e5).toISOString() });
+    await call("worker_ingest", { p: { competition: id, season, round: 1, events: [...events, next] } }, "service");
+    const [f] = await call("list_fixtures", { p_from: new Date().toISOString(), p_to: new Date(Date.now() + 864e5).toISOString(), p_sport: sport }, as(u));
+    assert.equal(f.sport, sport);
+    assert.equal(f.round, by_day ? null : 1);
+    const full = await call("get_fixture", { p_id: f.id }, as(u));
+    assert.ok(full.factors[has] && !full.factors[not], JSON.stringify(full.factors));
+    assert.ok(!Object.keys(full.factors).some((k) => k.startsWith("CS:") || k.startsWith("BTTS")));
+    const over = Object.keys(full.factors).filter((k) => k.startsWith("OU") && k.endsWith(":O"));
+    assert.equal(over.length, 3);
+    for (const k of over) assert.ok(Math.abs(1 / full.factors[k] + 1 / full.factors[k.replace(":O", ":U")] - 1) < 0.02, k);
+    assert.ok(full.factors["ML:1"] === undefined || full.factors["ML:1"] < full.factors["ML:2"]);
+    await bet(u, 100, [{ fixture: f.id, key: over[1], odds_id: f.odds_id }]);
+    await finish(f.id, 120, 90);
+  }
+  const g = await fixture(); await bet(u, 100, [sel(g)]); await finish(g.id, 1, 0);
+  assert.ok((await call("me", {}, as(u))).trophies.includes("explorer"));
+  assert.equal((await call("my_stats", {}, as(u))).sports.length, 3);
+});
+
+test("back-office : championnats, équipes, matchs classés", async () => {
+  const op = as(await player(), "aal2"), boss = as(await player(), "aal2"), u = await player();
+  await q("insert into app.staff values ($1, 'operator'), ($2, 'superadmin')", [op.sub, boss.sub]);
+  const save = (o: object, who = op) => call("admin_save_competition", { p_id: null, p_sport: "football", p_source: "thesportsdb", p_source_id: "4329", p_name: "Championship", p_country: "Angleterre", p_season: "2026-2027", p_rounds: 46, p_priority: 5, p_enabled: true, p_starts_on: "2026-08-08", p_ends_on: "2027-05-02", p_by_day: false, ...o }, who);
+  await fails(save({}, as(u, "aal2")), "FORBIDDEN");
+  await fails(save({ p_source_id: "abc" }), "INVALID_INPUT");
+  await fails(save({ p_ends_on: "2020-01-01" }), "INVALID_INPUT");
+  const id = await save({});
+  await fails(save({}), "COMPETITION_EXISTS");
+  assert.equal((await q("select count(*)::int n from app.rounds where competition_id = $1", [id]))[0].n, 46);
+  await save({ p_id: id, p_name: "EFL Championship", p_rounds: 44, p_enabled: false });
+  assert.ok(!(await call("list_competitions", {}, as(u))).some((c: { id: number }) => c.id === id));
+  const row = (await call("admin_competitions", {}, op)).competitions.find((c: { id: number }) => c.id === id);
+  assert.deepEqual([row.name, row.rounds, row.enabled], ["EFL Championship", 44, false]);
+  const nba = await save({ p_source_id: "4388", p_name: "G League", p_sport: "basketball", p_by_day: true, p_starts_on: "2026-11-01", p_ends_on: "2026-11-30" });
+  assert.equal((await q("select rounds from app.competitions where id = $1", [nba]))[0].rounds, 30);
+  await fails(call("admin_delete_competition", { p_id: id }, op), "FORBIDDEN");
+  await call("admin_delete_competition", { p_id: id }, boss);
+  await fails(call("admin_delete_competition", { p_id: 1 }, boss), "COMPETITION_IN_USE");
+  await call("admin_resync", { p_id: 1 }, op);
+  await q("update app.rounds set tried_at = now() where tried_at is null");
+
+  const f = await fixture();
+  const [t] = await q("select home_id from app.fixtures where id = $1", [f.id]);
+  await call("admin_rename_team", { p_id: t.home_id, p_label: "Nom corrigé" }, op);
+  assert.equal((await call("get_fixture", { p_id: f.id }, as(u))).home, "Nom corrigé");
+  assert.ok((await call("admin_teams", { p_competition: 1, p_search: "corrig" }, op)).length === 1);
+  await q("delete from app.ranked_fixtures where fixture_id not in (select fixture_id from app.picks) and fixture_id not in (select fixture_id from app.squad_fixtures)");
+  await q("update app.ranked_fixtures set matchday = 8");
+  await call("admin_rank_fixture", { p_fixture: f.id, p_on: true }, op);
+  await call("put_pick", { p_fixture: f.id, p_home: 1, p_away: 0 }, as(u));
+  await fails(call("admin_rank_fixture", { p_fixture: f.id, p_on: false }, op), "FIXTURE_IN_USE");
+});
+
+test("direct : rapprochement, affichage, contradiction suspendue, quotas et droits", async () => {
+  const u = await player(); const f = await fixture();
+  await bet(u, 500, [sel(f)]);
+  const [{ k, h }] = await q("select kickoff k, home_id h from app.fixtures where id = $1", [f.id]);
+  await q("update app.teams set name = 'Borussia Mönchengladbach' where id = $1", [h]);
+  await q("update app.fixtures set kickoff = now() - interval '50 minutes' where id = $1", [f.id]);
+  const at = new Date(Date.now() - 50 * 6e4).toISOString();
+  const [{ a }] = await q("select t.name a from app.fixtures f join app.teams t on t.id = away_id where f.id = $1", [f.id]);
+  const obs = (o: object, p = "openligadb") => call("worker_observe", { p_provider: p, p_events: [{ id: "x1", kickoff: at, home: "Bor. Moenchengladbach Mönchengladbach", away: a, status: "live", home_score: 1, away_score: 0, minute: "50", ...o }] }, "service");
+  assert.equal(await obs({ home: "Inconnu FC" }), 0); // aucun lien hasardeux
+  assert.equal(await obs({ home: "Borussia Mönchengladbach U19" }), 0); // ni équipe de jeunes
+  assert.equal(await obs({}), 1);
+  const g = await call("get_fixture", { p_id: f.id }, as(u));
+  assert.deepEqual([g.status, g.home_score, g.live.minute, g.live.fresh, g.live.source], ["live", 1, "50", true, "OpenLigaDB"]);
+  await q("update app.scores set observed_at = now() - interval '10 minutes' where fixture_id = $1", [f.id]);
+  assert.equal((await call("get_fixture", { p_id: f.id }, as(u))).live.fresh, false);
+  await q("select app.tick()");
+  assert.equal(await balance(u), 9500); // un score en direct ne règle rien
+  // Deux finales différentes : règlement suspendu, demande ouverte.
+  await q("insert into app.scores values ($1, 'thesportsdb', 'finished', 2, 2, null, now())", [f.id]);
+  await obs({ status: "finished", home_score: 1, away_score: 0 });
+  await q("select app.tick()");
+  assert.equal(await balance(u), 9500);
+  assert.equal((await q("select review from app.fixtures where id = $1", [f.id]))[0].review, "Sources contradictoires");
+  // Accord entre sources : règlement unique.
+  await q("update app.scores set home = 1, away = 0 where fixture_id = $1 and provider = 'thesportsdb'", [f.id]);
+  await obs({ status: "finished", home_score: 1, away_score: 0 }); await obs({ status: "finished", home_score: 1, away_score: 0 });
+  await q("select app.tick()");
+  assert.equal(await balance(u), 10550);
+
+  const use = (kind: string) => call("worker_quota", { p_provider: "api-football", p_use: kind }, "service");
+  assert.equal(await use("live"), true);
+  await q("update app.providers set used = 90 where code = 'api-football'");
+  assert.deepEqual([await use("calendar"), await use("result")], [false, true]);
+  await q("update app.providers set used = 100 where code = 'api-football'");
+  assert.equal(await use("result"), false);
+  await q("update app.providers set used_on = current_date - 1 where code = 'api-football'");
+  assert.equal(await use("result"), true); // remise à zéro quotidienne
+  const boss = as(await player(), "aal2"); await q("insert into app.staff values ($1, 'superadmin')", [boss.sub]);
+  await call("admin_set_source", { p_code: "api-football", p_status: "BLOCKED", p_daily_quota: 100, p_reason: "Droits refusés" }, boss);
+  assert.equal(await use("result"), false);
+  await call("admin_allow_test_sources", { p_on: false }, boss);
+  assert.equal((await call("worker_next", { p_limit: 5 }, "service")).length, 0); // TheSportsDB est en TEST
+  await call("admin_allow_test_sources", { p_on: true }, boss);
+  assert.ok(k);
+});
+
+test("sources combinées : lien, ajout des matchs manquants, adoption sans doublon, homonymes", async () => {
+  const [{ id, season, starts_on }] = await q("select id, season, starts_on::text from app.competitions where source_id = '4387'");
+  const day = (ms: number) => Math.round((Date.parse(new Date(ms).toISOString().slice(0, 10)) - Date.parse(starts_on)) / 864e5) + 1;
+  const names = ["Los Angeles Lakers", "Los Angeles Clippers", "Boston Celtics", "Miami Heat"];
+  const ev = (i: string, h: number, a: number, at: number, o: object = {}) => ({ id: i, home: { id: "nba" + h, name: names[h] }, away: { id: "nba" + a, name: names[a] }, kickoff: new Date(at).toISOString(), status: "finished", home_score: 100 + h, away_score: 98 + a, ...o });
+  const past = Date.now() - 5 * 864e5, soon = Date.now() + 6 * 36e5;
+  const hist = []; for (let i = 0; i < 6; i++) { hist.push(ev("h" + i, 0, 2, past - i * 1e6)); hist.push(ev("g" + i, 1, 3, past - i * 1e6)); }
+  const load = (at: number, events: object[]) => call("worker_ingest", { p: { competition: id, season, round: day(at), events } }, "service");
+  await load(past, hist);
+  await load(soon, [ev("n1", 0, 2, soon, { status: "scheduled", home_score: null, away_score: null })]);
+  const obs = (i: string, h: string, a: string, o: object = {}) => ({ id: i, league: "12", kickoff: new Date(soon).toISOString(), home: h, away: a, status: "scheduled", home_score: null, away_score: null, minute: null, ...o });
+  const count = async () => (await q("select count(*)::int n from app.fixtures where competition_id = $1 and kickoff > now()", [id]))[0].n;
+  const send = (e: object[]) => call("worker_observe", { p_provider: "api-basketball", p_events: e }, "service");
+  assert.equal(await count(), 1);
+  assert.equal(await send([obs("a1", "Los Angeles Lakers", "Boston Celtics"), obs("a2", "Los Angeles Clippers", "Miami Heat"), obs("a3", "Duke Blue Devils", "Kansas Jayhawks"), obs("a4", "Boston Celtics", "Miami Heat", { league: "116" })]), 2);
+  assert.equal(await count(), 2); // relié, ajouté, équipes inconnues ignorées, autre ligue ignorée
+  const [f] = await q("select f.id, f.source, f.round, odds_id is not null odds, h.name from app.fixtures f join app.teams h on h.id = home_id where f.source = 'api-basketball'");
+  assert.deepEqual([f.name, f.round, f.odds], ["Los Angeles Clippers", day(soon), true]);
+  await load(soon, [ev("n1", 0, 2, soon, { status: "scheduled", home_score: null, away_score: null }), ev("n2", 1, 3, soon, { status: "scheduled", home_score: null, away_score: null })]);
+  assert.equal(await count(), 2); // la source principale adopte le match, sans doublon
+  assert.equal((await q("select source from app.fixtures where id = $1", [f.id]))[0].source, "thesportsdb");
+  assert.ok((await call("worker_live_plan", {}, "service")).sports.some((s: { code: string }) => s.code === "api-basketball"));
+});
+
+test("logos : sources connues seulement, interrupteur, coupure en mode public", async () => {
+  const u = await player(); const boss = as(await player(), "aal2"); await q("insert into app.staff values ($1, 'superadmin')", [boss.sub]);
+  await call("admin_show_logos", { p_on: true }, boss); // un test précédent est passé par le mode public, qui les coupe
+  const ko = new Date(Date.now() + 36e5).toISOString();
+  await call("worker_ingest", { p: { competition: 1, season: "2026-2027", round: 2, events: [{ id: "lg1", home: { id: "lgh", name: "Logo A", logo: "https://crests.football-data.org/57.png" }, away: { id: "lga", name: "Logo B", logo: "https://exemple.test/x.png" }, kickoff: ko, status: "scheduled", home_score: null, away_score: null }] } }, "service");
+  const [{ id }] = await q("select id from app.fixtures where provider_id = 'lg1'");
+  const logos = async () => { const f = await call("get_fixture", { p_id: id }, as(u)); return [f.home_logo, f.away_logo]; };
+  assert.deepEqual(await logos(), ["https://crests.football-data.org/57.png", null]);
+  await fails(call("admin_show_logos", { p_on: false }, as(u, "aal2")), "FORBIDDEN");
+  await call("admin_show_logos", { p_on: false }, boss);
+  assert.deepEqual(await logos(), [null, null]);
+  await call("admin_show_logos", { p_on: true }, boss);
+  await call("admin_allow_test_sources", { p_on: false }, boss);
+  assert.deepEqual(await logos(), [null, null]);
+  await call("admin_allow_test_sources", { p_on: true }, boss);
+});
+
+test("carrousel : éligibilité, diversité, épinglage, retrait, carte de repli", async () => {
+  const u = await player(); const boss = as(await player(), "aal2"); await q("insert into app.staff values ($1, 'operator')", [boss.sub]);
+  const all = []; for (let i = 0; i < 4; i++) all.push(await fixture(undefined, false, `${i + 2} hours`));
+  let { cards } = await call("home_hero", {}, as(u));
+  assert.ok(cards.length <= 5);
+  assert.ok(cards.filter((c: { fixture?: { competition_id: number } }) => c.fixture?.competition_id === 1).length <= 2);
+  const last = all[3];
+  await fails(call("admin_hero_override", { p_kind: "pin", p_fixture: last.id, p_hours: 0, p_reason: "test" }, boss), "INVALID_INPUT");
+  await call("admin_hero_override", { p_kind: "pin", p_fixture: last.id, p_hours: 24, p_reason: "Affiche du soir" }, boss);
+  cards = (await call("home_hero", {}, as(u))).cards;
+  assert.equal(cards[0].fixture.id, last.id);
+  await call("admin_hero_override", { p_kind: "hide", p_fixture: last.id, p_hours: 24, p_reason: "Doute sur l'horaire" }, boss);
+  cards = (await call("home_hero", {}, as(u))).cards;
+  assert.ok(!cards.some((c: { fixture?: { id: string } }) => c.fixture?.id === last.id));
+  await fails(call("admin_hero_override", { p_kind: "custom", p_fixture: null, p_hours: 24, p_reason: "Annonce", p_custom: { title_fr: "Bonjour", title_en: "Hello", route: "https://exemple.test" } }, boss), "INVALID_INPUT");
+  await call("admin_hero_override", { p_kind: "custom", p_fixture: null, p_hours: 24, p_reason: "Annonce", p_custom: { title_fr: "Bonjour", title_en: "Hello", route: "/rank" } }, boss);
+  cards = (await call("home_hero", {}, as(u))).cards;
+  assert.equal(cards[0].title_fr, "Bonjour");
+  await q("update app.rounds set synced_at = now() - interval '14 hours'"); await q("delete from app.hero_overrides");
+  cards = (await call("home_hero", {}, as(u))).cards;
+  assert.ok(!cards.some((c: { kind: string }) => c.kind === "match"));
+  assert.ok(cards.some((c: { kind: string }) => c.kind === "brand"));
+  await q("update app.rounds set synced_at = now()");
+});
+
+test("back-office : joueurs et ligues", async () => {
+  const mod = as(await player(), "aal2"), boss = as(await player(), "aal2"), u = await player("Vulgaire1"), w = await player();
+  await q("insert into app.staff values ($1, 'moderator'), ($2, 'superadmin')", [mod.sub, boss.sub]);
+  const l = await call("admin_players", { p_search: "vulg" }, mod);
+  assert.deepEqual([l.total, l.rows[0].pseudo], [1, "Vulgaire1"]);
+  const n = await call("admin_reset_pseudo", { p_user: u, p_reason: "Pseudo injurieux" }, mod);
+  assert.equal((await call("me", {}, as(u))).pseudo, n);
+  await call("admin_set_user_status", { p_user: u, p_status: "suspended", p_reason: "Récidive" }, mod);
+  await fails(call("toggle_favorite", { p_fixture: randomUUID() }, as(u)), "SUSPENDED");
+  assert.equal((await call("admin_players", { p_filter: "suspended" }, mod)).rows.some((x: { id: string }) => x.id === u), true);
+  await fails(call("admin_set_user_status", { p_user: boss.sub, p_status: "suspended", p_reason: "test" }, mod), "FORBIDDEN");
+  assert.equal((await call("admin_player", { p_user: u }, mod)).ledger[0].delta, 10000);
+  await fails(call("admin_delete_player", { p_user: u, p_pseudo: n, p_reason: "Demande écrite" }, mod), "FORBIDDEN");
+  await fails(call("admin_delete_player", { p_user: u, p_pseudo: "autre", p_reason: "Demande écrite" }, boss), "INVALID_CONFIRMATION");
+  await call("admin_delete_player", { p_user: u, p_pseudo: n, p_reason: "Demande écrite" }, boss);
+  const s = await call("create_squad", { p_kind: "squad", p_name: "Nom douteux", p_description: "", p_visibility: "public", p_capacity: 5, p_weeks: 1, p_start_now: true }, as(w));
+  assert.ok((await call("admin_squads", { p_search: "douteux" }, mod)).length === 1);
+  await call("admin_squad_action", { p_squad: s.id, p_action: "rename", p_reason: "Nom douteux" }, mod);
+  await call("admin_squad_action", { p_squad: s.id, p_action: "close", p_reason: "Abus" }, mod);
+  assert.equal((await call("get_squad", { p_squad: s.id }, as(w))).state, "cancelled");
+});
+
+test("résolution des marchés et connecteur", async () => {
+  const cases: [string, number, number, boolean][] = [["1N2:N", 1, 1, true], ["DC:1N", 0, 1, false], ["DC:12", 2, 1, true], ["OU2.5:O", 2, 1, true],
+    ["OU2.5:U", 2, 1, false], ["BTTS:Y", 1, 0, false], ["BTTS:N", 0, 0, true], ["CS:2-1", 2, 1, true], ["CS:2-1", 1, 2, false],
+    ["ML:2", 99, 101, true], ["HC-4.5:1", 104, 100, false], ["HC-4.5:1", 105, 100, true], ["HC-4.5:2", 104, 100, true], ["HC4.5:1", 100, 104, true], ["OU215.5:O", 110, 106, true]];
+  for (const [k, h, a, ok] of cases) assert.equal((await q("select app.resolve_key($1, $2, $3) v", [k, h, a]))[0].v, ok, k);
+  const e = { idEvent: "1", idHomeTeam: "2", idAwayTeam: "3", strHomeTeam: "A", strAwayTeam: "B", strTimestamp: "2026-12-19T12:30:00", strStatus: "NS", strPostponed: "no", intHomeScore: null, intAwayScore: "", strVenue: "" };
+  assert.deepEqual([normalize(e)!.home_score, normalize(e)!.away_score, normalize(e)!.kickoff], [null, null, "2026-12-19T12:30:00.000Z"]);
+  assert.equal(normalize({ ...e, strTimestamp: null }), null);
+  assert.equal(mapStatus({ ...e, strStatus: "AET" }), "live");
+  assert.equal(mapStatus({ ...e, strStatus: "AOT" }, "hockey"), "finished");
+  assert.equal(mapStatus({ ...e, strPostponed: "yes", strStatus: "FT" }), "postponed");
+});
+
+test("connecteurs gratuits : prolongation, score inconnu, affiche incomplète", () => {
+  const fd = { id: 1, utcDate: "2026-12-19T15:00:00Z", status: "FINISHED", homeTeam: { id: 1, name: "A" }, awayTeam: { id: 2, name: "B" }, score: { duration: "EXTRA_TIME", fullTime: { home: 3, away: 2 }, regularTime: { home: 2, away: 2 } } };
+  assert.deepEqual([normalizeFd(fd)!.home_score, normalizeFd(fd)!.away_score], [2, 2]);
+  assert.equal(normalizeFd({ ...fd, score: { duration: "PENALTY_SHOOTOUT", fullTime: { home: 5, away: 4 } } })!.home_score, null);
+  assert.equal(normalizeFd({ ...fd, homeTeam: { id: null, name: null } }), null);
+  assert.deepEqual([["9", "40"], ["1", "40"], ["0", "900"]].map(([l, r]) => fdPause(new Headers({ "X-Requests-Available-Minute": l, "X-RequestCounter-Reset": r }))), [300, 41000, 61000]);
+  assert.equal(fdPause(new Headers()), 6500);
+  assert.deepEqual(["Manchester City FC", "FC Barcelona", "Paris FC", "Paris Saint-Germain FC"].map(clubName), ["Manchester City", "Barcelona", "Paris FC", "Paris Saint-Germain"]);
+  const ol = { matchID: 1, matchDateTimeUTC: "2026-12-12T14:30:00Z", matchIsFinished: false, team1: { teamName: "A" }, team2: { teamName: "B" }, matchResults: [], goals: [] };
+  assert.deepEqual([fromOpenLiga(ol).status, fromOpenLiga(ol).home_score], ["live", null]); // jamais 0-0 par défaut
+  assert.equal(fromOpenLiga({ ...ol, goals: [{ scoreTeam1: 0, scoreTeam2: 1 }] }).away_score, 1);
+  assert.equal(fromOpenLiga({ ...ol, matchIsFinished: true }).status, "live"); // terminé sans score final : en attente
+  const af = { fixture: { id: 1, date: "2026-12-19T15:00:00+00:00", status: { short: "PEN", elapsed: 120 } }, teams: { home: { name: "A" }, away: { name: "B" } }, goals: { home: 3, away: 3 }, score: { fulltime: { home: 1, away: 1 } } };
+  assert.deepEqual([fromApiFootball(af).status, fromApiFootball(af).home_score], ["finished", 1]);
+  const hb = { id: 1, timestamp: 1797609600, league: { id: 39 }, teams: { home: { name: "A" }, away: { name: "B" } }, scores: { home: 35, away: 34 }, status: { short: "AET" }, periods: { first: { home: 15, away: 14 }, second: { home: 14, away: 15 } } };
+  assert.deepEqual([fromApiSports(hb, "handball")!.home_score, fromApiSports(hb, "handball")!.away_score, fromApiSports(hb, "hockey")!.home_score], [29, 29, 35]);
+  assert.equal(fromApiSports({ ...hb, periods: undefined }, "rugby")!.status, "live");
+  const nfl = { game: { id: 7, date: { timestamp: 1797556500 }, status: { short: "Q2", timer: "04:10" } }, league: { id: 1 }, teams: hb.teams, scores: { home: { total: 14 }, away: { total: 3 } } };
+  assert.deepEqual([fromApiSports(nfl, "nfl")!.status, fromApiSports(nfl, "nfl")!.home_score, fromApiSports(nfl, "nfl")!.minute], ["live", 14, "Q2 04:10"]);
+  const sm = { id: 1, starting_at: "2026-12-19 15:00:00", state: { developer_name: "INPLAY_2ND_HALF" }, participants: [{ id: 1, name: "A", meta: { location: "home" } }, { id: 2, name: "B", meta: { location: "away" } }], scores: [{ description: "CURRENT", score: { goals: 2, participant: "home" } }] };
+  assert.deepEqual([fromSportmonks(sm)!.status, fromSportmonks(sm)!.home_score, fromSportmonks(sm)!.away_score], ["live", 2, null]);
+});

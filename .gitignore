@@ -1,0 +1,7 @@
+node_modules/
+.env*
+/livrables/
+supabase/.temp/
+supabase/.branches/
+/archive-v0.1/
+apps/mobile/android/build/

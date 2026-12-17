@@ -1,0 +1,23 @@
+project_id = "predvibe"
+
+[api]
+schemas = ["public"]
+max_rows = 1000
+
+[auth]
+site_url = "predvibe://login"
+additional_redirect_urls = ["predvibe://login"]
+minimum_password_length = 10
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+
+[auth.email]
+enable_confirmations = true
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[functions.sync]
+# Appelée par pg_cron ; l'accès est contrôlé par l'en-tête x-sync-secret.
+verify_jwt = false

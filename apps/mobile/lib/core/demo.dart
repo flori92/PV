@@ -1,0 +1,395 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'api.dart';
+import 'state.dart';
+
+/// Démonstration locale : clubs fictifs, dates relatives au jour courant, résultats simulés.
+/// Sert quand aucun serveur n'est configuré, et de faux serveur pour les tests d'interface.
+class DemoBackend extends Backend {
+  DemoBackend(this.prefs, {DateTime Function()? clock}) : _now = clock ?? DateTime.now {
+    final raw = prefs.getString('demo');
+    _s = raw == null ? _fresh() : jsonDecode(raw) as Json;
+  }
+
+  final SharedPreferences prefs;
+  final DateTime Function() _now;
+  late Json _s;
+  final _auth = StreamController<bool>.broadcast();
+
+  static Json _fresh() => {'in': false, 'me': null, 'ledger': <dynamic>[], 'tickets': <dynamic>[], 'picks': <String, dynamic>{}, 'favs': <dynamic>[], 'squads': <dynamic>[], 'messages': <String, dynamic>{}, 'forced': <String, dynamic>{}};
+
+  static const _clubs = ['Lions du Littoral', 'Aigles de Mfoundi', 'Étoile du Wouri', 'Union Sanaga', 'Racing Atlas', 'Northstar FC', 'Riverda FC', 'Valmont United', 'Lakeside FC', 'Redcrest FC', 'Belmont FC', 'Oakheart FC'];
+  static const _bots = ['Maya_R', 'JulesPro', 'SamFoot', 'AlexK', 'Ines.B', 'KoffiStat', 'LenaGoal', 'TheoV'];
+  static const _hours = [(15, 0), (18, 0), (20, 0), (21, 30)];
+
+  // ---- session
+  @override
+  Stream<bool> get signedIn async* {
+    yield _s['in'] as bool;
+    yield* _auth.stream;
+  }
+
+  @override
+  String? get email => _s['in'] == true ? 'demo@predvibe.local' : null;
+  Future<void> _set(bool v) async {
+    _s['in'] = v;
+    await _save();
+    _auth.add(v);
+  }
+
+  @override
+  Future<bool> signUp(String email, String password) => _set(true).then((_) => true);
+  @override
+  Future<void> signIn(String email, String password) => _set(true);
+  @override
+  Future<void> resetPassword(String email) async => throw const ApiError('DEMO_ONLY');
+  @override
+  Future<void> changePassword(String password) async => throw const ApiError('DEMO_ONLY');
+  @override
+  Future<void> signOut() => _set(false);
+  Future<void> _save() => prefs.setString('demo', jsonEncode(_s));
+
+  // ---- calendrier
+  DateTime _day(int i) {
+    final e = DateTime.utc(1970).add(Duration(days: i));
+    return DateTime(e.year, e.month, e.day);
+  }
+
+  int _index(DateTime d) => DateTime.utc(d.year, d.month, d.day).difference(DateTime.utc(1970)).inDays;
+  DateTime get _week {
+    final n = _now();
+    return DateTime(n.year, n.month, n.day - (n.weekday - 1));
+  }
+
+  static double _strength(int club) => 0.8 + club * 5 % 12 / 20;
+
+  static List<double> _poisson(double l) {
+    final p = <double>[exp(-l)];
+    for (var i = 1; i <= 10; i++) {
+      p.add(p.last * l / i);
+    }
+    return p;
+  }
+
+  static int _draw(Random r, double l) {
+    var u = r.nextDouble(), i = 0;
+    final p = _poisson(l);
+    while (i < 10 && u > p[i]) {
+      u -= p[i++];
+    }
+    return i;
+  }
+
+  Json _fixture(int day, int slot, {bool full = false}) {
+    final id = 'd$day-$slot';
+    final h = (day * 5 + slot * 3) % 12;
+    final a = (h + 1 + (day + slot * 2) % 11) % 12;
+    final (hh, mm) = _hours[slot];
+    final ko = _day(day).add(Duration(hours: hh, minutes: mm));
+    final hoops = slot == 1;
+    if (hoops) return _hoops(day, full);
+    final lh = 1.45 * _strength(h) / _strength(a), la = 1.15 * _strength(a) / _strength(h);
+    final forced = (_s['forced'] as Json)[id] as List?;
+    final over = forced != null || _now().isAfter(ko.add(const Duration(hours: 2)));
+    final live = !over && _now().isAfter(ko);
+    final r = Random(day * 31 + slot);
+    final score = forced ?? [_draw(r, lh), _draw(r, la)];
+    final f = <String, num>{};
+    final ph = _poisson(lh), pa = _poisson(la);
+    for (var i = 0; i <= 10; i++) {
+      for (var j = 0; j <= 10; j++) {
+        for (final k in _keys(i, j)) {
+          f[k] = (f[k] ?? 0) + ph[i] * pa[j];
+        }
+      }
+    }
+    f.updateAll((_, p) => min(8, (100 / p).round() / 100));
+    f.removeWhere((_, x) => x < 1.1);
+    final ranked = slot >= 2 && _day(day).weekday >= 5;
+    final matchday = 1 + (_index(_week) ~/ 7) % 8;
+    return {
+      'id': id, 'sport': 'football', 'competition_id': slot.isEven ? 1 : 2, 'has_draw': true, 'competition': slot.isEven ? 'Super Ligue (démo)' : 'Ligue Nationale (démo)',
+      'country': 'Démo', 'round': matchday, 'home': _clubs[h], 'away': _clubs[a], 'kickoff': ko.toUtc().toIso8601String(), 'venue': 'Stade fictif',
+      'status': over ? 'finished' : live ? 'live' : 'scheduled', 'home_score': over ? score[0] : null, 'away_score': over ? score[1] : null,
+      'open': !over && !live, 'suspended': false, 'source': 'Simulation', 'synced_at': _now().toUtc().toIso8601String(), 'odds_id': 1,
+      'odds': {for (final k in const ['1N2:1', '1N2:N', '1N2:2']) if (f[k] != null) k: f[k]},
+      'matchday': ranked && !ko.isBefore(_week) && ko.isBefore(_week.add(const Duration(days: 14))) ? matchday + (ko.isBefore(_week.add(const Duration(days: 7))) ? 0 : 1) : null,
+      'favorite': (_s['favs'] as List).contains(id), 'pick': _pick(id, over ? score : null),
+      if (full) ...{'factors': f, 'model': 'simulation', 'home_form': _form(h, day), 'away_form': _form(a, day), 'h2h': <dynamic>[], 'table': <dynamic>[]},
+    };
+  }
+
+  /// Un match de basket par jour : deux issues, écart et total.
+  Json _hoops(int day, bool full) {
+    const teams = ['Wouri Hoops', 'Atlas Dunkers', 'Northstar BC', 'Lakeside Five', 'Redcrest BC', 'Sanaga Giants'];
+    final id = 'd$day-1', h = day % 6, a = (h + 1 + day ~/ 6 % 5) % 6, ko = _day(day).add(const Duration(hours: 18)), fav = 3 + h - a;
+    final forced = (_s['forced'] as Json)[id] as List?, over = forced != null || _now().isAfter(ko.add(const Duration(hours: 2))), live = !over && _now().isAfter(ko);
+    final r = Random(day), score = forced ?? [96 + fav + r.nextInt(20), 95 + r.nextInt(20)];
+    final home = (1 / (0.5 + fav * .03) * 100).round() / 100, away = (1 / (0.5 - fav * .03) * 100).round() / 100;
+    final f = <String, num>{'ML:1': home, 'ML:2': away, 'HC-${fav.abs()}.5:1': 2.05, 'HC-${fav.abs()}.5:2': 1.95, 'OU205.5:O': 1.62, 'OU205.5:U': 2.61, 'OU211.5:O': 1.98, 'OU211.5:U': 2.02, 'OU217.5:O': 2.56, 'OU217.5:U': 1.64};
+    return {
+      'id': id, 'sport': 'basketball', 'competition_id': 3, 'competition': 'Basket Pro (démo)', 'country': 'Démo', 'round': null, 'home': teams[h], 'away': teams[a], 'kickoff': ko.toUtc().toIso8601String(), 'venue': 'Salle fictive',
+      'status': over ? 'finished' : live ? 'live' : 'scheduled', 'home_score': over ? score[0] : null, 'away_score': over ? score[1] : null, 'open': !over && !live, 'suspended': false, 'source': 'Simulation',
+      'synced_at': _now().toUtc().toIso8601String(), 'odds_id': 1, 'odds': {'ML:1': home, 'ML:2': away}, 'matchday': null, 'favorite': (_s['favs'] as List).contains(id), 'pick': null,
+      if (full) ...{'factors': f, 'model': 'simulation', 'has_draw': false, 'home_form': <dynamic>[], 'away_form': <dynamic>[], 'h2h': <dynamic>[], 'table': <dynamic>[]},
+    };
+  }
+
+  /// Même règle que app.resolve_key côté serveur.
+  static bool _wins(String key, int h, int a) {
+    final p = key.split(':');
+    if (p[0] == 'ML') return p[1] == (h > a ? '1' : '2');
+    if (p[0].startsWith('HC')) return (p[1] == '1') == (h + double.parse(p[0].substring(2)) > a);
+    if (p[0].startsWith('OU')) return (p[1] == 'O') == (h + a > double.parse(p[0].substring(2)));
+    return _keys(h, a).contains(key);
+  }
+
+  static Iterable<String> _keys(int i, int j) => [
+    i > j ? '1N2:1' : i == j ? '1N2:N' : '1N2:2', if (i >= j) 'DC:1N', if (i <= j) 'DC:N2', if (i != j) 'DC:12',
+    for (final l in const [1, 2, 3]) 'OU$l.5:${i + j > l ? 'O' : 'U'}', 'BTTS:${i > 0 && j > 0 ? 'Y' : 'N'}', if (i <= 4 && j <= 4) 'CS:$i-$j',
+  ];
+
+  Json? _pick(String id, List? score) {
+    final p = (_s['picks'] as Json)[id] as Json?;
+    if (p == null) return null;
+    final hit = score != null && ((p['home'] as int) - (p['away'] as int)).sign == ((score[0] as int) - (score[1] as int)).sign;
+    final exact = score != null && p['home'] == score[0] && p['away'] == score[1];
+    return {...p, 'points': score == null ? null : (hit ? 3 : 0) + (exact ? 2 : 0)};
+  }
+
+  Json? _parse(String id, {bool full = false}) {
+    final m = RegExp(r'^d(\d+)-([0-3])$').firstMatch(id);
+    return m == null ? null : _fixture(int.parse(m[1]!), int.parse(m[2]!), full: full);
+  }
+
+  List<Json> _range(DateTime a, DateTime b) => [
+    for (var d = _index(a); d <= _index(b); d++) for (var s = 0; s < 4; s++) _fixture(d, s),
+  ].where((f) { final k = localDate(f); return !k.isBefore(a) && k.isBefore(b); }).toList();
+  static DateTime localDate(Json f) => DateTime.parse(f['kickoff'] as String).toLocal();
+
+  List<Json> _form(int club, int day) {
+    final out = <Json>[];
+    for (var d = day - 1; d > day - 25 && out.length < 5; d--) {
+      for (var s = 3; s >= 0 && out.length < 5; s--) {
+        if (s == 1) continue;
+        final h = (d * 5 + s * 3) % 12, a = (h + 1 + (d + s * 2) % 11) % 12;
+        if (h != club && a != club) continue;
+        final f = _fixture(d, s);
+        if (f['status'] != 'finished') continue;
+        final diff = ((f['home_score'] as int) - (f['away_score'] as int)) * (h == club ? 1 : -1);
+        out.add({...f, 'result': diff > 0 ? 'V' : diff == 0 ? 'N' : 'D'});
+      }
+    }
+    return out;
+  }
+
+  // ---- portefeuille
+  int get _balance => (_s['ledger'] as List).fold(0, (a, l) => a + ((l as Json)['delta'] as int));
+  void _move(String kind, int delta, [String? source]) {
+    final l = _s['ledger'] as List;
+    l.add({'id': l.length + 1, 'kind': kind, 'delta': delta, 'source': source, 'created_at': _now().toUtc().toIso8601String()});
+  }
+
+  Future<void> _settle() async {
+    for (final t in (_s['tickets'] as List).cast<Json>().where((t) => t['status'] == 'pending')) {
+      final sels = (t['selections'] as List).cast<Json>();
+      for (final s in sels) {
+        final f = _parse(s['fixture'] as String)!;
+        if (f['status'] != 'finished') continue;
+        s['home_score'] = f['home_score'];
+        s['away_score'] = f['away_score'];
+        s['fixture_status'] = 'finished';
+        s['status'] = _wins(s['key'] as String, f['home_score'] as int, f['away_score'] as int) ? 'won' : 'lost';
+      }
+      if (sels.any((s) => s['status'] == 'pending')) continue;
+      final won = sels.every((s) => s['status'] == 'won');
+      t['status'] = won ? 'won' : 'lost';
+      t['payout'] = won ? t['potential'] : 0;
+      t['settled_at'] = _now().toUtc().toIso8601String();
+      if (won) _move('payout', t['potential'] as int, t['id'] as String);
+    }
+    await _save();
+  }
+
+  int get _stakedToday => (_s['tickets'] as List).cast<Json>().where((t) => DateTime.parse(t['created_at'] as String).difference(_now().toUtc()).inDays == 0
+      && DateTime.parse(t['created_at'] as String).day == _now().toUtc().day).fold(0, (a, t) => a + (t['stake'] as int));
+
+  List<Json> get _scored => [for (final id in (_s['picks'] as Json).keys) _parse(id)!].where((f) => (f['pick'] as Json?)?['points'] != null).toList();
+
+  List<Json> _board(bool week) {
+    final mine = _scored;
+    int pts(Json f) => (f['pick'] as Json)['points'] as int;
+    final done = _range(_week, _now()).where((f) => f['matchday'] != null && f['status'] == 'finished').length;
+    final rows = <Json>[
+      for (final (i, b) in _bots.indexed) {'user': {'id': b, 'pseudo': b, 'level': 2 + i, 'grade': i < 3 ? 'Bronze' : 'Rookie'}, 'points': max(0, done * 2 - i), 'exacts': i.isEven && done > 2 ? 1 : 0, 'hits': done ~/ 2, 'played': done, 'me': false, 'eligible': done >= 10},
+      {'user': {'id': 'me', 'pseudo': (_s['me'] as Json)['pseudo'], 'level': 1, 'grade': 'Rookie'}, 'points': mine.fold(0, (a, f) => a + pts(f)), 'exacts': mine.where((f) => pts(f) == 5).length, 'hits': mine.where((f) => pts(f) > 0).length, 'played': mine.length, 'me': true, 'eligible': mine.length >= 10},
+    ]..sort((a, b) => (b['points'] as int).compareTo(a['points'] as int));
+    for (final r in rows) {
+      r['rank'] = 1 + rows.where((x) => (x['points'] as int) > (r['points'] as int)).length;
+    }
+    return rows;
+  }
+
+  Json _squad(Json q) => {...q, 'members': 6, 'role': 'owner', 'state': _now().isBefore(DateTime.parse(q['starts_at'] as String)) ? 'open' : 'active', 'winner': null,
+    'rank': _board(false).take(9).firstWhere((r) => r['me'] == true)['rank']};
+
+  // ---- fonctions, mêmes noms et formes que le serveur
+  @override
+  Future<dynamic> rpc(String fn, Json a) async {
+    if (_s['me'] != null) await _settle();
+    final r = await _run(fn, a);
+    await _save();
+    // Copie : l'interface ne doit jamais partager d'objet avec l'état simulé.
+    return jsonDecode(jsonEncode(r));
+  }
+
+  Future<dynamic> _run(String fn, Json a) async {
+    final now = _now();
+    switch (fn) {
+      case 'me':
+        final me = _s['me'] as Json?;
+        if (me == null) return null;
+        final hits = _scored.where((f) => (f['pick'] as Json)['points'] as int > 0).length;
+        final exact = _scored.where((f) => (f['pick'] as Json)['points'] == 5).length;
+        final xp = 50 + 20 * hits + 10 * exact;
+        return {...me, 'balance': _balance, 'xp': xp, 'level': 1 + xp ~/ 250, 'grade': xp >= 1000 ? 'Bronze' : 'Rookie', 'next_grade': xp >= 1000 ? {'name': 'Silver', 'xp': 3000} : {'name': 'Bronze', 'xp': 1000},
+          'status': 'active', 'staked_today': _stakedToday, 'unread': 0, 'picks_played': _scored.length, 'picks_hit': hits,
+          'trophies': [if (hits >= 20) 'analyst', if (exact >= 5) 'sniper', if ((_s['squads'] as List).isNotEmpty) 'captain']};
+      case 'register':
+        final b = DateTime.parse(a['p_birthdate'] as String);
+        if (DateTime(b.year + 18, b.month, b.day).isAfter(now)) throw const ApiError('UNDERAGE');
+        if (!RegExp(r'^[\p{L}\p{N}_.-]{3,20}$', unicode: true).hasMatch(a['p_pseudo'] as String)) throw const ApiError('INVALID_PSEUDO');
+        if (_s['me'] == null) {
+          _s['me'] = {'id': 'me', 'pseudo': a['p_pseudo'], 'locale': a['p_locale'], 'country': a['p_country'], 'visibility': 'friends', 'share_activity': false, 'daily_limit': 2000, 'paused_until': null,
+            'notif': {'invite': true, 'result': true, 'weekly': true, 'friend': true}, 'fav_competitions': a['p_competitions'], 'created_at': now.toUtc().toIso8601String()};
+          _move('welcome', 10000);
+        }
+        return _run('me', const {});
+      case 'update_settings':
+        final p = {...a['p'] as Json}, me = _s['me'] as Json;
+        if (p.remove('pause_days') case final int d) {
+          final until = now.add(Duration(days: d)), old = DateTime.tryParse('${me['paused_until']}');
+          if (old == null || until.isAfter(old)) me['paused_until'] = until.toUtc().toIso8601String();
+        }
+        if (p.remove('notif') case final Json n) (me['notif'] as Json).addAll(n);
+        me.addAll(p);
+        return _run('me', const {});
+      case 'export_me': return {'demo': true, ..._s};
+      case 'delete_me':
+        if (a['p_confirm'] != (_s['me'] as Json)['pseudo']) throw const ApiError('INVALID_CONFIRMATION');
+        _s = _fresh();
+        return null;
+      case 'list_sports': return [{'code': 'football', 'fr': 'Football', 'en': 'Football'}, {'code': 'basketball', 'fr': 'Basketball', 'en': 'Basketball'}];
+      case 'list_competitions': return [{'id': 1, 'name': 'Super Ligue (démo)', 'country': 'Démo', 'sport': 'football'}, {'id': 2, 'name': 'Ligue Nationale (démo)', 'country': 'Démo', 'sport': 'football'}, {'id': 3, 'name': 'Basket Pro (démo)', 'country': 'Démo', 'sport': 'basketball'}];
+      case 'list_fixtures':
+        final favs = ((_s['me'] as Json)['fav_competitions'] as List?) ?? const [];
+        return _range(DateTime.parse(a['p_from'] as String).toLocal(), DateTime.parse(a['p_to'] as String).toLocal())
+            .where((f) => a['p_competition'] == null || f['competition_id'] == a['p_competition'])
+            .where((f) => a['p_sport'] == null || f['sport'] == a['p_sport'])
+            .where((f) => a['p_favorites'] != true || f['favorite'] == true || favs.contains(f['competition_id'])).toList();
+      case 'get_fixture': return _parse(a['p_id'] as String, full: true) ?? (throw const ApiError('NOT_FOUND'));
+      case 'toggle_favorite':
+        final favs = _s['favs'] as List, id = a['p_fixture'];
+        if (!favs.remove(id)) favs.add(id);
+        return favs.contains(id);
+      case 'place_ticket': return _place(a, now);
+      case 'my_tickets':
+        return (_s['tickets'] as List).cast<Json>().reversed.where((t) => a['p_before'] == null && (a['p_open'] == null || (t['status'] == 'pending') == a['p_open'])).toList();
+      case 'my_ledger': return a['p_before'] == null ? (_s['ledger'] as List).reversed.toList() : <dynamic>[];
+      case 'put_pick':
+        final f = _parse(a['p_fixture'] as String);
+        if (f == null || f['status'] != 'scheduled') throw const ApiError('MARKET_CLOSED');
+        final old = (_s['picks'] as Json)[f['id']] as Json?;
+        return (_s['picks'] as Json)[f['id'] as String] = {'home': a['p_home'], 'away': a['p_away'], 'version': 1 + ((old?['version'] as int?) ?? 0)};
+      case 'season':
+        final md = 1 + (_index(_week) ~/ 7) % 8;
+        return {'id': 1, 'matchday': md, 'starts_at': _week.subtract(Duration(days: 7 * (md - 1))).toUtc().toIso8601String(), 'ends_at': _week.add(Duration(days: 7 * (9 - md))).toUtc().toIso8601String(),
+          'me': _scored.isEmpty ? null : _board(false).firstWhere((r) => r['me'] == true), 'past': <dynamic>[],
+          'fixtures': _range(_week, _week.add(const Duration(days: 14))).where((f) => f['matchday'] != null).toList()};
+      case 'leaderboard': return {'computed_at': now.toUtc().toIso8601String(), 'players': 9, 'rows': a['p_scope'] == 'friends' ? _board(false).where((r) => r['me'] == true).map((r) => {...r, 'rank': 1}).toList() : _board(a['p_period'] == 'week')};
+      case 'coin_leaderboard': return [{'user': {'id': 'me', 'pseudo': (_s['me'] as Json)['pseudo'], 'level': 1, 'grade': 'Rookie'}, 'balance': _balance, 'me': true}];
+      case 'my_stats':
+        final t = (_s['tickets'] as List).cast<Json>().where((t) => t['status'] != 'pending').toList();
+        var sum = 0;
+        final days = <String, int>{for (final l in (_s['ledger'] as List).cast<Json>()) (l['created_at'] as String).substring(0, 10): sum += l['delta'] as int};
+        final markets = <String, List<int>>{};
+        for (final s in t.expand((t) => (t['selections'] as List).cast<Json>())) {
+          final m = markets.putIfAbsent((s['key'] as String).split(':').first.replaceFirst(RegExp(r'^OU.*'), 'OU').replaceFirst(RegExp(r'^HC.*'), 'HC'), () => [0, 0]);
+          m[0]++;
+          if (s['status'] == 'won') m[1]++;
+        }
+        final pts = _scored.map((f) => (f['pick'] as Json)['points'] as int);
+        return {'days': a['p_days'], 'picks': {'played': pts.length, 'hits': pts.where((p) => p > 0).length, 'exacts': pts.where((p) => p == 5).length, 'points': pts.fold(0, (a, b) => a + b)},
+          'tickets': {'settled': t.length, 'won': t.where((t) => t['status'] == 'won').length, 'staked': t.fold(0, (a, t) => a + (t['stake'] as int)), 'returned': t.fold(0, (a, t) => a + (t['payout'] as int))},
+          'sports': <dynamic>[], 'markets': [for (final e in markets.entries) {'market': e.key, 'played': e.value[0], 'won': e.value[1]}],
+          'balance': [for (final e in days.entries) {'day': e.key, 'balance': e.value}], 'matchdays': <dynamic>[]};
+      case 'home_hero':
+        final next = _range(now, now.add(const Duration(days: 3))).where((f) => f['open'] == true).toList(), ranked = _range(now, _week.add(const Duration(days: 14))).where((f) => f['matchday'] != null && f['open'] == true);
+        return {'updated_at': now.toUtc().toIso8601String(), 'cards': [
+          if (ranked.isNotEmpty) {'id': 'rank', 'kind': 'rank', 'asset': 'brand', 'route': '/rank', 'open': ranked.length, 'done': ranked.where((f) => f['pick'] != null).length},
+          for (final s in const ['football', 'basketball']) for (final f in next.where((f) => f['sport'] == s).take(1)) {'id': 'fixture:${f['id']}', 'kind': 'match', 'fixture': f, 'asset': s, 'route': '/match/${f['id']}'},
+          {'id': 'brand', 'kind': 'brand', 'asset': 'brand', 'route': '/create-squad'},
+        ]};
+      case 'data_sources': return [{'attribution': 'Simulation PredVibe', 'url': ''}];
+      case 'my_notifications': case 'feed': case 'public_squads': return <dynamic>[];
+      case 'social': return {'friends': <dynamic>[], 'received': <dynamic>[], 'sent': <dynamic>[], 'blocked': <dynamic>[]};
+      case 'my_squads': return [for (final q in (_s['squads'] as List).cast<Json>()) _squad(q)];
+      case 'create_squad':
+        final start = a['p_start_now'] == true ? now : _week.add(const Duration(days: 7));
+        final q = <String, dynamic>{'id': 'demo-${(_s['squads'] as List).length + 1}', 'kind': a['p_kind'], 'name': a['p_name'], 'description': a['p_description'], 'visibility': a['p_visibility'], 'capacity': a['p_capacity'], 'late_join': a['p_late_join'],
+          'starts_at': start.toUtc().toIso8601String(), 'ends_at': start.add(Duration(days: 7 * (a['p_weeks'] as int))).toUtc().toIso8601String()};
+        (_s['squads'] as List).add(q);
+        return {..._squad(q), 'code': 'DEMODEMO'};
+      case 'get_squad':
+        final q = (_s['squads'] as List).cast<Json>().where((q) => q['id'] == a['p_squad']).firstOrNull ?? (throw const ApiError('NOT_FOUND'));
+        final board = _board(false).where((r) => r['me'] == true || _bots.take(5).contains((r['user'] as Json)['id'])).toList();
+        for (final (i, r) in board.indexed) {
+          r['rank'] = i + 1;
+          r['role'] = r['me'] == true ? 'owner' : 'member';
+        }
+        return {..._squad(q), 'board': board, 'ties': <dynamic>[], 'fixtures': _range(now.subtract(const Duration(days: 2)), _week.add(const Duration(days: 14))).where((f) => f['matchday'] != null).toList()};
+      case 'squad_messages': return ((_s['messages'] as Json)[a['p_squad']] as List? ?? const []).reversed.toList();
+      case 'post_message':
+        final l = (_s['messages'] as Json).putIfAbsent(a['p_squad'] as String, () => <dynamic>[]) as List;
+        l.add({'id': l.length + 1, 'user_id': 'me', 'pseudo': (_s['me'] as Json)['pseudo'], 'body': a['p_body'], 'created_at': now.toUtc().toIso8601String(), 'me': true});
+        return null;
+      case 'demo_settle': // bouton « Simuler les résultats »
+        for (final t in (_s['tickets'] as List).cast<Json>().where((t) => t['status'] == 'pending')) {
+          for (final s in (t['selections'] as List).cast<Json>()) {
+            final id = s['fixture'] as String, r = Random(id.hashCode);
+            (_s['forced'] as Json).putIfAbsent(id, () => id.endsWith('-1') ? [95 + r.nextInt(25), 94 + r.nextInt(25)] : [_draw(r, 1.5), _draw(r, 1.2)]);
+          }
+        }
+        await _settle();
+        return null;
+      default: throw const ApiError('DEMO_ONLY');
+    }
+  }
+
+  Json _place(Json a, DateTime now) {
+    final me = _s['me'] as Json, tickets = _s['tickets'] as List, stake = a['p_stake'] as int;
+    final same = tickets.cast<Json>().where((t) => t['id'] == a['p_idempotency_key']).firstOrNull;
+    if (same != null) return same;
+    if (DateTime.tryParse('${me['paused_until']}')?.isAfter(now) ?? false) throw const ApiError('PAUSED');
+    if (_stakedToday + stake > (me['daily_limit'] as int)) throw const ApiError('LIMIT_REACHED', 'daily');
+    if (_balance < stake) throw const ApiError('INSUFFICIENT_COINS');
+    final sels = <Json>[];
+    for (final s in (a['p_selections'] as List).cast<Json>()) {
+      final f = _parse(s['fixture'] as String, full: true)!;
+      final x = (f['factors'] as Map)[s['key']] as num?;
+      if (f['open'] != true || x == null) throw const ApiError('MARKET_CLOSED');
+      sels.add({'fixture': f['id'], 'home': f['home'], 'away': f['away'], 'kickoff': f['kickoff'], 'home_score': null, 'away_score': null, 'fixture_status': 'scheduled', 'key': s['key'], 'factor': x, 'status': 'pending'});
+    }
+    final total = sels.fold<num>(1, (p, s) => p * (s['factor'] as num));
+    if (total > 20) throw const ApiError('LIMIT_REACHED', 'factor');
+    final t = <String, dynamic>{'id': a['p_idempotency_key'], 'stake': stake, 'factor': total, 'status': 'pending', 'payout': 0, 'potential': payoutFor(stake, sels.map((s) => s['factor'] as num)),
+      'corrected': false, 'created_at': now.toUtc().toIso8601String(), 'settled_at': null, 'selections': sels};
+    tickets.add(t);
+    _move('stake', -stake, t['id'] as String);
+    return t;
+  }
+}

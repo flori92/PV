@@ -1,0 +1,81 @@
+# Sources de données
+
+Essais réalisés le 17 décembre 2026 par appels directs.
+
+Budget : 0 FCFA de données. Chaque source a un statut, modifiable par le superadmin avec motif journalisé.
+
+| Source | Statut | Clé | Rôle | Vérification |
+| --- | --- | --- | --- | --- |
+| TheSportsDB | En test | Partagée | Autres sports, Süper Lig et Pro League | Essayée : 9 sports et championnats lus, scores à jour. Abonnement demandé pour une app en store |
+| OpenLigaDB | Approuvée (ODbL) | Aucune | Direct de la Bundesliga, second avis | Essayée sur la journée 13 |
+| football-data.org | En test | Configurée | Calendriers et résultats de 9 compétitions depuis le 17/12/2026, scores différés | Essayée en production |
+| API-Football | En test | Configurée | Direct toutes les 5 minutes, 100 appels par jour, rapprochement la veille | Essayée en production : 7 matchs du 18/12 reliés sur 7. Suivi d'un match réel encore à observer |
+| Sportmonks | En test | Gratuite, à créer | Direct Écosse et Danemark | Non testée, faute de clé |
+| OpenFootball | Écartée | - | Historique | Aucun score après le 20 septembre 2026 |
+
+| API-Sports (basketball, handball, hockey, rugby, volley, NFL, baseball) | En test | Même clé qu'API-Football | Ajoute les matchs manquants, direct toutes les 10 minutes, second avis. 100 appels par jour et par sport | Essayée en production : 21 matchs NBA et NHL ajoutés dès le premier passage |
+
+### Comment les sources se combinent
+
+1. La source principale d'un championnat porte le calendrier et l'historique de la saison : football-data.org pour 10 compétitions de football, TheSportsDB pour le reste.
+2. API-Sports complète. Son plan gratuit ne montre que la veille, le jour et le lendemain, mais un appel renvoie tous les championnats d'un sport. `app.league_links` relie ses identifiants aux nôtres.
+3. Un match déjà connu est relié. Un match absent est ajouté si les deux équipes sont reconnues sans ambiguïté. Si la source principale le publie ensuite, elle l'adopte : jamais de doublon.
+4. Deux scores finaux différents suspendent le règlement.
+
+**Avant publication.** Couper les sources en test arrête TheSportsDB et API-Sports tant qu'elles ne sont pas approuvées. API-Sports et football-data.org sont gratuites : il faut vérifier leurs conditions, puis les passer en « Approuvée ». TheSportsDB demande un abonnement pour une app en store : sans elle, les championnats hors football n'ont plus d'historique et leurs multiplicateurs n'apparaissent qu'après 5 matchs suivis par équipe.
+
+## Direct
+
+- Interrogé uniquement pendant les matchs. Quota : ralenti à 80 %, réservé aux résultats à 90 %, arrêté à 100 %.
+- « En direct » s'affiche seulement si la donnée a moins de 3 minutes. Sinon « Score différé » avec l'heure, ou « Direct indisponible ».
+- Un score en direct ne règle jamais un ticket. Un but manquant n'est jamais lu comme 0-0.
+- Un match n'est rapproché entre deux sources que si l'heure et les deux clubs concordent sans ambiguïté.
+- Deux scores finaux différents suspendent le règlement et ouvrent une demande de validation.
+
+## Championnats actifs
+
+| Sport | Championnats |
+| --- | --- |
+| Football (13) | Premier League, Championship, La Liga, Serie A, Bundesliga, Ligue 1, Primeira Liga, Eredivisie, Brasileirão (saison 2027), Champions League, Süper Lig, Pro League belge, Saudi Pro League |
+| Basketball (7) | NBA, EuroLeague, Liga ACB, Betclic Élite, Lega Basket, BBL, Basketbol Süper Ligi |
+| Hockey (5) | NHL, SHL, National League, DEL, Ligue Magnus |
+| Handball (3) | Bundesliga, Starligue, Liga ASOBAL |
+| Volley-ball (3) | SuperLega, PlusLiga, Ligue A |
+| Rugby (2) | Top 14, Premiership |
+| Football américain (1) | NFL |
+
+La MLB est enregistrée, désactivée jusqu'au printemps. Tout se gère dans le back-office, onglet Championnats.
+
+Lecture par date : la clé gratuite ne renvoie que 3 matchs par jour et par championnat. API-Sports comble ce manque pour la veille, le jour et le lendemain ; au-delà, le calendrier NBA et NHL reste partiel.
+
+Sports non couverts : tennis, F1 et MMA opposent des individus ou des plateaux entiers, pas deux équipes. Ils demandent un autre modèle de données et une autre source (Jolpica pour la F1).
+
+## Clé TheSportsDB
+
+La clé partagée `123` sert aux essais. Elle répond `HTTP 429` après une dizaine d'appels rapprochés. Pour une app publiée, prendre une clé personnelle sur thesportsdb.com et vérifier ses conditions d'usage.
+
+## Fraîcheur
+
+| Situation de la journée | Intervalle |
+| --- | --- |
+| Match en cours | 2 min |
+| Résultat attendu depuis plus de 4 h | 1 h |
+| Match dans les 10 jours | 6 h |
+| Journée terminée depuis moins de 4 jours | 24 h |
+| Reste de la saison | 10 jours |
+
+`AET` et `PEN` ne sont jamais réglés automatiquement, car le score inclut la prolongation.
+
+## Multiplicateurs
+
+Calcul interne, dans `app.compute_odds`. Scores marqués et encaissés par équipe sur la saison, ramenés vers la moyenne du championnat (poids de 4 matchs). Multiplicateur = 1 / probabilité, arrondi à deux décimales, plafonné à 8,00 ; une issue sous 1,10 n'est pas proposée. Aucun marché si une équipe a joué moins de 5 matchs. Chaque version publiée est immuable et le ticket garde la sienne.
+
+| Sport | Modèle | Marchés |
+| --- | --- | --- |
+| Football | Poisson | 1N2, double chance, buts, les deux marquent, score exact |
+| Rugby, handball | Loi normale | 1N2, écart, total |
+| Basketball, hockey, volley, football américain, baseball | Loi normale | Vainqueur prolongation comprise, écart, total |
+
+Les écarts-types par sport (`app.sports`) sont des valeurs de départ choisies par ordre de grandeur, pas ajustées sur des données. À calibrer avant la bêta, comme le plafond de 8,00 qui rend les issues rares moins généreuses que leur probabilité.
+
+VibeRank reste réservé au football : le score exact n'a pas de sens au basketball.
