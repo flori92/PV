@@ -4,7 +4,7 @@
 
 P0 : inscription adulte, FR/EN, profil, portefeuille, calendrier, pronostics simples, règlement, historique, XP, VibeRank, ligues privées, invitations, amis, blocage, administration, modération, réglages, export et suppression du compte.
 
-P1 : combinés, paris multiples (un simple par match), duels, coupes à élimination, ligues publiques, trophées, fil social avec réactions, statistiques, notifications dans l'app. Multisport (P2) : basketball, rugby, handball, volley, hockey, football américain, baseball. Le VibeRank classe ces sports avec le football, jusqu’à 5 matchs par journée.
+P1 : combinés, tickets simples groupés (un par match), duels, coupes à élimination, ligues publiques, trophées, fil social avec réactions, statistiques, notifications dans l'app. Multisport (P2) : basketball, rugby, handball, volley, hockey, football américain, baseball. Le VibeRank classe ces sports avec le football, jusqu’à 5 matchs par journée.
 
 Annexe data V1.1 : sources à statut et quotas, direct en lecture seule, rapprochement et conflits, carrousel d'accueil classé par le serveur (pondérations 35/25/20/10/10), épinglage et retrait avec motif, expiration et journal. Discussion de ligue (P2 en V1.0, demandée par l'écran 07 de la V1.1).
 

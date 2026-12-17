@@ -67,7 +67,7 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
         Semantics(liveRegion: true, child: Text(tr('Pronostic enregistré', 'Pick saved'), style: t.headlineSmall)), const SizedBox(height: 6),
         Text(tr('${vc(receipt!['stake'] as int)} engagés. Retour potentiel : ${vc(receipt!['potential'] as num)}.', '${vc(receipt!['stake'] as int)} played. Potential return: ${vc(receipt!['potential'] as num)}.'), textAlign: TextAlign.center, style: t.bodyLarge),
         const SizedBox(height: 4), Text(receipt!['mode'] == 'multiple'
-            ? tr('${(receipt!['tickets'] as List).length} paris simples. Chacun se règle à part.', '${(receipt!['tickets'] as List).length} single bets. Each one settles on its own.')
+            ? tr('${(receipt!['tickets'] as List).length} tickets simples. Chacun se règle à part.', '${(receipt!['tickets'] as List).length} single tickets. Each one settles on its own.')
             : tr('Reçu ${((receipt!['tickets'] as List).first as Json)['id'].toString().substring(0, 8)}', 'Receipt ${((receipt!['tickets'] as List).first as Json)['id'].toString().substring(0, 8)}'), style: t.bodySmall), const SizedBox(height: 20),
         SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Terminé', 'Done')))),
         TextButton(onPressed: () { final r = GoRouter.of(context); Navigator.pop(context); r.go('/history'); }, child: Text(tr('Voir l’historique', 'See history'))),
@@ -85,13 +85,13 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
     final why = cached ? const ApiError('OFFLINE') : paused ? const ApiError('PAUSED') : over ? const ApiError('LIMIT_REACHED', 'factor') : balance < total ? const ApiError('INSUFFICIENT_COINS') : left < total ? const ApiError('LIMIT_REACHED') : null;
     Widget line(String k, String v, {bool strong = false}) => Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [Expanded(child: Text(k, style: t.bodyMedium!.copyWith(color: context.pv.muted))), Text(v, style: (strong ? t.titleLarge : t.titleSmall)!.copyWith(fontFeatures: tabular))]));
     return SingleChildScrollView(padding: pad, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Semantics(header: true, child: Text(kind == 'single' ? tr('Pari simple', 'Single bet') : kind == 'multiple' ? tr('Paris multiples', 'Multiple bets') : tr('Combiné de ${s.picks.length} matchs', '${s.picks.length}-match accumulator'), style: t.headlineSmall)), const SizedBox(height: 8),
+      Semantics(header: true, child: Text(kind == 'single' ? tr('Pronostic simple', 'Single pick') : kind == 'multiple' ? tr('${s.picks.length} pronostics simples', '${s.picks.length} single picks') : tr('Combiné de ${s.picks.length} matchs', '${s.picks.length}-match combo'), style: t.headlineSmall)), const SizedBox(height: 8),
       if (s.picks.length > 1) Padding(padding: const EdgeInsets.only(bottom: 8), child: SegmentedButton<String>(showSelectedIcon: false, segments: [
         ButtonSegment(value: 'multiple', label: Text(tr('Simples', 'Singles'))),
-        ButtonSegment(value: 'combo', label: Text(tr('Combiné', 'Accumulator'))),
+        ButtonSegment(value: 'combo', label: Text(tr('Combiné', 'Combo'))),
       ], selected: {mode}, onSelectionChanged: (v) => setState(() => mode = v.first))),
-      if (kind == 'multiple') Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Chaque match est un pari simple, avec la même mise. Un échec ne fait pas perdre les autres.', 'Each match is its own single, with the same stake. One miss does not lose the others.'), style: t.bodySmall))
-      else if (kind == 'combo') Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Un seul ticket. Les cotes se multiplient. Une sélection perdue fait perdre le combiné.', 'One ticket. Odds multiply. One lost selection loses the accumulator.'), style: t.bodySmall)),
+      if (kind == 'multiple') Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Un ticket par match, avec les mêmes jetons. Un échec ne fait pas perdre les autres.', 'One ticket per match, with the same tokens. One miss does not lose the others.'), style: t.bodySmall))
+      else if (kind == 'combo') Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Un seul ticket. Les multiplicateurs se multiplient entre eux. Un match raté fait perdre le combiné.', 'One ticket. Multipliers are multiplied together. One missed match loses the combo.'), style: t.bodySmall)),
       for (final p in s.picks) Row(children: [
         Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${marketName(p.key)} : ${selectionName(p.key, p.home, p.away)}', style: t.titleSmall), Text('${p.home} – ${p.away}, ${dayLabel(p.kickoff, short: true)} ${hour(p.kickoff)}', style: t.bodySmall)]))),
@@ -99,7 +99,7 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
         IconButton(icon: const Icon(Icons.close, size: 20), tooltip: tr('Retirer', 'Remove'), onPressed: () => ref.read(slipProvider.notifier).remove(p.fixture)),
       ]),
       const Divider(height: 20),
-      Text(kind == 'multiple' ? tr('Mise par pari simple', 'Stake per single') : tr('Jetons engagés', 'Tokens to play'), style: t.titleSmall), const SizedBox(height: 8),
+      Text(kind == 'multiple' ? tr('Jetons par ticket', 'Tokens per ticket') : tr('Jetons engagés', 'Tokens to play'), style: t.titleSmall), const SizedBox(height: 8),
       Row(children: [
         IconButton.outlined(icon: const Icon(Icons.remove), tooltip: tr('Retirer 50 jetons', 'Remove 50 tokens'), onPressed: s.stake <= 100 ? null : () => ref.read(slipProvider.notifier).stake(s.stake - 50)),
         Expanded(child: Center(child: Semantics(liveRegion: true, child: Text(vc(s.stake), style: t.headlineMedium!.copyWith(fontFeatures: tabular))))),
@@ -108,8 +108,8 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
       const SizedBox(height: 8),
       Row(children: [for (final (i, v) in const [100, 250, 500, 1000].indexed) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: ChoiceChip(label: SizedBox(width: double.infinity, child: Text(num0(v), textAlign: TextAlign.center)), selected: s.stake == v, onSelected: (_) => ref.read(slipProvider.notifier).stake(v)))]]),
       const Divider(height: 24),
-      if (kind == 'combo') line(tr('Cote totale', 'Total odds'), factor(s.factor)),
-      if (kind == 'multiple') line(tr('Mise totale', 'Total stake'), vc(total)),
+      if (kind == 'combo') line(tr('Multiplicateur total', 'Total multiplier'), factor(s.factor)),
+      if (kind == 'multiple') line(tr('Total engagé', 'Total tokens'), vc(total)),
       line(tr('Retour potentiel', 'Potential return'), vc(potential), strong: true),
       line(tr('dont bénéfice', 'of which profit'), signedVc(potential - total)),
       line(tr('Solde après', 'Balance after'), vc(balance - total)),
