@@ -398,7 +398,9 @@ class DemoBackend extends Backend {
       if (same['stake'] != stake || previous.length != picks.length || picks.indexed.any((pair) {
         final (i, s) = pair;
         return previous[i]['fixture'] != s['fixture'] || previous[i]['key'] != s['key'] || s['odds_id'] != 1;
-      })) throw const ApiError('IDEMPOTENCY_CONFLICT');
+      })) {
+        throw const ApiError('IDEMPOTENCY_CONFLICT');
+      }
       return same;
     }
     if (DateTime.tryParse('${me['paused_until']}')?.isAfter(now) ?? false) throw const ApiError('PAUSED');
