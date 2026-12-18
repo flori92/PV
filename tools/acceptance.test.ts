@@ -649,3 +649,63 @@ test("jetons : le superadmin ajuste seul, l'opérateur passe par un validateur",
   await call("admin_decide", { p_id: pending, p_approve: true }, boss);
   assert.equal(await balance(u), before + 4500);
 });
+
+test("bulletin : 20 simples comptent pour un ticket, combiné limité à 5", async () => {
+  const u = await player();
+  const fs = await Promise.all(Array.from({ length: 21 }, () => fixture()));
+  const slip = (mode: string, list: typeof fs, stake = 100) =>
+    call("place_slip", { p_mode: mode, p_stake: stake, p_selections: list.map((f) => sel(f)), p_idempotency_key: randomUUID() }, as(u));
+  await fails(slip("multiple", fs), "INVALID_SELECTIONS");
+  await fails(slip("combo", fs.slice(0, 6)), "INVALID_SELECTIONS");
+  const twenty = await slip("multiple", fs.slice(0, 20));
+  assert.equal(twenty.tickets.length, 20);
+  assert.equal(await balance(u), 10000 - 2000);
+
+  const v = await player();
+  const gs = await Promise.all(Array.from({ length: 12 }, () => fixture()));
+  for (let i = 0; i < 9; i++) await bet(v, 100, [sel(gs[i])]);
+  const three = await call("place_slip", { p_mode: "multiple", p_stake: 100, p_selections: gs.slice(9, 12).map((f) => sel(f)), p_idempotency_key: randomUUID() }, as(v));
+  assert.equal(three.tickets.length, 3);
+  await fails(bet(v, 100, [sel(fs[20])]), "LIMIT_REACHED");
+});
+
+test("prochain match : trouvé même au-delà d'un mois", async () => {
+  const u = await player();
+  const far = await fixture(undefined, false, "40 days");
+  const next = await call("next_fixtures", { p_from: new Date(Date.now() + 39 * 864e5).toISOString(), p_competition: 1 }, as(u));
+  assert.equal(next.some((f: { id: string }) => f.id === far.id), true);
+  assert.deepEqual(await call("next_fixtures", { p_from: new Date(Date.now() + 400 * 864e5).toISOString(), p_competition: 1 }, as(u)), []);
+});
+
+test("équipe : invitation appliquée à la confirmation, réservée au superadmin", async () => {
+  const boss = as(await player(), "aal2"), op = as(await player(), "aal2");
+  await q("insert into app.staff values ($1, 'superadmin'), ($2, 'operator')", [boss.sub, op.sub]);
+  await fails(call("admin_invite_staff", { p_email: "x@example.test", p_role: "support" }, op), "FORBIDDEN");
+  const mail = `nouveau${++seq}@example.test`;
+  assert.equal(await call("admin_invite_staff", { p_email: ` ${mail.toUpperCase()} `, p_role: "validator" }, boss), "invited");
+  assert.equal((await call("admin_staff", {}, boss)).invites.some((i: { email: string }) => i.email === mail), true);
+  const [{ id }] = await q("insert into auth.users (email, email_confirmed_at) values ($1, null) returning id", [mail]);
+  assert.equal((await q("select role from app.staff where user_id = $1", [id])).length, 0);
+  await q("update auth.users set email_confirmed_at = now() where id = $1", [id]);
+  assert.equal((await q("select role from app.staff where user_id = $1", [id]))[0].role, "validator");
+  assert.equal((await call("admin_staff", {}, boss)).invites.some((i: { email: string }) => i.email === mail), false);
+  const known = await player();
+  const [{ email }] = await q("select email from auth.users where id = $1", [known]);
+  assert.equal(await call("admin_invite_staff", { p_email: email, p_role: "support" }, boss), "granted");
+  await fails(call("admin_invite_staff", { p_email: "pas-une-adresse", p_role: "support" }, boss), "INVALID_INPUT");
+});
+
+test("bandeaux : programmés par un opérateur, visibles pendant leur période seulement", async () => {
+  const op = as(await player(), "aal2"), u = await player();
+  await q("insert into app.staff values ($1, 'operator')", [op.sub]);
+  const soon = new Date(Date.now() + 864e5).toISOString();
+  const id = await call("admin_save_announcement", { p: { text_fr: "Finale ce soir", text_en: "Final tonight", tone: "event", route: "/matches", ends_at: soon } }, op);
+  await call("admin_save_announcement", { p: { text_fr: "Plus tard", text_en: "Later", starts_at: soon, ends_at: new Date(Date.now() + 2 * 864e5).toISOString() } }, op);
+  const live = await call("list_announcements", {}, as(u));
+  assert.deepEqual(live.map((a: { text_fr: string }) => a.text_fr), ["Finale ce soir"]);
+  await fails(call("admin_save_announcement", { p: { text_fr: "x", text_en: "x", route: "/ailleurs", ends_at: soon } }, op), "INVALID_INPUT");
+  await fails(call("admin_save_announcement", { p: { text_fr: "x", text_en: "x", ends_at: soon } }, as(u, "aal2")), "FORBIDDEN");
+  await call("admin_delete_announcement", { p_id: id }, op);
+  assert.deepEqual(await call("list_announcements", {}, as(u)), []);
+});
+

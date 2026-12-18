@@ -43,7 +43,7 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
 
   Future<void> send() async {
     final s = ref.read(slipProvider), slip = ref.read(slipProvider.notifier);
-    final kind = s.picks.length == 1 ? 'single' : mode;
+    final kind = s.picks.length == 1 ? 'single' : s.picks.length > SlipNotifier.maxCombo ? 'multiple' : mode;
     setState(() => error = null);
     try {
       final r = await ref.send('place_slip', {'p_mode': kind, 'p_stake': s.stake, 'p_idempotency_key': s.key,
@@ -76,7 +76,7 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
     if (s.picks.isEmpty) {
       return Padding(padding: pad, child: EmptyState(Icons.receipt_long_outlined, tr('Ticket vide', 'Empty ticket'), error?.toString() ?? tr('Touche un multiplicateur pour commencer.', 'Tap a multiplier to begin.')));
     }
-    final kind = s.picks.length == 1 ? 'single' : mode;
+    final kind = s.picks.length == 1 ? 'single' : s.picks.length > SlipNotifier.maxCombo ? 'multiple' : mode;
     final total = kind == 'multiple' ? s.stake * s.picks.length : s.stake;
     final potential = kind == 'multiple' ? s.picks.fold<int>(0, (n, p) => n + payoutFor(s.stake, [p.factor])) : s.payout;
     final over = kind == 'combo' && s.factor > 20, left = (me?['daily_limit'] as int? ?? 2000) - (me?['staked_today'] as int? ?? 0);
@@ -88,9 +88,9 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
       Semantics(header: true, child: Text(kind == 'single' ? tr('Pronostic simple', 'Single pick') : kind == 'multiple' ? tr('${s.picks.length} pronostics simples', '${s.picks.length} single picks') : tr('Combiné de ${s.picks.length} matchs', '${s.picks.length}-match combo'), style: t.headlineSmall)), const SizedBox(height: 8),
       if (s.picks.length > 1) Padding(padding: const EdgeInsets.only(bottom: 8), child: SegmentedButton<String>(showSelectedIcon: false, segments: [
         ButtonSegment(value: 'multiple', label: Text(tr('Simples', 'Singles'))),
-        ButtonSegment(value: 'combo', label: Text(tr('Combiné', 'Combo'))),
-      ], selected: {mode}, onSelectionChanged: (v) => setState(() => mode = v.first))),
-      if (kind == 'multiple') Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Un ticket par match, avec les mêmes jetons. Un échec ne fait pas perdre les autres.', 'One ticket per match, with the same tokens. One miss does not lose the others.'), style: t.bodySmall))
+        ButtonSegment(value: 'combo', enabled: s.picks.length <= SlipNotifier.maxCombo, label: Text(tr('Combiné', 'Combo'))),
+      ], selected: {kind}, onSelectionChanged: (v) => setState(() => mode = v.first))),
+      if (kind == 'multiple') Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Un ticket par match, avec les mêmes jetons. Un échec ne fait pas perdre les autres. Le bulletin compte pour un ticket dans ta limite du jour${s.picks.length > SlipNotifier.maxCombo ? ' ; le combiné va jusqu’à 5 matchs' : ''}.', 'One ticket per match, with the same tokens. One miss does not lose the others. The slip counts as one ticket in your daily limit${s.picks.length > SlipNotifier.maxCombo ? '; combos go up to 5 matches' : ''}.'), style: t.bodySmall))
       else if (kind == 'combo') Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Un seul ticket. Les multiplicateurs se multiplient entre eux. Un match raté fait perdre le combiné.', 'One ticket. Multipliers are multiplied together. One missed match loses the combo.'), style: t.bodySmall)),
       for (final p in s.picks) Row(children: [
         Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

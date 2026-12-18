@@ -389,7 +389,7 @@ Future<void> reportDialog(BuildContext c, WidgetRef ref, String type, String id)
 // ---------------------------------------------------------------- matchs
 void togglePick(BuildContext context, WidgetRef ref, Fixture f, String key, num x) {
   final ok = ref.read(slipProvider.notifier).toggle(Pick(f.id, f.home, f.away, f.kickoff, key, x, f.oddsId!));
-  if (!ok) toast(context, tr('5 matchs au plus par ticket.', 'At most 5 matches per ticket.'));
+  if (!ok) toast(context, tr('20 matchs au plus par bulletin.', 'At most 20 matches per slip.'));
 }
 
 class OddsTile extends ConsumerWidget {

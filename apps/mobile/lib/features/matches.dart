@@ -50,7 +50,7 @@ class MatchesPage extends ConsumerStatefulWidget {
 }
 
 class _MatchesPageState extends ConsumerState<MatchesPage> {
-  static const _before = 4;
+  static const _before = 4, _after = 45;
   final _days = ScrollController(initialScrollOffset: (_before - 1) * 72);
   final search = TextEditingController();
   int offset = 0;
@@ -90,7 +90,7 @@ class _MatchesPageState extends ConsumerState<MatchesPage> {
         ),
         IconButton(icon: Icon(searching ? Icons.close : Icons.search), tooltip: searching ? tr('Fermer la recherche', 'Close search') : tr('Rechercher', 'Search'), onPressed: () => setState(() { searching = !searching; search.clear(); })),
       ])),
-      if (!searching) SizedBox(height: 68, child: ListView.builder(controller: _days, scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), itemExtent: 72, itemCount: _before + 15, itemBuilder: (context, i) {
+      if (!searching) SizedBox(height: 68, child: ListView.builder(controller: _days, scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), itemExtent: 72, itemCount: _before + _after, itemBuilder: (context, i) {
         final o = i - _before, sel = o == offset, cs = Theme.of(context).colorScheme;
         return Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Semantics(selected: sel, button: true, child: Material(color: sel ? cs.primary : context.pv.card, borderRadius: BorderRadius.circular(10), child: InkWell(borderRadius: BorderRadius.circular(10), onTap: () => setState(() => offset = o),
           child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text(dayLabel(day(o), short: true), style: context.text.labelMedium!.copyWith(color: sel ? cs.onPrimary : null)))))))));
@@ -137,14 +137,14 @@ class _NextDay extends StatelessWidget {
   final DateTime from;
   final void Function(DateTime) go;
   @override
-  Widget build(BuildContext context) => Read(query('list_fixtures', {'p_from': utcDay(from), 'p_to': utcDay(from.add(const Duration(days: 12))), 'p_competition': comp, 'p_favorites': false, 'p_sport': sport}), rows: 2, (context, d) {
+  Widget build(BuildContext context) => Read(query('next_fixtures', {'p_from': utcDay(from), 'p_competition': comp, 'p_sport': sport}), rows: 2, (context, d) {
     final next = fixtures(d);
-    if (next.isEmpty) return EmptyState(Icons.event_busy_outlined, tr('Aucun match', 'No matches'), tr('Rien n’est programmé dans les prochains jours pour ce choix.', 'Nothing is scheduled in the coming days for this choice.'));
+    if (next.isEmpty) return EmptyState(Icons.event_busy_outlined, tr('Aucun match', 'No matches'), tr('Aucun match programmé pour ce choix dans les douze prochains mois.', 'No match scheduled for this choice in the next twelve months.'));
     final first = next.first.kickoff, same = next.where((f) => dayLabel(f.kickoff) == dayLabel(first)).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       NoticeBar(Icons.event_outlined, tr('Pas de match ce jour-là. Prochains : ${dayLabel(first).toLowerCase()}.', 'No matches that day. Next: ${dayLabel(first)}.')),
       for (final f in same.take(4)) Padding(padding: const EdgeInsets.only(bottom: 12), child: MatchCard(f, showDay: true)),
-      if (DateTime(first.year, first.month, first.day).difference(DateTime.now()).inDays < 14) OutlinedButton(onPressed: () => go(first), child: Text(tr('Voir les ${plural(same.length, 'match', 'matchs', '', '')} de ce jour', 'See ${plural(same.length, '', '', 'match', 'matches')} on that day'))),
+      if (DateTime(first.year, first.month, first.day).difference(DateTime.now()).inDays < _MatchesPageState._after) OutlinedButton(onPressed: () => go(first), child: Text(tr('Voir les ${plural(same.length, 'match', 'matchs', '', '')} de ce jour', 'See ${plural(same.length, '', '', 'match', 'matches')} on that day'))),
     ]);
   });
 }

@@ -5,7 +5,7 @@ do $$ begin
   end if;
 end $$;
 create schema auth;
-create table auth.users (id uuid primary key default gen_random_uuid(), email text unique, password text, created_at timestamptz default now());
+create table auth.users (id uuid primary key default gen_random_uuid(), email text unique, password text, created_at timestamptz default now(), email_confirmed_at timestamptz default now());
 create table auth.sessions (token text primary key, user_id uuid references auth.users on delete cascade);
 create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
 create schema vault; create view vault.decrypted_secrets as select null::text as name, null::text as decrypted_secret where false;

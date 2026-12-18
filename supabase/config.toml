@@ -22,6 +22,41 @@ content_path = "./supabase/templates/confirmation.html"
 subject = "Ton nouveau mot de passe PredVibe / Your new PredVibe password"
 content_path = "./supabase/templates/recovery.html"
 
+[auth.email.template.invite]
+subject = "Tu es invité sur PredVibe / You are invited to PredVibe"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.magic_link]
+subject = "Ton lien de connexion PredVibe / Your PredVibe sign-in link"
+content_path = "./supabase/templates/magic_link.html"
+
+[auth.email.template.email_change]
+subject = "Confirme ta nouvelle adresse PredVibe / Confirm your new PredVibe address"
+content_path = "./supabase/templates/email_change.html"
+
+[auth.email.template.reauthentication]
+subject = "Ton code PredVibe / Your PredVibe code"
+content_path = "./supabase/templates/reauthentication.html"
+
+[auth.email.notification.password_changed]
+enabled = true
+subject = "Ton mot de passe PredVibe a changé / Your PredVibe password changed"
+content_path = "./supabase/templates/password_changed.html"
+
+[auth.email.notification.email_changed]
+enabled = true
+subject = "Ton adresse PredVibe a changé / Your PredVibe address changed"
+content_path = "./supabase/templates/email_changed.html"
+
+[auth.email.notification.mfa_factor_enrolled]
+enabled = true
+subject = "Double authentification activée sur PredVibe / Two-factor authentication on"
+content_path = "./supabase/templates/mfa_factor_enrolled.html"
+
+[auth.rate_limit]
+# Brevo gratuit : 300 e-mails par jour. 60 par heure laisse de la marge sans pouvoir vider le quota en une heure.
+email_sent = 60
+
 [auth.mfa.totp]
 enroll_enabled = true
 verify_enabled = true

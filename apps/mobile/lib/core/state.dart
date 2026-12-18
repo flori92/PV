@@ -195,14 +195,15 @@ class SlipNotifier extends Notifier<Slip> {
     return Slip(const [], 100);
   }
 
-  /// Faux si le ticket contient déjà 5 matchs.
+  /// Faux si le ticket contient déjà [maxPicks] matchs.
+  static const maxPicks = 20, maxCombo = 5;
   bool toggle(Pick p) {
     if (state.has(p.fixture, p.key)) {
       remove(p.fixture);
       return true;
     }
     final rest = state.picks.where((x) => x.fixture != p.fixture).toList();
-    if (rest.length >= 5) return false;
+    if (rest.length >= maxPicks) return false;
     state = Slip([...rest, p], state.stake);
     return true;
   }

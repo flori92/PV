@@ -1,12 +1,16 @@
 // Back-office PredVibe : flutter build web --no-web-resources-cdn -t lib/admin/main.dart
 // Les droits sont vérifiés par le serveur à chaque appel ; cet écran ne fait que les refléter.
+import 'dart:async';
 import 'dart:convert';
+import 'dart:js_interop';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide LocalStorage;
+import 'package:web/web.dart' as web;
 
 import '../core/api.dart';
 import '../core/countries.dart';
@@ -137,11 +141,13 @@ class _AdminState extends State<_Admin> {
       if (any(const ['support', 'operator', 'validator'])) (Icons.shield_outlined, 'Équipes', _Teams(r)),
       if (any(const ['support', 'operator', 'validator'])) (Icons.sports_soccer, 'Matchs', _Fixtures(r)),
       if (any(const ['support', 'operator'])) (Icons.view_carousel_outlined, 'À la une', _HeroAdmin(r)),
+      if (any(const ['support', 'operator'])) (Icons.campaign_outlined, 'Communication', _Announcements(r)),
       if (any(const ['support', 'operator', 'validator'])) (Icons.hub_outlined, 'Sources', _Sources(r)),
       if (any(const ['support', 'moderator', 'operator'])) (Icons.people_outline, 'Joueurs', _Players(r)),
       if (any(const ['support', 'moderator', 'operator'])) (Icons.groups_outlined, 'Ligues', _Squads(r)),
       if (any(const ['support', 'operator', 'validator'])) (Icons.rule, 'Demandes', _Requests(r)),
       if (any(const ['support', 'moderator'])) (Icons.flag_outlined, 'Signalements', _Reports(r)),
+      if (r == 'superadmin') (Icons.admin_panel_settings_outlined, 'Équipe', const _Team()),
       if (any(const ['validator'])) (Icons.history, 'Audit', const _Audit()),
     ];
     return Scaffold(body: Row(children: [
@@ -410,6 +416,43 @@ class _Sources extends ConsumerWidget {
   })]);
 }
 
+/// Choix d'un fichier dans le navigateur : le back-office n'existe qu'en version web.
+Future<(Uint8List, String)?> _pickImage() {
+  final done = Completer<(Uint8List, String)?>();
+  final input = web.HTMLInputElement()..type = 'file'..accept = 'image/webp,image/png,image/jpeg';
+  input.addEventListener('cancel', ((web.Event _) { if (!done.isCompleted) done.complete(null); }).toJS);
+  input.addEventListener('change', ((web.Event _) {
+    final file = input.files?.item(0);
+    if (file == null) return done.complete(null);
+    final reader = web.FileReader();
+    reader.addEventListener('load', ((web.Event _) => done.complete(((reader.result as JSArrayBuffer).toDart.asUint8List(), file.type))).toJS);
+    reader.readAsArrayBuffer(file);
+  }).toJS);
+  input.click();
+  return done.future;
+}
+
+/// Envoie l'image dans le stockage public « banners » et rend son adresse.
+Future<String?> _uploadBanner(BuildContext context) async {
+  final picked = await _pickImage();
+  if (picked == null || !context.mounted) return null;
+  final (bytes, type) = picked;
+  if (bytes.length > 2 * 1024 * 1024) {
+    toast(context, 'Image trop lourde : 2 Mo au plus.');
+    return null;
+  }
+  final ext = switch (type) { 'image/png' => 'png', 'image/jpeg' => 'jpg', _ => 'webp' };
+  final path = 'hero/${DateTime.now().toUtc().millisecondsSinceEpoch}.$ext';
+  try {
+    final bucket = Supabase.instance.client.storage.from('banners');
+    await bucket.uploadBinary(path, bytes, fileOptions: FileOptions(contentType: type, cacheControl: '31536000'));
+    return bucket.getPublicUrl(path);
+  } on StorageException catch (e) {
+    if (context.mounted) toast(context, 'Envoi refusé : ${e.message}');
+    return null;
+  }
+}
+
 class _HeroAdmin extends ConsumerWidget {
   const _HeroAdmin(this.role);
   final String role;
@@ -417,14 +460,25 @@ class _HeroAdmin extends ConsumerWidget {
   Future<void> _custom(BuildContext context, WidgetRef ref) async {
     final f = {for (final k in const ['title_fr', 'title_en', 'subtitle_fr', 'subtitle_en', 'reason']) k: TextEditingController()};
     var asset = 'brand', route = '/matches', hours = 24;
+    String? image;
     final ok = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c, set) => AlertDialog(title: const Text('Carte éditoriale'), content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
       for (final (k, l, n) in const [('title_fr', 'Titre en français', 60), ('title_en', 'Titre en anglais', 60), ('subtitle_fr', 'Sous-titre en français', 90), ('subtitle_en', 'Sous-titre en anglais', 90)]) TextField(controller: f[k], maxLength: n, decoration: InputDecoration(labelText: l)),
       DropdownButtonFormField<String>(initialValue: asset, decoration: const InputDecoration(labelText: 'Visuel'), items: [for (final (k, l) in const [('brand', 'PredVibe'), ('football', 'Football'), ('basketball', 'Basketball'), ('rugby', 'Rugby'), ('handball', 'Handball'), ('volleyball', 'Volley-ball'), ('hockey', 'Hockey'), ('nfl', 'Football américain'), ('baseball', 'Baseball')]) DropdownMenuItem(value: k, child: Text(l))], onChanged: (v) => set(() => asset = v!)), const SizedBox(height: 12),
       DropdownButtonFormField<String>(initialValue: route, decoration: const InputDecoration(labelText: 'Ouvre'), items: [for (final (k, l) in const [('/matches', 'Les matchs'), ('/rank', 'VibeRank'), ('/squads', 'Les ligues'), ('/create-squad', 'La création de ligue'), ('/profile', 'Le profil')]) DropdownMenuItem(value: k, child: Text(l))], onChanged: (v) => set(() => route = v!)), const SizedBox(height: 12),
       DropdownButtonFormField<int>(initialValue: hours, decoration: const InputDecoration(labelText: 'Durée'), items: const [DropdownMenuItem(value: 24, child: Text('1 jour')), DropdownMenuItem(value: 72, child: Text('3 jours')), DropdownMenuItem(value: 168, child: Text('1 semaine')), DropdownMenuItem(value: 720, child: Text('30 jours'))], onChanged: (v) => set(() => hours = v!)), const SizedBox(height: 12),
+      const SizedBox(height: 8),
+      Row(children: [
+        Expanded(child: Text(image == null ? 'Image de fond : aucune, le visuel ci-dessus est utilisé.' : 'Image de fond envoyée.', style: Theme.of(c).textTheme.bodySmall)),
+        if (image != null) TextButton(onPressed: () => set(() => image = null), child: const Text('Retirer')),
+        OutlinedButton.icon(icon: const Icon(Icons.upload_outlined), label: const Text('Image'), onPressed: () async {
+          final url = await _uploadBanner(c);
+          if (url != null) set(() => image = url);
+        }),
+      ]),
+      Text('WebP, PNG ou JPEG, 2 Mo au plus. Format conseillé : 1200 × 600.', style: Theme.of(c).textTheme.bodySmall),
       TextField(controller: f['reason'], decoration: const InputDecoration(labelText: 'Motif'))]))),
       actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Retour')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Publier'))])));
-    if (ok == true && context.mounted) await guard(context, () => ref.send('admin_hero_override', {'p_kind': 'custom', 'p_fixture': null, 'p_hours': hours, 'p_reason': f['reason']!.text, 'p_custom': {for (final k in const ['title_fr', 'title_en', 'subtitle_fr', 'subtitle_en']) k: f[k]!.text, 'asset': asset, 'route': route}}));
+    if (ok == true && context.mounted) await guard(context, () => ref.send('admin_hero_override', {'p_kind': 'custom', 'p_fixture': null, 'p_hours': hours, 'p_reason': f['reason']!.text, 'p_custom': {for (final k in const ['title_fr', 'title_en', 'subtitle_fr', 'subtitle_en']) k: f[k]!.text, 'asset': asset, 'route': route, 'image_url': ?image}}));
   }
 
   @override
@@ -585,6 +639,148 @@ class _SquadsState extends ConsumerState<_Squads> {
         final why = await askText(context, v == 'close' ? 'Fermer ${s['name']}' : 'Renommer ${s['name']}', label: 'Motif', help: v == 'close' ? 'Les membres seront prévenus. Une ligue fermée ne rouvre pas.' : 'Le nom et la description seront remplacés par un texte neutre.', ok: 'Appliquer');
         if (why != null && context.mounted) await guard(context, () => ref.send('admin_squad_action', {'p_squad': s['id'], 'p_action': v, 'p_reason': why}));
       }, itemBuilder: (_) => const [PopupMenuItem(value: 'rename', child: Text('Neutraliser le nom')), PopupMenuItem(value: 'close', child: Text('Fermer la ligue'))]))]))),
+  ]);
+}
+
+// ---------------------------------------------------------------- communication
+const _tones = {'info': 'Information', 'event': 'Événement', 'alert': 'Alerte'};
+const _routes = {'': 'Rien', '/matches': 'Les matchs', '/rank': 'VibeRank', '/squads': 'Les ligues', '/create-squad': 'La création de ligue', '/profile': 'Le profil', '/notifications': 'Les notifications'};
+
+class _Announcements extends ConsumerWidget {
+  const _Announcements(this.role);
+  final String role;
+
+  Future<void> _edit(BuildContext context, WidgetRef ref, [Json? a]) async {
+    final fr = TextEditingController(text: a?['text_fr'] as String?), en = TextEditingController(text: a?['text_en'] as String?);
+    var tone = a?['tone'] as String? ?? 'event', route = a?['route'] as String? ?? '';
+    var start = a == null ? DateTime.now() : localDate(a['starts_at'] as String), end = a == null ? DateTime.now().add(const Duration(days: 3)) : localDate(a['ends_at'] as String);
+    Future<DateTime?> when(BuildContext c, DateTime v) async {
+      final d = await showDatePicker(context: c, initialDate: v, firstDate: DateTime.now().subtract(const Duration(days: 1)), lastDate: DateTime.now().add(const Duration(days: 365)));
+      if (d == null || !c.mounted) return null;
+      final h = await showTimePicker(context: c, initialTime: TimeOfDay.fromDateTime(v));
+      return h == null ? null : DateTime(d.year, d.month, d.day, h.hour, h.minute);
+    }
+    final ok = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c, set) => AlertDialog(
+      title: Text(a == null ? 'Nouveau bandeau' : 'Modifier le bandeau'),
+      content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: fr, maxLength: 140, decoration: const InputDecoration(labelText: 'Texte en français')),
+        TextField(controller: en, maxLength: 140, decoration: const InputDecoration(labelText: 'Texte en anglais')),
+        DropdownButtonFormField<String>(initialValue: tone, decoration: const InputDecoration(labelText: 'Type'), items: [for (final e in _tones.entries) DropdownMenuItem(value: e.key, child: Text(e.value))], onChanged: (v) => set(() => tone = v!)),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(initialValue: route, decoration: const InputDecoration(labelText: 'Ouvre au toucher'), items: [for (final e in _routes.entries) DropdownMenuItem(value: e.key, child: Text(e.value))], onChanged: (v) => set(() => route = v!)),
+        const SizedBox(height: 8),
+        ListTile(contentPadding: EdgeInsets.zero, title: const Text('Début'), subtitle: Text(dateTime(start)), trailing: const Icon(Icons.edit_calendar_outlined), onTap: () async { final v = await when(c, start); if (v != null) set(() => start = v); }),
+        ListTile(contentPadding: EdgeInsets.zero, title: const Text('Fin'), subtitle: Text(dateTime(end)), trailing: const Icon(Icons.edit_calendar_outlined), onTap: () async { final v = await when(c, end); if (v != null) set(() => end = v); }),
+      ]))),
+      actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Retour')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Publier'))])));
+    if (ok != true || !context.mounted) return;
+    if (!end.isAfter(start)) return toast(context, 'La fin doit suivre le début.');
+    await guard(context, () => ref.send('admin_save_announcement', {'p': {'id': ?a?['id'], 'text_fr': fr.text, 'text_en': en.text, 'tone': tone, 'route': route,
+      'starts_at': start.toUtc().toIso8601String(), 'ends_at': end.toUtc().toIso8601String()}}));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => _Page('Communication', [
+    Row(children: [
+      Expanded(child: Text('Bandeaux en haut de l’accueil, pour un événement, une annonce ou une alerte. Plusieurs bandeaux actifs défilent l’un après l’autre. Les bannières en image se créent dans l’onglet À la une, bouton Carte.', style: context.text.bodyMedium)),
+      const SizedBox(width: 16),
+      if (can(role, 'operator')) FilledButton.icon(onPressed: () => _edit(context, ref), icon: const Icon(Icons.add), label: const Text('Bandeau')),
+    ]),
+    const SizedBox(height: 16),
+    Read(query('admin_announcements'), (context, d) {
+      final l = (d as List).cast<Json>();
+      if (l.isEmpty) return const EmptyState(Icons.campaign_outlined, 'Aucun bandeau', 'Les bandeaux des 30 derniers jours apparaissent ici.');
+      return Column(children: [
+        IgnorePointer(child: SizedBox(width: 390, child: AnnouncementBar([for (final a in l) if (a['live'] == true) a]))),
+        const SizedBox(height: 16),
+        Card(child: Column(children: [for (final a in l) ListTile(
+          leading: Icon(a['live'] == true ? Icons.circle : Icons.schedule, size: 14, color: a['live'] == true ? context.pv.good : context.pv.muted),
+          title: Text(a['text_fr'] as String),
+          subtitle: Text('${_tones[a['tone']]} · du ${dateTime(localDate(a['starts_at'] as String))} au ${dateTime(localDate(a['ends_at'] as String))}${a['route'] == null ? '' : ' · ouvre ${_routes[a['route']]}'}'),
+          trailing: !can(role, 'operator') ? null : Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(tooltip: 'Modifier', icon: const Icon(Icons.edit_outlined), onPressed: () => _edit(context, ref, a)),
+            IconButton(tooltip: 'Supprimer', icon: const Icon(Icons.delete_outline), onPressed: () async {
+              if (await confirm(context, 'Supprimer ce bandeau ?', 'Il disparaît aussitôt de l’app.', 'Supprimer') && context.mounted) {
+                await guard(context, () => ref.send('admin_delete_announcement', {'p_id': a['id']}));
+              }
+            }),
+          ]),
+        )])),
+      ]);
+    }),
+  ]);
+}
+
+// ---------------------------------------------------------------- équipe
+const _roles = {
+  'support': 'Support : lecture seule',
+  'moderator': 'Modérateur : signalements, suspensions',
+  'operator': 'Opérateur : championnats, matchs, à la une',
+  'validator': 'Validateur : approuve les demandes',
+  'superadmin': 'Superadmin : tout',
+};
+
+class _Team extends ConsumerStatefulWidget {
+  const _Team();
+  @override
+  ConsumerState<_Team> createState() => _TeamState();
+}
+
+class _TeamState extends ConsumerState<_Team> {
+  final mail = TextEditingController();
+  String role = 'support';
+
+  @override
+  void dispose() {
+    mail.dispose();
+    super.dispose();
+  }
+
+  Future<void> _invite() async {
+    final e = mail.text.trim().toLowerCase();
+    if (!RegExp(r'^\S+@\S+\.\S+$').hasMatch(e)) return toast(context, 'Saisis une adresse e-mail valide.');
+    String? r;
+    if (!await guard(context, () async => r = await ref.send('admin_invite_staff', {'p_email': e, 'p_role': role}) as String) || !mounted) return;
+    mail.clear();
+    toast(context, r == 'granted' ? 'Accès donné à $e.' : 'Invitation enregistrée : l’accès s’activera quand $e aura confirmé son compte.');
+  }
+
+  @override
+  Widget build(BuildContext context) => _Page('Équipe', [
+    Text('Donne un accès au back-office. Si la personne a déjà un compte confirmé, l’accès est immédiat. Sinon, il s’active dès qu’elle crée son compte dans l’app et confirme son adresse. La double authentification lui sera demandée à la première connexion.', style: context.text.bodyMedium),
+    const SizedBox(height: 16),
+    Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      SizedBox(width: 300, child: TextField(controller: mail, keyboardType: TextInputType.emailAddress, onSubmitted: (_) => _invite(), decoration: const InputDecoration(labelText: 'Adresse e-mail'))),
+      SizedBox(width: 320, child: DropdownButtonFormField<String>(initialValue: role, isExpanded: true, decoration: const InputDecoration(labelText: 'Rôle'),
+        items: [for (final e in _roles.entries) DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))], onChanged: (v) => setState(() => role = v!))),
+      FilledButton.icon(onPressed: _invite, icon: const Icon(Icons.person_add_alt), label: const Text('Donner l’accès')),
+    ]),
+    const SizedBox(height: 24),
+    Read(query('admin_staff'), (context, d) {
+      final j = d as Json, staff = (j['staff'] as List).cast<Json>(), invites = (j['invites'] as List).cast<Json>();
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const SectionTitle('Membres'),
+        Card(child: Column(children: [for (final m in staff) ListTile(
+          leading: const Icon(Icons.verified_user_outlined),
+          title: Text(m['email'] as String? ?? '?'),
+          subtitle: Text([_roles[m['role']] ?? m['role'], if (m['pseudo'] != null) 'pseudo ${m['pseudo']}', if (m['me'] == true) 'vous'].join(' · ')),
+          trailing: m['me'] == true ? null : TextButton(onPressed: () async {
+            if (await confirm(context, 'Retirer l’accès de ${m['email']} ?', 'Son compte de joueur reste intact. Le changement est immédiat et journalisé.', 'Retirer') && context.mounted) {
+              await guard(context, () => ref.send('admin_set_role', {'p_user': m['id'], 'p_role': null}));
+            }
+          }, child: const Text('Retirer')),
+        )])),
+        if (invites.isNotEmpty) ...[
+          const SectionTitle('Invitations en attente'),
+          Card(child: Column(children: [for (final i in invites) ListTile(
+            leading: const Icon(Icons.hourglass_top),
+            title: Text(i['email'] as String),
+            subtitle: Text('${_roles[i['role']] ?? i['role']} · depuis le ${dayMonth(localDate(i['created_at'] as String))}'),
+            trailing: TextButton(onPressed: () => guard(context, () => ref.send('admin_cancel_staff_invite', {'p_email': i['email']})), child: const Text('Annuler')),
+          )])),
+        ],
+      ]);
+    }),
   ]);
 }
 

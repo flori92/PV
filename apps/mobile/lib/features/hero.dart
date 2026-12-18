@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -102,7 +103,9 @@ class _HeroCard extends ConsumerWidget {
     };
     final live = c['kind'] == 'live';
     return Semantics(button: true, child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Material(color: midnight, child: InkWell(onTap: () => context.push(c['route'] as String), child: Stack(fit: StackFit.expand, children: [
-      ExcludeSemantics(child: c['asset'] == 'football' || c['asset'] == 'brand'
+      ExcludeSemantics(child: c['image'] is String
+          ? CachedNetworkImage(imageUrl: c['image'] as String, fit: BoxFit.cover, errorWidget: (_, _, _) => Image.asset('assets/images/hero.webp', fit: BoxFit.cover))
+          : c['asset'] == 'football' || c['asset'] == 'brand'
           ? Image.asset('assets/images/hero.webp', fit: BoxFit.cover, alignment: const Alignment(1, -.3), errorBuilder: (_, _, _) => const CustomPaint(painter: FieldPainter('football')))
           : CustomPaint(painter: FieldPainter(c['asset'] as String))),
       const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xF50B1018), Color(0xE60B1018), Color(0x400B1018)], stops: [0, .55, 1]))),
@@ -119,6 +122,55 @@ class _HeroCard extends ConsumerWidget {
         ExcludeSemantics(child: Container(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9), decoration: BoxDecoration(color: lime, borderRadius: BorderRadius.circular(10)), child: Text(cta, style: t.labelLarge!.copyWith(color: midnight)))),
       ])),
     ])))));
+  }
+}
+
+/// Bandeaux programmés depuis le back-office : un message à la fois, le suivant toutes les 6 secondes.
+/// Avec les animations réduites, rien ne change seul : toucher le compteur passe au suivant.
+class AnnouncementBar extends StatefulWidget {
+  const AnnouncementBar(this.items, {super.key});
+  final List<Json> items;
+  @override
+  State<AnnouncementBar> createState() => _AnnouncementBarState();
+}
+
+class _AnnouncementBarState extends State<AnnouncementBar> {
+  int i = 0;
+  Timer? timer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    timer?.cancel();
+    if (widget.items.length > 1 && !MediaQuery.disableAnimationsOf(context)) {
+      timer = Timer.periodic(const Duration(seconds: 6), (_) => setState(() => i++));
+    }
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = widget.items.length, a = widget.items[i % n], route = a['route'] as String?;
+    final (icon, bg, fg) = switch (a['tone']) {
+      'alert' => (Icons.warning_amber_rounded, const Color(0xFF5A1F1A), const Color(0xFFFFD9D3)),
+      'event' => (Icons.campaign_outlined, violet, Colors.white),
+      _ => (Icons.info_outline, context.pv.card, context.text.bodyMedium!.color!),
+    };
+    return Semantics(container: true, child: Material(color: bg, borderRadius: BorderRadius.circular(12), child: InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: route == null ? null : () => context.push(route),
+      child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: Padding(padding: const EdgeInsets.fromLTRB(14, 8, 6, 8), child: Row(children: [
+        Icon(icon, size: 20, color: fg), const SizedBox(width: 10),
+        Expanded(child: AnimatedSwitcher(duration: const Duration(milliseconds: 350), child: Text(a['text_$appLang'] as String, key: ValueKey(i % n), maxLines: 2, overflow: TextOverflow.ellipsis, style: context.text.bodyMedium!.copyWith(color: fg, fontWeight: FontWeight.w600)))),
+        if (n > 1) TextButton(onPressed: () => setState(() => i++), style: TextButton.styleFrom(foregroundColor: fg, minimumSize: const Size(48, 40)), child: Text('${i % n + 1}/$n', semanticsLabel: tr('Message suivant', 'Next message'))),
+        if (route != null) Icon(Icons.chevron_right, color: fg),
+      ]))),
+    )));
   }
 }
 

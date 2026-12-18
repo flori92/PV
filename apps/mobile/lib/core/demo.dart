@@ -367,6 +367,16 @@ class DemoBackend extends Backend {
             .where((f) => a['p_competition'] == null || f['competition_id'] == a['p_competition'])
             .where((f) => a['p_sport'] == null || f['sport'] == a['p_sport'])
             .where((f) => a['p_favorites'] != true || f['favorite'] == true || favs.contains(f['competition_id'])).toList();
+      case 'list_announcements':
+        return [{'id': 1, 'text_fr': 'Démonstration : les bandeaux programmés dans le back-office s’affichent ici.', 'text_en': 'Demo: banners scheduled in the back-office show up here.', 'tone': 'event', 'route': '/matches'}];
+      case 'next_fixtures':
+        final from = DateTime.parse(a['p_from'] as String).toLocal();
+        final next = _range(from, from.add(const Duration(days: 60)))
+            .where((f) => a['p_competition'] == null || f['competition_id'] == a['p_competition'])
+            .where((f) => a['p_sport'] == null || f['sport'] == a['p_sport']).toList();
+        if (next.isEmpty) return <Json>[];
+        final first = localDate(next.first);
+        return next.where((f) => localDate(f).isBefore(first.add(const Duration(hours: 36)))).toList();
       case 'get_fixture': return _parse(a['p_id'] as String, full: true) ?? (throw const ApiError('NOT_FOUND'));
       case 'toggle_favorite':
         final favs = _s['favs'] as List, id = a['p_fixture'];
@@ -470,7 +480,7 @@ class DemoBackend extends Backend {
     if (!const {'single', 'multiple', 'combo'}.contains(mode) || a['p_idempotency_key'] == null) throw const ApiError('INVALID_INPUT');
     if (raw is! List) throw const ApiError('INVALID_INPUT');
     if (mode == 'single' && raw.length != 1) throw const ApiError('INVALID_SELECTIONS');
-    if (mode != 'single' && (raw.length < 2 || raw.length > 5)) throw const ApiError('INVALID_SELECTIONS');
+    if (mode != 'single' && (raw.length < 2 || raw.length > (mode == 'multiple' ? 20 : 5))) throw const ApiError('INVALID_SELECTIONS');
     if (mode != 'multiple') {
       final t = _place(a, now);
       return {'mode': mode, 'stake': a['p_stake'], 'potential': t['potential'], 'tickets': [t]};
@@ -481,7 +491,7 @@ class DemoBackend extends Backend {
     final placed = <Json>[];
     try {
       for (final (i, s) in raw.indexed) {
-        placed.add(_place({'p_stake': stake, 'p_selections': [s], 'p_idempotency_key': '${a['p_idempotency_key']}-$i'}, now));
+        placed.add(_place({'p_stake': stake, 'p_selections': [s], 'p_idempotency_key': '${a['p_idempotency_key']}-$i', 'slip': a['p_idempotency_key']}, now));
       }
     } catch (_) {
       (_s['tickets'] as List).removeRange(tickets, (_s['tickets'] as List).length);
@@ -511,7 +521,9 @@ class DemoBackend extends Backend {
     }
     if (DateTime.tryParse('${me['paused_until']}')?.isAfter(now) ?? false) throw const ApiError('PAUSED');
     if (_stakedToday + stake > (me['daily_limit'] as int)) throw const ApiError('LIMIT_REACHED', 'daily');
-    if (_ticketsToday.length >= 10) throw const ApiError('LIMIT_REACHED', 'count');
+    // Un bulletin de simples compte pour un seul ticket dans la limite du jour.
+    final slip = a['slip'], today = _ticketsToday.toList();
+    if ((slip == null || !today.any((t) => t['slip'] == slip)) && today.map((t) => t['slip'] ?? t['id']).toSet().length >= 10) throw const ApiError('LIMIT_REACHED', 'count');
     if (_balance < stake) throw const ApiError('INSUFFICIENT_COINS');
     final sels = <Json>[];
     for (final s in picks) {
@@ -526,7 +538,7 @@ class DemoBackend extends Backend {
     }
     final total = sels.fold<num>(1, (p, s) => p * (s['factor'] as num));
     if (total > 20) throw const ApiError('LIMIT_REACHED', 'factor');
-    final t = <String, dynamic>{'id': a['p_idempotency_key'], 'stake': stake, 'factor': total, 'status': 'pending', 'payout': 0, 'potential': payoutFor(stake, sels.map((s) => s['factor'] as num)),
+    final t = <String, dynamic>{'id': a['p_idempotency_key'], if (a['slip'] != null) 'slip': a['slip'], 'stake': stake, 'factor': total, 'status': 'pending', 'payout': 0, 'potential': payoutFor(stake, sels.map((s) => s['factor'] as num)),
       'corrected': false, 'created_at': now.toUtc().toIso8601String(), 'settled_at': null, 'selections': sels};
     tickets.add(t);
     _move('stake', -stake, t['id'] as String);

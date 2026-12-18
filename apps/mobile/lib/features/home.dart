@@ -40,6 +40,11 @@ class HomePage extends ConsumerWidget {
       ])),
       Expanded(child: PageList(children: [
         if (paused != null && paused.isAfter(today)) NoticeBar(Icons.pause_circle_outline, tr('Pause active jusqu’au ${dayMonth(paused)}. Le classement à points reste ouvert.', 'Break until ${dayMonth(paused)}. The points table stays open.')),
+        // Bandeaux : silencieux en cas d'erreur, ils ne doivent jamais masquer l'accueil.
+        Consumer(builder: (context, ref, _) {
+          final d = ref.watch(readProvider(query('list_announcements'))).value?.data;
+          return d is List && d.isNotEmpty ? Padding(padding: const EdgeInsets.only(bottom: 12), child: AnnouncementBar(d.cast<Json>())) : const SizedBox.shrink();
+        }),
         Read(query('home_hero'), rows: 2, (context, d) => HeroCarousel(((d as Json)['cards'] as List).cast<Json>())),
         SectionTitle(tr('Prochains matchs', 'Next matches'), action: tr('Tout voir', 'See all'), onAction: () => context.go('/matches')),
         Read(query('list_fixtures', {'p_from': utcDay(today), 'p_to': utcDay(today.add(const Duration(days: 8)))}), rows: 2, (context, d) {
