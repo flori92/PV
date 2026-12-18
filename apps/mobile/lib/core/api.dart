@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,6 +19,9 @@ const _key = String.fromEnvironment('SUPABASE_KEY');
 const isDemo = _url == '' || _key == '';
 const appVersion = '1.0.0';
 const rulesVersion = '2026-12';
+
+String authRedirectFor({required bool isWeb, required Uri baseUri}) =>
+    isWeb ? '${baseUri.origin}/' : 'predvibe://login';
 
 class ApiError implements Exception {
   const ApiError(this.code, [this.detail = '']);
@@ -139,13 +142,13 @@ class SupabaseBackend extends Backend {
 
   @override
   Future<bool> signUp(String email, String password) => _guard(() async {
-    final r = await _c.auth.signUp(email: email, password: password, emailRedirectTo: 'predvibe://login');
+    final r = await _c.auth.signUp(email: email, password: password, emailRedirectTo: authRedirectFor(isWeb: kIsWeb, baseUri: Uri.base));
     return r.session != null;
   });
   @override
   Future<void> signIn(String email, String password) => _guard(() => _c.auth.signInWithPassword(email: email, password: password));
   @override
-  Future<void> resetPassword(String email) => _guard(() => _c.auth.resetPasswordForEmail(email, redirectTo: 'predvibe://login'));
+  Future<void> resetPassword(String email) => _guard(() => _c.auth.resetPasswordForEmail(email, redirectTo: authRedirectFor(isWeb: kIsWeb, baseUri: Uri.base)));
   @override
   Future<void> changePassword(String password) => _guard(() => _c.auth.updateUser(UserAttributes(password: password)));
   @override

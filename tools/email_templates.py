@@ -8,11 +8,11 @@ SITE = 'https://predvibe.pages.dev'
 
 # (fichier, titre FR, texte FR, bouton FR, titre EN, texte EN, bouton EN, pied FR, pied EN, code à usage unique)
 MAILS = [
-    ('confirmation', 'Confirme ton adresse', 'Ouvre ce lien sur le téléphone où PredVibe est installé. Ton compte sera alors actif et tu recevras tes 10 000 VibeCoins.', 'Confirmer mon adresse',
-     'Confirm your address', 'Open this link on the phone where PredVibe is installed. Your account will then be active and you will get your 10,000 VibeCoins.', 'Confirm my address',
+    ('confirmation', 'Confirme ton adresse', 'Ouvre ce lien dans le même navigateur, ou sur le téléphone où PredVibe est installé. Ton compte sera alors actif et tu recevras tes 10 000 VibeCoins.', 'Confirmer mon adresse',
+     'Confirm your address', 'Open this link in the same browser, or on the phone where PredVibe is installed. Your account will then be active and you will get your 10,000 VibeCoins.', 'Confirm my address',
      'Tu n’as pas créé de compte ? Ignore ce message.', 'Did not create an account? Ignore this message.', False),
-    ('recovery', 'Choisis un nouveau mot de passe', 'Ouvre ce lien sur le téléphone où PredVibe est installé, puis saisis ton nouveau mot de passe.', 'Changer mon mot de passe',
-     'Choose a new password', 'Open this link on the phone where PredVibe is installed, then enter your new password.', 'Change my password',
+    ('recovery', 'Choisis un nouveau mot de passe', 'Ouvre ce lien dans le même navigateur, ou sur le téléphone où PredVibe est installé, puis saisis ton nouveau mot de passe.', 'Changer mon mot de passe',
+     'Choose a new password', 'Open this link in the same browser, or on the phone where PredVibe is installed, then enter your new password.', 'Change my password',
      'Tu n’as rien demandé ? Ignore ce message, ton mot de passe reste le même.', 'Did not ask for this? Ignore this message. Your password stays the same.', False),
     ('invite', 'Tu es invité sur PredVibe', 'Un administrateur t’a ouvert un compte. Ouvre ce lien pour l’activer et choisir ton mot de passe.', 'Activer mon compte',
      'You are invited to PredVibe', 'An administrator opened an account for you. Open this link to activate it and choose your password.', 'Activate my account',

@@ -73,6 +73,21 @@ Future<void> tomorrow(WidgetTester t) async {
 }
 
 void main() {
+  test('les liens d’authentification reviennent au navigateur web ou à l’app native', () {
+    expect(
+      authRedirectFor(isWeb: true, baseUri: Uri.parse('https://predvibe-app.pages.dev/signup')),
+      'https://predvibe-app.pages.dev/',
+    );
+    expect(
+      authRedirectFor(isWeb: true, baseUri: Uri.parse('http://localhost:54821/signup')),
+      'http://localhost:54821/',
+    );
+    expect(
+      authRedirectFor(isWeb: false, baseUri: Uri.parse('https://predvibe-app.pages.dev/signup')),
+      'predvibe://login',
+    );
+  });
+
   setUpAll(() async {
     await initializeDateFormatting();
     for (final (f, p) in [('Inter', 'Inter'), ('Montserrat', 'Montserrat')]) {
