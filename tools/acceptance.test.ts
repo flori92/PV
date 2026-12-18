@@ -633,3 +633,19 @@ test("résidence : accents ignorés, coupe qui ne révèle que sa zone, ville ef
   assert.equal((await call("update_settings", { p: { city: "" } }, as(c))).city, null);
   await fails(call("update_settings", { p: { city: "Kribi" } }, as(c)), "RESIDENCE_COOLDOWN");
 });
+
+test("jetons : le superadmin ajuste seul, l'opérateur passe par un validateur", async () => {
+  const boss = as(await player(), "aal2"), op = as(await player(), "aal2"), u = await player();
+  await q("insert into app.staff values ($1, 'superadmin'), ($2, 'operator')", [boss.sub, op.sub]);
+  const before = await balance(u);
+  const give = (c: object, delta: number) => call("admin_request", { p_kind: "ledger", p_payload: { user: u, delta }, p_reason: "Geste commercial" }, c as never);
+  const direct = await give(boss, 5000);
+  assert.equal(await balance(u), before + 5000);
+  assert.equal((await q("select status from app.change_requests where id = $1", [direct]))[0].status, "approved");
+  assert.equal((await q("select count(*)::int n from app.audit where action = 'request.apply' and target = $1", [String(direct)]))[0].n, 1);
+  const pending = await give(op, -500);
+  assert.equal(await balance(u), before + 5000);
+  await fails(call("admin_decide", { p_id: pending, p_approve: true }, op), "FORBIDDEN");
+  await call("admin_decide", { p_id: pending, p_approve: true }, boss);
+  assert.equal(await balance(u), before + 4500);
+});

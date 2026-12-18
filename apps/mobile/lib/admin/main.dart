@@ -294,7 +294,7 @@ class _TeamsState extends ConsumerState<_Teams> {
       const SizedBox(width: 16), Expanded(child: TextField(onSubmitted: (v) => setState(() => search = v), decoration: const InputDecoration(hintText: 'Nom, puis Entrée')))]),
     const SizedBox(height: 8), Text('Le nom choisi ici remplace celui de la source partout dans l’app.', style: context.text.bodySmall), const SizedBox(height: 12),
     Read(query('admin_teams', {'p_competition': comp, 'p_search': search}), (context, d) => (d as List).isEmpty ? const EmptyState(Icons.search_off, 'Aucune équipe', '') : Card(child: Column(children: [for (final e in d.cast<Json>()) ListTile(
-      leading: Crest((e['label'] ?? e['name']) as String), title: Text((e['label'] ?? e['name']) as String), subtitle: Text('${e['matches']} matchs${e['label'] == null ? '' : ' · source : ${e['name']}'}'),
+      leading: Crest((e['label'] ?? e['name']) as String, logo: e['logo'] as String?), title: Text((e['label'] ?? e['name']) as String), subtitle: Text('${e['matches']} matchs${e['label'] == null ? '' : ' · source : ${e['name']}'}'),
       trailing: !can(widget.role, 'operator') ? null : Row(mainAxisSize: MainAxisSize.min, children: [
         if (e['label'] != null) TextButton(onPressed: () => guard(context, () => ref.send('admin_rename_team', {'p_id': e['id'], 'p_label': null})), child: const Text('Nom d’origine')),
         TextButton(onPressed: () async {
@@ -499,7 +499,7 @@ class _Player extends ConsumerWidget {
     }
     int? delta;
     if (v == 'ledger') {
-      delta = int.tryParse(await askText(context, 'Ajuster le solde', help: 'Montant signé en VC, par exemple -500. Un validateur différent devra approuver.', ok: 'Suivant') ?? '');
+      delta = int.tryParse(await askText(context, 'Ajuster le solde', help: role == 'superadmin' ? 'Montant signé en VC, par exemple 5000 ou -500. Appliqué tout de suite.' : 'Montant signé en VC, par exemple -500. Un validateur différent devra approuver.', ok: 'Suivant') ?? '');
       if (delta == null || !context.mounted) return;
     }
     if (v == 'delete' && !await confirm(context, 'Supprimer ${u['pseudo']} ?', 'Compte, jetons, XP et historique seront effacés, sans retour possible.', 'Continuer')) return;
@@ -513,7 +513,7 @@ class _Player extends ConsumerWidget {
       _ => await ref.send('admin_set_user_status', {'p_user': id, 'p_status': v, 'p_reason': why}),
     });
     if (ok && v == 'delete') back();
-    if (ok && v == 'ledger' && context.mounted) toast(context, 'Demande transmise au validateur.');
+    if (ok && v == 'ledger' && context.mounted) toast(context, role == 'superadmin' ? 'Solde ajusté.' : 'Demande transmise au validateur.');
   }
 
   @override
