@@ -9,7 +9,6 @@ import '../core/state.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
 
-
 /// Score prévu pour un match classé : gratuit, modifiable jusqu'au coup d'envoi.
 class ScorePicker extends ConsumerStatefulWidget {
   const ScorePicker(this.f, {super.key, this.teams = false});
@@ -54,35 +53,116 @@ class _ScorePickerState extends ConsumerState<ScorePicker> {
   @override
   Widget build(BuildContext context) {
     final f = widget.f, t = context.text;
-    Widget step(String team, String? logo, int v, void Function(int) set) => Expanded(child: Column(children: [
-      if (widget.teams) Crest(team, size: 36, logo: logo),
-      Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(team, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: t.labelMedium)),
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        IconButton(icon: const Icon(Icons.remove_circle_outline), tooltip: tr('Un point de moins pour $team', 'One fewer point for $team'), onPressed: v == 0 ? null : () => setState(() { set(v - 1); dirty = true; })),
-        SizedBox(width: 34, child: Semantics(liveRegion: true, child: Text('$v', textAlign: TextAlign.center, style: t.headlineMedium!.copyWith(fontFeatures: tabular)))),
-        IconButton(icon: const Icon(Icons.add_circle_outline), tooltip: tr('Un point de plus pour $team', 'One more point for $team'), onPressed: v >= 300 ? null : () => setState(() { set(v + 1); dirty = true; })),
-      ]),
-      TextButton(onPressed: () async {
-        final typed = await askText(context, team, label: tr('Score', 'Score'), initial: '$v', ok: tr('OK', 'OK'), max: 3);
-        final n = int.tryParse(typed ?? '');
-        if (n != null && n >= 0 && n <= 300) setState(() { set(n); dirty = true; });
-      }, child: Text(tr('Saisir', 'Enter'))),
-    ]));
-    return Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [Icon(Icons.emoji_events, size: 18, color: context.pv.gold), const SizedBox(width: 6), Expanded(child: Text(widget.teams ? f.competition : tr('Match classé : ton score', 'Ranked match: your score'), style: t.titleSmall)),
-        Text(widget.teams ? '${dayLabel(f.kickoff, short: true)} ${f.statusLabel}' : tr('Gratuit', 'Free'), style: t.bodySmall)]),
-      const SizedBox(height: 8),
-      if (f.pickable) ...[
-        Row(children: [step(f.home, f.homeLogo, h, (v) => h = v), step(f.away, f.awayLogo, a, (v) => a = v)]),
-        const SizedBox(height: 8),
-        if (dirty || f.pick == null) AsyncButton(f.pick == null ? tr('Enregistrer $h – $a', 'Save $h – $a') : tr('Modifier en $h – $a', 'Change to $h – $a'), save)
-        else Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.check_circle, size: 18, color: context.pv.good), const SizedBox(width: 6), Flexible(child: Text(tr('Enregistré, modifiable jusqu’au coup d’envoi', 'Saved, editable until kick-off'), style: t.bodySmall))]),
-      ] else ...[
-        if (widget.teams) Row(children: [Expanded(child: Text(f.home, style: t.titleSmall)), Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(f.homeScore == null ? '–' : '${f.homeScore} – ${f.awayScore}', style: t.titleLarge)), Expanded(child: Text(f.away, textAlign: TextAlign.right, style: t.titleSmall))]),
-        const SizedBox(height: 8),
-        f.pick == null ? Text(tr('Pas de score donné pour ce match.', 'You made no pick for this match.'), style: t.bodySmall) : PickResult(f.pick!),
-      ],
-    ])));
+    Widget step(String team, String? logo, int v, void Function(int) set) => Expanded(
+      child: Column(
+        children: [
+          if (widget.teams) Crest(team, size: 36, logo: logo),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(team, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: t.labelMedium),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.remove_circle_outline),
+                tooltip: tr('Un point de moins pour $team', 'One fewer point for $team'),
+                onPressed: v == 0
+                    ? null
+                    : () => setState(() {
+                        set(v - 1);
+                        dirty = true;
+                      }),
+              ),
+              SizedBox(
+                width: 34,
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    '$v',
+                    textAlign: TextAlign.center,
+                    style: t.headlineMedium!.copyWith(fontFeatures: tabular),
+                  ),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.add_circle_outline),
+                tooltip: tr('Un point de plus pour $team', 'One more point for $team'),
+                onPressed: v >= 300
+                    ? null
+                    : () => setState(() {
+                        set(v + 1);
+                        dirty = true;
+                      }),
+              ),
+            ],
+          ),
+          TextButton(
+            onPressed: () async {
+              final typed = await askText(context, team, label: tr('Score', 'Score'), initial: '$v', ok: tr('OK', 'OK'), max: 3);
+              final n = int.tryParse(typed ?? '');
+              if (n != null && n >= 0 && n <= 300) {
+                setState(() {
+                  set(n);
+                  dirty = true;
+                });
+              }
+            },
+            child: Text(tr('Saisir', 'Enter')),
+          ),
+        ],
+      ),
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.emoji_events, size: 18, color: context.pv.gold),
+                const SizedBox(width: 6),
+                Expanded(child: Text(widget.teams ? f.competition : tr('Match classé : ton score', 'Ranked match: your score'), style: t.titleSmall)),
+                Text(widget.teams ? '${dayLabel(f.kickoff, short: true)} ${f.statusLabel}' : tr('Gratuit', 'Free'), style: t.bodySmall),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (f.pickable) ...[
+              Row(children: [step(f.home, f.homeLogo, h, (v) => h = v), step(f.away, f.awayLogo, a, (v) => a = v)]),
+              const SizedBox(height: 8),
+              if (dirty || f.pick == null)
+                AsyncButton(f.pick == null ? tr('Enregistrer $h – $a', 'Save $h – $a') : tr('Modifier en $h – $a', 'Change to $h – $a'), save)
+              else
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.check_circle, size: 18, color: context.pv.good),
+                    const SizedBox(width: 6),
+                    Flexible(child: Text(tr('Enregistré, modifiable jusqu’au coup d’envoi', 'Saved, editable until kick-off'), style: t.bodySmall)),
+                  ],
+                ),
+            ] else ...[
+              if (widget.teams)
+                Row(
+                  children: [
+                    Expanded(child: Text(f.home, style: t.titleSmall)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Text(f.homeScore == null ? '–' : '${f.homeScore} – ${f.awayScore}', style: t.titleLarge),
+                    ),
+                    Expanded(
+                      child: Text(f.away, textAlign: TextAlign.right, style: t.titleSmall),
+                    ),
+                  ],
+                ),
+              const SizedBox(height: 8),
+              f.pick == null ? Text(tr('Pas de score donné pour ce match.', 'You made no pick for this match.'), style: t.bodySmall) : PickResult(f.pick!),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -97,46 +177,132 @@ class _RankPageState extends ConsumerState<RankPage> {
   String scope = 'global', period = 'season';
 
   @override
-  Widget build(BuildContext context) => DefaultTabController(length: 2, child: Scaffold(
-    appBar: AppBar(title: const Text('VibeRank'), bottom: TabBar(tabs: [Tab(text: tr('Mes scores', 'My scores')), Tab(text: tr('Classement', 'Table'))])),
-    body: SafeArea(child: TabBarView(children: [
-      PageList(children: [Read(query('season'), (context, d) {
-        if (d == null) return EmptyState(Icons.emoji_events_outlined, tr('Pas de saison en cours', 'No season running'), tr('La prochaine commence lundi.', 'The next one starts on Monday.'));
-        final s = d as Json, all = fixtures(s['fixtures']), now = s['matchday'] as int, days = {now, ...all.map((f) => f.matchday!)}.toList()..sort();
-        final md = matchday ?? now, list = all.where((f) => f.matchday == md).toList();
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(tr('Bon résultat : 3 points. Score exact : 2 de plus. Les jetons ne comptent pas.', 'Right result: 3 points. Exact score: 2 more. Tokens do not count.'), style: context.text.bodyMedium!.copyWith(color: context.pv.muted)),
-          const SizedBox(height: 10),
-          SizedBox(height: 52, child: ListView(scrollDirection: Axis.horizontal, children: [for (final n in days) Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(label: Text(tr('Journée $n', 'Matchday $n')), selected: n == md, onSelected: (_) => setState(() => matchday = n)))])),
-          const SizedBox(height: 10),
-          if (list.isEmpty) EmptyState(Icons.hourglass_empty, tr('Sélection en préparation', 'Selection in progress'), tr('Jusqu’à 5 matchs classés sont choisis chaque semaine, tous sports confondus.', 'Up to 5 ranked matches are chosen each week, across every sport.')),
-          for (final f in list) Padding(padding: const EdgeInsets.only(bottom: 12), child: ScorePicker(f, teams: true, key: ValueKey(f.id))),
-        ]);
-      })]),
-      PageList(children: [
-        Wrap(spacing: 8, runSpacing: 4, children: [for (final (k, l) in [('global', tr('Général', 'Global')), ('friends', tr('Amis', 'Friends')), ('country', tr('Mon pays', 'My country')), ('city', tr('Ma ville', 'My city')), ('continent', tr('Continent', 'Continent'))]) ChoiceChip(label: Text(l), selected: scope == k, onSelected: (_) => setState(() => scope = k))]),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 4, children: [for (final (k, l) in [('season', tr('Saison', 'Season')), ('week', tr('Cette semaine', 'This week')), ('coins', tr('Jetons (amis)', 'Tokens (friends)'))]) ChoiceChip(label: Text(l), selected: period == k, onSelected: (_) => setState(() => period = k))]),
-        const SizedBox(height: 12),
-        if (period == 'coins') Read(query('coin_leaderboard'), (context, d) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Card(child: Column(children: [for (final (i, r) in (d as List).cast<Json>().indexed) _Row(i + 1, r['user'] as Json, vc(r['balance'] as int), '', r['me'] == true)])),
-          const SizedBox(height: 10), Text(tr('Classement de jeu, sans prix ni grade. Seuls tes amis qui partagent leur activité y figurent.', 'Just for fun, no prize or grade. Only friends who share their activity appear.'), style: context.text.bodySmall)]))
-        else Read(query('leaderboard', {'p_scope': scope, 'p_period': period}), (context, d) {
-          final board = d as Json, rows = (board['rows'] as List).cast<Json>();
-          if (board['need_city'] == true) return EmptyState(Icons.location_city_outlined, tr('Indique ta ville', 'Set your city'), tr('Le classement ville n’affiche que les joueurs qui ont renseigné la même ville, dans le même pays. Ajoute-la dans les réglages.', 'The city table only lists players who set the same city, in the same country. Add yours in settings.'), action: tr('Ouvrir les réglages', 'Open settings'), onAction: () => context.push('/settings'));
-          if (rows.isEmpty) return EmptyState(Icons.leaderboard_outlined, tr('Personne au classement', 'Nobody ranked yet'), tr('Les points arrivent avec les premiers résultats classés.', 'Points arrive with the first ranked results.'));
-          final me = rows.where((r) => r['me'] == true).firstOrNull;
-          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (me != null) ...[_Pinned(me, board['players'] as int, scope), const SizedBox(height: 12)],
-            Card(child: Column(children: [for (final r in rows) _Row(r['rank'] as int, r['user'] as Json, '${r['points']} pts',
-                [if (scope == 'city' && r['city'] != null) r['city'] as String, tr('${r['exacts']} exacts', '${r['exacts']} exact'), percent(r['hits'] as int, r['played'] as int), if (r['eligible'] != true) tr('provisoire', 'provisional')].join(' · '), r['me'] == true)])),
-            const SizedBox(height: 10),
-            Text(tr('Égalité : scores exacts, puis précision, sinon même rang. Classement définitif dès 10 matchs sur 3 journées. Calculé à ${hour(localDate(d['computed_at'] as String))}.', 'Ties: exact scores, then accuracy, otherwise shared rank. Official from 10 matches over 3 matchdays. Computed at ${hour(localDate(d['computed_at'] as String))}.'), style: context.text.bodySmall),
-          ]);
-        }),
-      ]),
-    ])),
-  ));
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 2,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('VibeRank'),
+        bottom: TabBar(
+          tabs: [
+            Tab(text: tr('Mes scores', 'My scores')),
+            Tab(text: tr('Classement', 'Table')),
+          ],
+        ),
+      ),
+      body: SafeArea(
+        child: TabBarView(
+          children: [
+            PageList(
+              children: [
+                Read(query('season'), (context, d) {
+                  if (d == null) return EmptyState(Icons.emoji_events_outlined, tr('Pas de saison en cours', 'No season running'), tr('La prochaine commence lundi.', 'The next one starts on Monday.'));
+                  final s = d as Json, all = fixtures(s['fixtures']), now = s['matchday'] as int, days = {now, ...all.map((f) => f.matchday!)}.toList()..sort();
+                  final md = matchday ?? now, list = all.where((f) => f.matchday == md).toList();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(tr('Bon résultat : 3 points. Score exact : 2 de plus. Les jetons ne comptent pas.', 'Right result: 3 points. Exact score: 2 more. Tokens do not count.'), style: context.text.bodyMedium!.copyWith(color: context.pv.muted)),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 52,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            for (final n in days)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: ChoiceChip(label: Text(tr('Journée $n', 'Matchday $n')), selected: n == md, onSelected: (_) => setState(() => matchday = n)),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      if (list.isEmpty) EmptyState(Icons.hourglass_empty, tr('Sélection en préparation', 'Selection in progress'), tr('Jusqu’à 5 matchs classés sont choisis chaque semaine, tous sports confondus.', 'Up to 5 ranked matches are chosen each week, across every sport.')),
+                      for (final f in list)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: ScorePicker(f, teams: true, key: ValueKey(f.id)),
+                        ),
+                      if ((s['past'] as List? ?? const []).isNotEmpty) ...[
+                        SectionTitle(tr('Mon palmarès VibeRank', 'My VibeRank history')),
+                        Card(
+                          child: Column(
+                            children: [
+                              for (final result in (s['past'] as List).cast<Json>())
+                                ListTile(
+                                  leading: Icon((result['rank'] as int) == 1 ? Icons.emoji_events : Icons.military_tech_outlined, color: (result['rank'] as int) <= 3 ? context.pv.gold : context.pv.muted),
+                                  title: Text(tr('Saison ${result['season']}', 'Season ${result['season']}')),
+                                  subtitle: Text(tr('${ordinal(result['rank'] as int)} · ${result['points']} points', '${ordinal(result['rank'] as int)} · ${result['points']} points')),
+                                  trailing: result['tier'] == null ? null : RankBadge(result['tier'] as String),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                }),
+              ],
+            ),
+            PageList(
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final (k, l) in [('global', tr('Général', 'Global')), ('friends', tr('Amis', 'Friends')), ('country', tr('Mon pays', 'My country')), ('city', tr('Ma ville', 'My city')), ('continent', tr('Continent', 'Continent'))]) ChoiceChip(label: Text(l), selected: scope == k, onSelected: (_) => setState(() => scope = k)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final (k, l) in [('season', tr('Saison', 'Season')), ('week', tr('Cette semaine', 'This week')), ('coins', tr('Jetons (amis)', 'Tokens (friends)'))]) ChoiceChip(label: Text(l), selected: period == k, onSelected: (_) => setState(() => period = k)),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (period == 'coins')
+                  Read(
+                    query('coin_leaderboard'),
+                    (context, d) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Card(child: Column(children: [for (final (i, r) in (d as List).cast<Json>().indexed) _Row(i + 1, r['user'] as Json, vc(r['balance'] as int), '', r['me'] == true)])),
+                        const SizedBox(height: 10),
+                        Text(tr('Classement de jeu, sans prix ni grade. Seuls tes amis qui partagent leur activité y figurent.', 'Just for fun, no prize or grade. Only friends who share their activity appear.'), style: context.text.bodySmall),
+                      ],
+                    ),
+                  )
+                else
+                  Read(query('leaderboard', {'p_scope': scope, 'p_period': period}), (context, d) {
+                    final board = d as Json, rows = (board['rows'] as List).cast<Json>();
+                    if (board['need_city'] == true) return EmptyState(Icons.location_city_outlined, tr('Indique ta ville', 'Set your city'), tr('Le classement ville n’affiche que les joueurs qui ont renseigné la même ville, dans le même pays. Ajoute-la dans les réglages.', 'The city table only lists players who set the same city, in the same country. Add yours in settings.'), action: tr('Ouvrir les réglages', 'Open settings'), onAction: () => context.push('/settings'));
+                    if (rows.isEmpty) return EmptyState(Icons.leaderboard_outlined, tr('Personne au classement', 'Nobody ranked yet'), tr('Les points arrivent avec les premiers résultats classés.', 'Points arrive with the first ranked results.'));
+                    final me = rows.where((r) => r['me'] == true).firstOrNull;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (me != null) ...[_Pinned(me, board['players'] as int, scope), const SizedBox(height: 12)],
+                        Card(
+                          child: Column(
+                            children: [
+                              for (final r in rows) _Row(r['rank'] as int, r['user'] as Json, '${r['points']} pts', [if (scope == 'city' && r['city'] != null) r['city'] as String, tr('${r['exacts']} exacts', '${r['exacts']} exact'), percent(r['hits'] as int, r['played'] as int), if (r['eligible'] != true) tr('provisoire', 'provisional')].join(' · '), r['me'] == true),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(tr('Égalité : scores exacts, puis précision, sinon même rang. Classement définitif dès 10 matchs sur 3 journées. Calculé à ${hour(localDate(d['computed_at'] as String))}.', 'Ties: exact scores, then accuracy, otherwise shared rank. Official from 10 matches over 3 matchdays. Computed at ${hour(localDate(d['computed_at'] as String))}.'), style: context.text.bodySmall),
+                      ],
+                    );
+                  }),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _Pinned extends StatelessWidget {
@@ -146,14 +312,46 @@ class _Pinned extends StatelessWidget {
   final String scope;
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 12, 8, 12), decoration: BoxDecoration(color: violet, borderRadius: BorderRadius.circular(12)),
-    child: Row(children: [
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(tr('Ma place', 'My position'), style: context.text.bodyMedium!.copyWith(color: Colors.white)),
-        Text(tr('${ordinal(r['rank'] as int)} sur $players, ${r['points']} points', '${ordinal(r['rank'] as int)} of $players, ${r['points']} points'), style: context.text.titleLarge!.copyWith(color: Colors.white))])),
-      IconButton(color: Colors.white, tooltip: tr('Partager mon classement', 'Share my position'), icon: const Icon(Icons.share_outlined), onPressed: () => SharePlus.instance.share(ShareParams(
-          text: tr('Je suis ${ordinal(r['rank'] as int)} au VibeRank (${switch (scope) { 'friends' => 'amis', 'country' => 'pays', 'city' => 'ville', 'continent' => 'continent', _ => 'général' }}) avec ${r['points']} points. Tu fais mieux ? PredVibe, jeu gratuit de pronostics, 18+.', 'I am ${ordinal(r['rank'] as int)} on VibeRank (${switch (scope) { 'friends' => 'friends', 'country' => 'country', 'city' => 'city', 'continent' => 'continent', _ => 'global' }}) with ${r['points']} points. Can you beat that? PredVibe, free prediction game, 18+.')))),
-    ]),
+    padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+    decoration: BoxDecoration(color: violet, borderRadius: BorderRadius.circular(12)),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr('Ma place', 'My position'), style: context.text.bodyMedium!.copyWith(color: Colors.white)),
+              Text(tr('${ordinal(r['rank'] as int)} sur $players, ${r['points']} points', '${ordinal(r['rank'] as int)} of $players, ${r['points']} points'), style: context.text.titleLarge!.copyWith(color: Colors.white)),
+            ],
+          ),
+        ),
+        IconButton(
+          color: Colors.white,
+          tooltip: tr('Partager mon classement', 'Share my position'),
+          icon: const Icon(Icons.share_outlined),
+          onPressed: () => SharePlus.instance.share(
+            ShareParams(
+              text: tr(
+                'Je suis ${ordinal(r['rank'] as int)} au VibeRank (${switch (scope) {
+                  'friends' => 'amis',
+                  'country' => 'pays',
+                  'city' => 'ville',
+                  'continent' => 'continent',
+                  _ => 'général',
+                }}) avec ${r['points']} points. Tu fais mieux ? PredVibe, jeu gratuit de pronostics, 18+.',
+                'I am ${ordinal(r['rank'] as int)} on VibeRank (${switch (scope) {
+                  'friends' => 'friends',
+                  'country' => 'country',
+                  'city' => 'city',
+                  'continent' => 'continent',
+                  _ => 'global',
+                }}) with ${r['points']} points. Can you beat that? PredVibe, free prediction game, 18+.',
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -164,7 +362,10 @@ class _Row extends StatelessWidget {
   final String value, detail;
   final bool me;
   @override
-  Widget build(BuildContext context) => ColoredBox(color: me ? context.pv.raised : Colors.transparent, child: PlayerRow(rank: rank, user: user, value: value, detail: detail, me: me));
+  Widget build(BuildContext context) => ColoredBox(
+    color: me ? context.pv.raised : Colors.transparent,
+    child: PlayerRow(rank: rank, user: user, value: value, detail: detail, me: me),
+  );
 }
 
 class PlayerRow extends StatelessWidget {
@@ -175,27 +376,76 @@ class PlayerRow extends StatelessWidget {
   final bool me;
   final Widget? trailing;
   @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), child: Row(children: [
-    SizedBox(width: 34, child: rank <= 3 ? Icon(Icons.emoji_events, semanticLabel: ordinal(rank), color: [context.pv.gold, gradeColor(context, 'Silver'), gradeColor(context, 'Bronze')][rank - 1]) : Text('$rank', style: context.text.titleSmall!.copyWith(fontFeatures: tabular))),
-    Avatar(user['pseudo'] as String?, size: 36), const SizedBox(width: 10),
-    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(me ? tr('${userName(user)} (moi)', '${userName(user)} (me)') : userName(user), style: context.text.titleSmall, overflow: TextOverflow.ellipsis), if (detail.isNotEmpty) Text(detail, style: context.text.bodySmall)])),
-    Text(value, style: context.text.titleSmall!.copyWith(fontFeatures: tabular)), ?trailing,
-  ]));
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    child: Row(
+      children: [
+        SizedBox(
+          width: 34,
+          child: rank <= 3 ? Icon(Icons.emoji_events, semanticLabel: ordinal(rank), color: [context.pv.gold, gradeColor(context, 'Silver'), gradeColor(context, 'Bronze')][rank - 1]) : Text('$rank', style: context.text.titleSmall!.copyWith(fontFeatures: tabular)),
+        ),
+        Avatar(user['pseudo'] as String?, size: 36, cosmetic: user['cosmetic'] as String?),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(me ? tr('${userName(user)} (moi)', '${userName(user)} (me)') : userName(user), style: context.text.titleSmall, overflow: TextOverflow.ellipsis),
+              if (detail.isNotEmpty) Text(detail, style: context.text.bodySmall),
+            ],
+          ),
+        ),
+        Text(value, style: context.text.titleSmall!.copyWith(fontFeatures: tabular)),
+        ?trailing,
+      ],
+    ),
+  );
 }
 
-void openProfile(BuildContext context, WidgetRef ref, Json user) => showModalBottomSheet<void>(context: context, useSafeArea: true, isScrollControlled: true, constraints: const BoxConstraints(maxWidth: 560), builder: (sheet) => SingleChildScrollView(
-  padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-  child: Column(mainAxisSize: MainAxisSize.min, children: [
-    Avatar(user['pseudo'] as String?, size: 64), const SizedBox(height: 8), Text(userName(user), style: context.text.headlineSmall), const SizedBox(height: 4),
-    Text(tr('Niveau ${user['level']}', 'Level ${user['level']}'), style: context.text.bodyMedium), const SizedBox(height: 4), RankBadge(user['grade'] as String), const SizedBox(height: 16),
-    OutlinedButton.icon(icon: const Icon(Icons.flag_outlined), label: Text(tr('Signaler', 'Report')), onPressed: () { Navigator.pop(sheet); reportDialog(context, ref, 'user', user['id'] as String); }),
-    const SizedBox(height: 8),
-    TextButton.icon(icon: const Icon(Icons.block), label: Text(tr('Bloquer ce joueur', 'Block this player')), onPressed: () async {
-      Navigator.pop(sheet);
-      if (!await confirm(context, tr('Bloquer ${userName(user)} ?', 'Block ${userName(user)}?'), tr('Vous ne verrez plus vos messages ni vos profils.', 'You will no longer see each other’s messages or profiles.'), tr('Bloquer', 'Block')) || !context.mounted) return;
-      if (await guard(context, () => ref.send('block_user', {'p_user': user['id'], 'p_block': true})) && context.mounted) toast(context, tr('Joueur bloqué.', 'Player blocked.'));
-    }),
-    TextButton(onPressed: () { Navigator.pop(sheet); context.push('/friends'); }, child: Text(tr('Gérer mes amis', 'Manage friends'))),
-  ]),
-));
+void openProfile(BuildContext context, WidgetRef ref, Json user) => showModalBottomSheet<void>(
+  context: context,
+  useSafeArea: true,
+  isScrollControlled: true,
+  constraints: const BoxConstraints(maxWidth: 560),
+  builder: (sheet) => SingleChildScrollView(
+    padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Avatar(user['pseudo'] as String?, size: 64, cosmetic: user['cosmetic'] as String?),
+        const SizedBox(height: 8),
+        Text(userName(user), style: context.text.headlineSmall),
+        const SizedBox(height: 4),
+        Text(tr('Niveau ${user['level']}', 'Level ${user['level']}'), style: context.text.bodyMedium),
+        const SizedBox(height: 4),
+        RankBadge(user['grade'] as String),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.flag_outlined),
+          label: Text(tr('Signaler', 'Report')),
+          onPressed: () {
+            Navigator.pop(sheet);
+            reportDialog(context, ref, 'user', user['id'] as String);
+          },
+        ),
+        const SizedBox(height: 8),
+        TextButton.icon(
+          icon: const Icon(Icons.block),
+          label: Text(tr('Bloquer ce joueur', 'Block this player')),
+          onPressed: () async {
+            Navigator.pop(sheet);
+            if (!await confirm(context, tr('Bloquer ${userName(user)} ?', 'Block ${userName(user)}?'), tr('Vous ne verrez plus vos messages ni vos profils.', 'You will no longer see each other’s messages or profiles.'), tr('Bloquer', 'Block')) || !context.mounted) return;
+            if (await guard(context, () => ref.send('block_user', {'p_user': user['id'], 'p_block': true})) && context.mounted) toast(context, tr('Joueur bloqué.', 'Player blocked.'));
+          },
+        ),
+        TextButton(
+          onPressed: () {
+            Navigator.pop(sheet);
+            context.push('/friends');
+          },
+          child: Text(tr('Gérer mes amis', 'Manage friends')),
+        ),
+      ],
+    ),
+  ),
+);

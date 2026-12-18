@@ -37,12 +37,14 @@ class FlakyBackend extends DemoBackend {
     if (fn == 'me') return super.rpc(fn, args).then((j) => j == null ? null : {...j as Json, 'unread': unread});
     if (fn == 'my_notifications' && unread > 0) {
       unread = 0;
-      return Future.value([{
-        'kind': 'info',
-        'payload': {'adjustment': 100},
-        'created_at': DateTime.now().toUtc().toIso8601String(),
-        'read_at': null,
-      }]);
+      return Future.value([
+        {
+          'kind': 'info',
+          'payload': {'adjustment': 100},
+          'created_at': DateTime.now().toUtc().toIso8601String(),
+          'read_at': null,
+        },
+      ]);
     }
     return super.rpc(fn, args);
   }
@@ -85,18 +87,9 @@ Future<void> tomorrow(WidgetTester t) async {
 
 void main() {
   test('les liens d’authentification reviennent au navigateur web ou à l’app native', () {
-    expect(
-      authRedirectFor(isWeb: true, baseUri: Uri.parse('https://predvibe-app.pages.dev/signup')),
-      'https://predvibe-app.pages.dev/',
-    );
-    expect(
-      authRedirectFor(isWeb: true, baseUri: Uri.parse('http://localhost:54821/signup')),
-      'http://localhost:54821/',
-    );
-    expect(
-      authRedirectFor(isWeb: false, baseUri: Uri.parse('https://predvibe-app.pages.dev/signup')),
-      'predvibe://login',
-    );
+    expect(authRedirectFor(isWeb: true, baseUri: Uri.parse('https://predvibe-app.pages.dev/signup')), 'https://predvibe-app.pages.dev/');
+    expect(authRedirectFor(isWeb: true, baseUri: Uri.parse('http://localhost:54821/signup')), 'http://localhost:54821/');
+    expect(authRedirectFor(isWeb: false, baseUri: Uri.parse('https://predvibe-app.pages.dev/signup')), 'predvibe://login');
   });
 
   testWidgets('le badge des notifications disparaît après leur lecture', (t) async {
@@ -109,6 +102,56 @@ void main() {
     await settle(t);
 
     expect(t.widget<Badge>(find.byType(Badge)).isLabelVisible, isFalse);
+  });
+
+  testWidgets('la carte joueur affiche seulement des statistiques partageables', (t) async {
+    await boot(t);
+    await nav(t, 4);
+    final link = find.text('Carte joueur partageable');
+    await t.ensureVisible(link);
+    await t.tap(link);
+    await settle(t);
+
+    expect(find.text('Ma carte joueur'), findsOneWidget);
+    expect(find.text('VibeFan'), findsOneWidget);
+    expect(find.text('Partage tes statistiques de jeu. Aucun solde ni renseignement privé n’apparaît sur la carte.'), findsOneWidget);
+    expect(find.text('10000'), findsNothing);
+  });
+
+  testWidgets('le VibeQuiz hebdomadaire accepte une réponse et affiche son résultat', (t) async {
+    final api = await boot(t);
+    await t.ensureVisible(find.text('VibeQuiz'));
+    await t.tap(find.text('VibeQuiz'));
+    await settle(t);
+
+    expect(find.text('Question 1'), findsOneWidget);
+    expect(api.calls.any((call) => call.$1 == 'vibe_quiz'), isTrue);
+    for (var i = 0; i < 5; i++) {
+      final option = find.byType(ChoiceChip).at(i * 4);
+      await t.ensureVisible(option);
+      await t.tap(option);
+      await settle(t);
+    }
+    final submit = find.text('Valider mes réponses');
+    await t.ensureVisible(submit);
+    await t.tap(submit);
+    await settle(t);
+
+    expect(api.calls.any((call) => call.$1 == 'submit_vibe_quiz'), isTrue);
+    expect(find.textContaining('Ton score :'), findsOneWidget);
+    expect((await api.rpc('vibe_quiz', {}) as Json)['submitted'], isTrue);
+  });
+
+  testWidgets('VibeWrapped utilise les statistiques serveur sur 365 jours', (t) async {
+    final api = await boot(t);
+    await nav(t, 4);
+    final link = find.text('VibeWrapped');
+    await t.ensureVisible(link);
+    await t.tap(link);
+    await settle(t);
+
+    expect(find.text('TON ANNÉE SPORTIVE'), findsOneWidget);
+    expect(api.calls.any((call) => call.$1 == 'my_stats' && call.$2['p_days'] == 365), isTrue);
   });
 
   setUpAll(() async {
@@ -136,10 +179,7 @@ void main() {
   });
 
   test('accueil : favoris prioritaires puis autres matchs ouverts, sans doublons', () {
-    Fixture match(int id, {bool open = true}) => Fixture({
-      'id': '$id', 'competition_id': id, 'favorite': id == 4, 'status': 'scheduled',
-      'kickoff': DateTime.now().add(Duration(days: id)).toIso8601String(), 'open': open,
-    });
+    Fixture match(int id, {bool open = true}) => Fixture({'id': '$id', 'competition_id': id, 'favorite': id == 4, 'status': 'scheduled', 'kickoff': DateTime.now().add(Duration(days: id)).toIso8601String(), 'open': open});
     final matches = [match(1), match(2, open: false), match(3), match(4), match(5), match(6)];
     expect(upcomingMatches(matches, [2, 3]).map((f) => f.id), ['3', '4', '1', '5']);
     expect(searchKey('  Saint-Étienne  '), 'saint etienne');
@@ -284,8 +324,17 @@ void main() {
   });
 
   test('AC09 : lecture hors ligne depuis la dernière copie horodatée', () async {
-    SharedPreferences.setMockInitialValues({'cache:v2:player:my_squads:{}': jsonEncode({'at': '2026-12-17T10:00:00.000', 'data': [1]})});
-    final prefs = await SharedPreferences.getInstance(), api = FlakyBackend(prefs)..cacheOwner = 'player'..fail['my_squads'] = const ApiError('OFFLINE')..fail['feed'] = const ApiError('OFFLINE');
+    SharedPreferences.setMockInitialValues({
+      'cache:v2:player:my_squads:{}': jsonEncode({
+        'at': '2026-12-17T10:00:00.000',
+        'data': [1],
+      }),
+    });
+    final prefs = await SharedPreferences.getInstance(),
+        api = FlakyBackend(prefs)
+          ..cacheOwner = 'player'
+          ..fail['my_squads'] = const ApiError('OFFLINE')
+          ..fail['feed'] = const ApiError('OFFLINE');
     final c = ProviderContainer(retry: (_, _) => null, overrides: [prefsProvider.overrideWithValue(prefs), backendProvider.overrideWithValue(api)]);
     addTearDown(c.dispose);
     final sub = c.listen(readProvider(query('my_squads')), (_, _) {});
@@ -300,9 +349,15 @@ void main() {
 
   test('cache : aucun accès croisé, cache corrompu écarté, administration exclue', () async {
     SharedPreferences.setMockInitialValues({
-      'cache:v2:a:my_squads:{}': jsonEncode({'at': '2026-12-17T10:00:00Z', 'data': ['privé']}),
+      'cache:v2:a:my_squads:{}': jsonEncode({
+        'at': '2026-12-17T10:00:00Z',
+        'data': ['privé'],
+      }),
       'cache:v2:b:feed:{}': '{',
-      'cache:v2:b:admin_me:{}': jsonEncode({'at': '2026-12-17T10:00:00Z', 'data': {'role': 'support'}}),
+      'cache:v2:b:admin_me:{}': jsonEncode({
+        'at': '2026-12-17T10:00:00Z',
+        'data': {'role': 'support'},
+      }),
     });
     final prefs = await SharedPreferences.getInstance(), api = FlakyBackend(prefs)..cacheOwner = 'b';
     final c = ProviderContainer(retry: (_, _) => null, overrides: [prefsProvider.overrideWithValue(prefs), backendProvider.overrideWithValue(api)]);
@@ -341,9 +396,7 @@ void main() {
     final now = DateTime.now();
     final f = fixtures(await api.rpc('list_fixtures', {'p_from': now.toIso8601String(), 'p_to': now.add(const Duration(days: 2)).toIso8601String()})).firstWhere((f) => f.open);
     final pick = {'fixture': f.id, 'key': f.odds.keys.first, 'odds_id': f.oddsId};
-    Future<dynamic> play(String id, {int stake = 100, int count = 1}) => api.rpc('place_ticket', {
-      'p_stake': stake, 'p_idempotency_key': id, 'p_selections': List.filled(count, pick),
-    });
+    Future<dynamic> play(String id, {int stake = 100, int count = 1}) => api.rpc('place_ticket', {'p_stake': stake, 'p_idempotency_key': id, 'p_selections': List.filled(count, pick)});
     Matcher code(String value) => throwsA(isA<ApiError>().having((e) => e.code, 'code', value));
     await expectLater(play('repeated', count: 2), code('INVALID_SELECTIONS'));
     await expectLater(play('invalid', stake: 99), code('INVALID_STAKE'));
@@ -399,13 +452,20 @@ void main() {
 
   test('direct : libellé honnête selon la fraîcheur', () {
     appLang = 'fr';
-    Fixture f(bool fresh, int? h) => Fixture({'status': 'live', 'home_score': h, 'away_score': h, 'live': {'fresh': fresh, 'minute': '62', 'at': DateTime.now().toUtc().toIso8601String()}});
+    Fixture f(bool fresh, int? h) => Fixture({
+      'status': 'live',
+      'home_score': h,
+      'away_score': h,
+      'live': {'fresh': fresh, 'minute': '62', 'at': DateTime.now().toUtc().toIso8601String()},
+    });
     expect(f(true, 1).liveLabel, 'En direct · 62’');
     expect(f(false, 1).liveLabel, 'Score différé');
     expect(f(true, null).liveLabel, 'Direct indisponible');
     final now = DateTime.utc(2026, 12, 17, 18);
     Fixture at(int seconds, {int? away = 0}) => Fixture({
-      'status': 'live', 'home_score': 1, 'away_score': away,
+      'status': 'live',
+      'home_score': 1,
+      'away_score': away,
       'live': {'fresh': true, 'at': now.subtract(Duration(seconds: seconds)).toIso8601String()},
     });
     expect(at(179).freshAt(now), isTrue);
@@ -441,9 +501,15 @@ void main() {
       final s = await api.rpc('create_squad', {'p_kind': 'squad', 'p_name': 'Les collègues du vendredi', 'p_description': 'Test', 'p_visibility': 'private', 'p_capacity': 20, 'p_weeks': 8, 'p_start_now': true, 'p_late_join': true}) as Json;
       final f = fixtures(await api.rpc('list_fixtures', {'p_from': DateTime.now().toIso8601String(), 'p_to': DateTime.now().add(const Duration(days: 3)).toIso8601String()})).firstWhere((f) => f.open);
       final full = Fixture(await api.rpc('get_fixture', {'p_id': f.id}) as Json);
-      await api.rpc('place_ticket', {'p_stake': 100, 'p_idempotency_key': 'k1234567890', 'p_selections': [{'fixture': f.id, 'key': full.factors.keys.first, 'odds_id': 1}]});
+      await api.rpc('place_ticket', {
+        'p_stake': 100,
+        'p_idempotency_key': 'k1234567890',
+        'p_selections': [
+          {'fixture': f.id, 'key': full.factors.keys.first, 'odds_id': 1},
+        ],
+      });
       final container = ProviderScope.containerOf(t.element(find.byType(PredVibeApp)));
-      for (final path in ['/home', '/matches', '/squads', '/history', '/history?tab=2', '/profile', '/match/${f.id}', '/rank', '/squad/${s['id']}', '/create-squad', '/stats', '/friends', '/notifications', '/settings', '/legal/rules', '/legal/sources']) {
+      for (final path in ['/home', '/matches', '/squads', '/history', '/history?tab=2', '/profile', '/match/${f.id}', '/rank', '/squad/${s['id']}', '/create-squad', '/stats', '/player-card', '/quiz', '/wrapped', '/cosmetics', '/trends', '/friends', '/notifications', '/settings', '/legal/rules', '/legal/sources']) {
         container.read(routerProvider).go(path);
         await settle(t);
         expect(t.takeException(), isNull, reason: path);
@@ -463,6 +529,7 @@ void main() {
       final (x, y) = (a.computeLuminance() + .05, b.computeLuminance() + .05);
       return x > y ? x / y : y / x;
     }
+
     for (final b in Brightness.values) {
       final th = buildTheme(b), pv = th.extension<Pv>()!, cs = th.colorScheme;
       for (final bg in [cs.surface, pv.card, pv.raised]) {
@@ -488,12 +555,7 @@ void main() {
 
   test('les invitations acceptent uniquement le format des codes du serveur', () {
     expect(invitationCode(Uri.parse('predvibe://invite/abcd2345')), 'ABCD2345');
-    for (final link in [
-      'predvibe://invite/ABCDEFGH?next=/profile', 'predvibe://login/ABCDEFGH',
-      'predvibe://invite/ABCDE%26FG', 'predvibe://invite/ABCD%2F345',
-      'predvibe://invite/A0000000', 'predvibe://invite/ABCD2345/extra',
-      'predvibe://foo@invite/ABCD2345', 'https://invite/ABCD2345',
-    ]) {
+    for (final link in ['predvibe://invite/ABCDEFGH?next=/profile', 'predvibe://login/ABCDEFGH', 'predvibe://invite/ABCDE%26FG', 'predvibe://invite/ABCD%2F345', 'predvibe://invite/A0000000', 'predvibe://invite/ABCD2345/extra', 'predvibe://foo@invite/ABCD2345', 'https://invite/ABCD2345']) {
       expect(invitationCode(Uri.parse(link)), isNull);
     }
   });

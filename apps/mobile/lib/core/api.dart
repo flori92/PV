@@ -20,8 +20,7 @@ const isDemo = _url == '' || _key == '';
 const appVersion = '1.0.0';
 const rulesVersion = '2026-12';
 
-String authRedirectFor({required bool isWeb, required Uri baseUri}) =>
-    isWeb ? '${baseUri.origin}/' : 'predvibe://login';
+String authRedirectFor({required bool isWeb, required Uri baseUri}) => isWeb ? '${baseUri.origin}/' : 'predvibe://login';
 
 class ApiError implements Exception {
   const ApiError(this.code, [this.detail = '']);
@@ -58,6 +57,9 @@ class ApiError implements Exception {
     'SQUAD_FULL' => tr('Cette ligue est complète.', 'This league is full.'),
     'SQUAD_CLOSED' => tr('Les inscriptions sont closes.', 'Registration is closed.'),
     'VERSION_CONFLICT' => tr('Ce score a changé sur un autre appareil. Il vient d’être rechargé.', 'This score changed on another device. It was just reloaded.'),
+    'QUIZ_ALREADY_SUBMITTED' => tr('Tu as déjà joué au quiz de cette semaine.', 'You have already played this week’s quiz.'),
+    'QUIZ_UNAVAILABLE' => tr('Le quiz est momentanément indisponible.', 'The quiz is temporarily unavailable.'),
+    'COSMETIC_LOCKED' => tr('Gagne encore de l’XP pour déverrouiller ce style.', 'Earn more XP to unlock this style.'),
     'NOT_ENOUGH_FIXTURES' => tr('Pas assez de matchs classés à venir pour ce duel.', 'Not enough upcoming ranked matches for this duel.'),
     'MFA_REQUIRED' => tr('Double authentification requise.', 'Two-factor authentication required.'),
     'FOUR_EYES' => tr('Une autre personne doit valider cette demande.', 'Someone else must approve this request.'),
@@ -142,13 +144,22 @@ class SupabaseBackend extends Backend {
 
   @override
   Future<bool> signUp(String email, String password) => _guard(() async {
-    final r = await _c.auth.signUp(email: email, password: password, emailRedirectTo: authRedirectFor(isWeb: kIsWeb, baseUri: Uri.base));
+    final r = await _c.auth.signUp(
+      email: email,
+      password: password,
+      emailRedirectTo: authRedirectFor(isWeb: kIsWeb, baseUri: Uri.base),
+    );
     return r.session != null;
   });
   @override
   Future<void> signIn(String email, String password) => _guard(() => _c.auth.signInWithPassword(email: email, password: password));
   @override
-  Future<void> resetPassword(String email) => _guard(() => _c.auth.resetPasswordForEmail(email, redirectTo: authRedirectFor(isWeb: kIsWeb, baseUri: Uri.base)));
+  Future<void> resetPassword(String email) => _guard(
+    () => _c.auth.resetPasswordForEmail(
+      email,
+      redirectTo: authRedirectFor(isWeb: kIsWeb, baseUri: Uri.base),
+    ),
+  );
   @override
   Future<void> changePassword(String password) => _guard(() => _c.auth.updateUser(UserAttributes(password: password)));
   @override

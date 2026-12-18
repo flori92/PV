@@ -795,6 +795,94 @@ test("bandeaux : programmés par un opérateur, visibles pendant leur période s
   assert.deepEqual(await call("list_announcements", {}, as(u)), []);
 });
 
+test("VibeQuiz : réponses cachées, score serveur, classement et tentative unique", async () => {
+  const u = await player("QuizFan");
+  const quiz = await call("vibe_quiz", {}, as(u));
+  assert.equal(quiz.submitted, false);
+  assert.equal(quiz.questions.length, 5);
+  assert.ok(quiz.questions.every((question: Record<string, unknown>) =>
+    !("correct_index" in question) && !("selected_index" in question) && !("explanation" in question)));
+
+  await fails(call("submit_vibe_quiz", { p_answers: [0, 1] }, as(u)), "INVALID_INPUT");
+  const ids = quiz.questions.map((question: { id: number }) => question.id);
+  const [{ answers }] = await q(
+    "select array_agg(answer order by array_position($1::int[], id)) answers from app.quiz_questions where id = any($1::int[])",
+    [ids],
+  );
+  const result = await call("submit_vibe_quiz", { p_answers: answers }, as(u));
+  assert.deepEqual([result.score, result.submitted], [5, true]);
+
+  const after = await call("vibe_quiz", {}, as(u));
+  assert.equal(after.submitted, true);
+  assert.equal(after.score, 5);
+  assert.ok(after.questions.every((question: Record<string, unknown>) =>
+    "correct_index" in question && "selected_index" in question && "explanation" in question));
+  assert.equal(after.leaderboard[0].user.pseudo, "QuizFan");
+  await fails(call("submit_vibe_quiz", { p_answers: answers }, as(u)), "QUIZ_ALREADY_SUBMITTED");
+
+  const hidden = await player("HiddenQuiz");
+  await q("update app.profiles set visibility = 'private' where id = $1", [hidden]);
+  const hiddenQuiz = await call("vibe_quiz", {}, as(hidden));
+  const hiddenIds = hiddenQuiz.questions.map((question: { id: number }) => question.id);
+  const [{ answers: hiddenAnswers }] = await q(
+    "select array_agg(answer order by array_position($1::int[], id)) answers from app.quiz_questions where id = any($1::int[])",
+    [hiddenIds],
+  );
+  await call("submit_vibe_quiz", { p_answers: hiddenAnswers }, as(hidden));
+  const board = await call("vibe_quiz", {}, as(u));
+  const hiddenRow = board.leaderboard.find((row: { user: { pseudo: string | null } }) => row.user.pseudo === null);
+  assert.ok(hiddenRow);
+  assert.equal(JSON.stringify(hiddenRow).includes(hidden), false);
+});
+
+test("boutique cosmétique : déverrouillage XP, équipement persistant et avatar public", async () => {
+  const u = await player("StyleFan");
+  const shop = await call("cosmetic_shop", {}, as(u));
+  assert.equal(shop.xp, 50);
+  assert.equal(shop.equipped, "classic");
+  assert.ok(shop.items.every((item: { unlocked: boolean }, index: number) => index === 0 ? item.unlocked : !item.unlocked));
+  await fails(call("equip_cosmetic", { p_code: "violet" }, as(u)), "COSMETIC_LOCKED");
+  await fails(call("equip_cosmetic", { p_code: "unknown" }, as(u)), "NOT_FOUND");
+
+  await q("select app.give_xp($1, 200, 'pick', 'cosmetic', $2)", [u, `cosmetic-unlock:${u}`]);
+  const equipped = await call("equip_cosmetic", { p_code: "violet" }, as(u));
+  assert.equal(equipped.equipped, "violet");
+  assert.equal((await call("me", {}, as(u))).cosmetic, "violet");
+  assert.equal((await q("select app.user_json($1, $1) as user", [u]))[0].user.cosmetic, "violet");
+});
+
+test("palmarès VibeRank : les résultats clôturés ne révèlent que le joueur connecté", async () => {
+  const u = await player("HallFan");
+  const [{ id: seasonId }] = await q("select id from app.seasons where now() >= starts_at and now() < ends_at limit 1");
+  await q("insert into app.season_ranks (season_id, user_id, rank, points, exacts, tier) values ($1,$2,2,41,3,'Gold')", [seasonId, u]);
+  const season = await call("season", {}, as(u));
+  assert.deepEqual(season.past, [{ season: seasonId, rank: 2, points: 41, tier: "Gold" }]);
+});
+
+test("tendances : consentement, seuil d’anonymat et agrégats sans identifiants", async () => {
+  const f = await fixture();
+  const [{ id: seasonId }] = await q("select id from app.seasons where now() >= starts_at and now() < ends_at limit 1");
+  await q("insert into app.ranked_fixtures (fixture_id, season_id, matchday) values ($1,$2,1)", [f.id, seasonId]);
+  const participants: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const u = await player();
+    participants.push(u);
+    await q("update app.profiles set share_activity = $2 where id = $1", [u, i < 10]);
+    await q(
+      "insert into app.picks (user_id, fixture_id, home, away) values ($1,$2,$3,$4)",
+      [u, f.id, i < 6 ? 1 : i < 8 ? 1 : 0, i < 6 ? 0 : i < 8 ? 1 : 1],
+    );
+  }
+  const [trend] = await call("pick_trends", {}, as(participants[0]));
+  assert.deepEqual(
+    [trend.fixture, trend.sample_size, trend.home_pct, trend.draw_pct, trend.away_pct],
+    [f.id, 10, 60, 20, 20],
+  );
+  assert.equal(JSON.stringify(trend).includes(participants[0]), false);
+  await q("update app.profiles set share_activity = false where id = $1", [participants[0]]);
+  assert.equal((await call("pick_trends", {}, as(participants[0]))).some((row: { fixture: string }) => row.fixture === f.id), false);
+});
+
 test("sécurité : PostgreSQL privé, chemins fixes, RPC séparées", async () => {
   assert.deepEqual(await q(`select proname from pg_proc where pronamespace = 'app'::regnamespace and
     (not coalesce(proconfig @> array['search_path=app, pg_temp'], false)
@@ -911,11 +999,11 @@ test("back-office : suspension retire le pouvoir, un signalement n'atteint pas l
   assert.equal(await call("can_edit_banners", {}, op), true);
 });
 
-test("surface RPC : 87 signatures préservées, schéma interne inaccessible aux clients", async () => {
+test("surface RPC : signatures préservées, schéma interne inaccessible aux clients", async () => {
   const [{ n }] = await q(`select count(*)::int n from pg_proc where pronamespace='public'::regnamespace
     and not prosecdef and prosqlbody is not null and has_function_privilege('authenticated',oid,'EXECUTE')
     and not has_function_privilege('anon',oid,'EXECUTE')`);
-  assert.equal(n, 87);
+  assert.equal(n, 92);
   assert.deepEqual(await q(`select proname from pg_proc where pronamespace='public'::regnamespace and prosecdef
     and (has_function_privilege('authenticated',oid,'EXECUTE') or has_function_privilege('anon',oid,'EXECUTE'))`), []);
   const c = await pool.connect();

@@ -33,10 +33,27 @@ Logos des clubs : affichés par défaut, coupés par un interrupteur du back-off
 - Double validation des barèmes : ils se modifient par migration, donc par revue de code.
 - Contrat OpenAPI versionné. Les fonctions et leurs paramètres sont documentés par les migrations `api`, `social` et `admin`.
 
+## Expérience joueur V2
+
+Déjà présents avant ce lot : bannières/carrousel dynamique, prédictions et VC, ligues privées/publiques et classements, duels, communautés VibeSquad, trophées et statistiques.
+
+Ajouts livrés dans le code :
+
+- Carte joueur exportée en PNG et partageable à la demande. Elle ne contient ni solde, ni identifiant de compte, ni ville.
+- VibeQuiz hebdomadaire : cinq questions tirées d'une banque bilingue de 25, une tentative par joueur et par semaine UTC, correction et classement calculés côté serveur. Aucun VC, achat ou avantage de jeu.
+- VibeWrapped des 365 derniers jours, fondé sur `my_stats`; le partage est textuel et n'inclut ni solde ni mises.
+- Boutique cosmétique gratuite : cadres de profil déverrouillés avec l'XP, sans achat, monnaie ou avantage compétitif.
+- Palmarès personnel : les rangs, points et divisions des saisons clôturées sont consultables depuis VibeRank.
+- Tendances VibeRank anonymisées : pronostics agrégés uniquement des joueurs ayant activé le partage, avec un seuil minimal de 10 participants.
+
+À compléter : divisions actives avec promotion/rétrogradation, Hall of Fame public, Fantasy et VibeAI. Les fonctions VibeLive restent limitées aux données de scores fournies et à l'actualisation à l'écran. Fantasy, IA et enrichissement du direct ne doivent pas inventer de statistiques : ils nécessitent des sources validées et des droits adaptés.
+
+Les migrations du VibeQuiz, de la boutique cosmétique et des tendances sont locales; elles ne sont pas appliquées à Supabase en production.
+
 ## Recette
 
 | Critère | Où |
 | --- | --- |
 | AC01 à AC08, AC10, AC12 | `tools/acceptance.test.ts`, sur PostgreSQL |
-| AC09, AC11 | `apps/mobile/test/app_test.dart` : coupure réseau, 16 écrans en 4 formats dont texte à 200 %, cibles tactiles, contraste |
+| AC09, AC11 | `apps/mobile/test/app_test.dart` : coupure réseau, 19 écrans en 4 formats dont texte à 200 %, cibles tactiles, contraste |
 | Lecteur d'écran réel, iOS, appareils physiques, charge, pentest | À faire |

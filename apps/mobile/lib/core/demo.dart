@@ -21,7 +21,65 @@ class DemoBackend extends Backend {
   late Json _s;
   final _auth = StreamController<bool>.broadcast();
 
-  static Json _fresh() => {'in': false, 'me': null, 'ledger': <dynamic>[], 'tickets': <dynamic>[], 'picks': <String, dynamic>{}, 'favs': <dynamic>[], 'squads': <dynamic>[], 'messages': <String, dynamic>{}, 'forced': <String, dynamic>{}};
+  static Json _fresh() => {'in': false, 'me': null, 'ledger': <dynamic>[], 'tickets': <dynamic>[], 'picks': <String, dynamic>{}, 'favs': <dynamic>[], 'squads': <dynamic>[], 'messages': <String, dynamic>{}, 'forced': <String, dynamic>{}, 'quiz': null};
+
+  static const _quizBank = [
+    {
+      'id': 1,
+      'sport': 'football',
+      'fr': 'Combien de joueurs une équipe aligne-t-elle au début d’un match de football ?',
+      'en': 'How many players does a football team start with on the pitch?',
+      'fr_choices': ['9', '10', '11', '12'],
+      'en_choices': ['9', '10', '11', '12'],
+      'answer': 2,
+      'fr_explanation': 'Une équipe compte onze joueurs sur le terrain, gardien compris.',
+      'en_explanation': 'A team has eleven players on the pitch, including the goalkeeper.',
+    },
+    {
+      'id': 2,
+      'sport': 'basketball',
+      'fr': 'Combien de joueurs d’une même équipe jouent simultanément sur un terrain de basket ?',
+      'en': 'How many players from one team are on court at a time in basketball?',
+      'fr_choices': ['4', '5', '6', '7'],
+      'en_choices': ['4', '5', '6', '7'],
+      'answer': 1,
+      'fr_explanation': 'Le basket se joue à cinq contre cinq sur le terrain.',
+      'en_explanation': 'Basketball is played five against five on court.',
+    },
+    {
+      'id': 3,
+      'sport': 'volleyball',
+      'fr': 'Combien de joueurs d’une équipe sont sur le terrain en volley en salle ?',
+      'en': 'How many players from one team are on court in indoor volleyball?',
+      'fr_choices': ['5', '6', '7', '8'],
+      'en_choices': ['5', '6', '7', '8'],
+      'answer': 1,
+      'fr_explanation': 'Une équipe de volley en salle aligne six joueurs.',
+      'en_explanation': 'An indoor volleyball team has six players on court.',
+    },
+    {
+      'id': 4,
+      'sport': 'rugby',
+      'fr': 'Combien de joueurs composent une équipe de rugby à XV ?',
+      'en': 'How many players are in a rugby union team?',
+      'fr_choices': ['13', '15', '7', '11'],
+      'en_choices': ['13', '15', '7', '11'],
+      'answer': 1,
+      'fr_explanation': 'Le rugby à XV oppose deux équipes de quinze joueurs.',
+      'en_explanation': 'Rugby union is played by two teams of fifteen.',
+    },
+    {
+      'id': 5,
+      'sport': 'handball',
+      'fr': 'Combien de joueurs d’une équipe sont sur le terrain en handball, gardien compris ?',
+      'en': 'How many players from one handball team are on court, including the goalkeeper?',
+      'fr_choices': ['6', '7', '8', '9'],
+      'en_choices': ['6', '7', '8', '9'],
+      'answer': 1,
+      'fr_explanation': 'Une équipe de handball aligne sept joueurs, gardien compris.',
+      'en_explanation': 'A handball team has seven players on court, including the goalkeeper.',
+    },
+  ];
 
   static const _clubs = ['Lions du Littoral', 'Aigles de Mfoundi', 'Étoile du Wouri', 'Union Sanaga', 'Racing Atlas', 'Northstar FC', 'Riverda FC', 'Valmont United', 'Lakeside FC', 'Redcrest FC', 'Belmont FC', 'Oakheart FC'];
   static const _bots = ['Maya_R', 'JulesPro', 'SamFoot', 'AlexK', 'Ines.B', 'KoffiStat', 'LenaGoal', 'TheoV'];
@@ -116,13 +174,36 @@ class DemoBackend extends Backend {
     final ranked = slot >= 2 && _day(day).weekday >= 5;
     final matchday = 1 + (_index(_week) ~/ 7) % 8;
     return {
-      'id': id, 'sport': 'football', 'competition_id': slot.isEven ? 1 : 2, 'has_draw': true, 'competition': slot.isEven ? 'Super Ligue (démo)' : 'Ligue Nationale (démo)',
-      'country': 'Démo', 'round': matchday, 'home': _clubs[h], 'away': _clubs[a], 'kickoff': ko.toUtc().toIso8601String(), 'venue': 'Stade fictif',
-      'status': over ? 'finished' : live ? 'live' : 'scheduled', 'home_score': over ? score[0] : null, 'away_score': over ? score[1] : null,
-      'open': !over && !live, 'suspended': false, 'source': 'Simulation', 'synced_at': _now().toUtc().toIso8601String(), 'odds_id': 1,
-      'odds': {for (final k in const ['1N2:1', '1N2:N', '1N2:2']) if (f[k] != null) k: f[k]},
+      'id': id,
+      'sport': 'football',
+      'competition_id': slot.isEven ? 1 : 2,
+      'has_draw': true,
+      'competition': slot.isEven ? 'Super Ligue (démo)' : 'Ligue Nationale (démo)',
+      'country': 'Démo',
+      'round': matchday,
+      'home': _clubs[h],
+      'away': _clubs[a],
+      'kickoff': ko.toUtc().toIso8601String(),
+      'venue': 'Stade fictif',
+      'status': over
+          ? 'finished'
+          : live
+          ? 'live'
+          : 'scheduled',
+      'home_score': over ? score[0] : null,
+      'away_score': over ? score[1] : null,
+      'open': !over && !live,
+      'suspended': false,
+      'source': 'Simulation',
+      'synced_at': _now().toUtc().toIso8601String(),
+      'odds_id': 1,
+      'odds': {
+        for (final k in const ['1N2:1', '1N2:N', '1N2:2'])
+          if (f[k] != null) k: f[k],
+      },
       'matchday': ranked && !ko.isBefore(_week) && ko.isBefore(_week.add(const Duration(days: 14))) ? matchday + (ko.isBefore(_week.add(const Duration(days: 7))) ? 0 : 1) : null,
-      'favorite': (_s['favs'] as List).contains(id), 'pick': _pick(id, over ? score : null),
+      'favorite': (_s['favs'] as List).contains(id),
+      'pick': _pick(id, over ? score : null),
       if (full) ...{'factors': f, 'model': 'simulation', 'home_form': _form(h, day), 'away_form': _form(a, day), 'h2h': <dynamic>[], 'table': <dynamic>[]},
     };
   }
@@ -138,11 +219,32 @@ class DemoBackend extends Backend {
     final home = (1 / (0.5 + fav * .03) * 100).round() / 100, away = (1 / (0.5 - fav * .03) * 100).round() / 100;
     final f = <String, num>{'ML:1': home, 'ML:2': away, 'HC-${fav.abs()}.5:1': 2.05, 'HC-${fav.abs()}.5:2': 1.95, 'OU205.5:O': 1.62, 'OU205.5:U': 2.61, 'OU211.5:O': 1.98, 'OU211.5:U': 2.02, 'OU217.5:O': 2.56, 'OU217.5:U': 1.64};
     return {
-      'id': id, 'sport': 'basketball', 'competition_id': 3, 'competition': 'Basket Pro (démo)', 'country': 'Démo', 'round': null, 'home': teams[h], 'away': teams[a], 'kickoff': ko.toUtc().toIso8601String(), 'venue': 'Salle fictive',
-      'status': over ? 'finished' : live ? 'live' : 'scheduled', 'home_score': over ? score[0] : null, 'away_score': over ? score[1] : null, 'open': !over && !live, 'suspended': false, 'source': 'Simulation',
-      'synced_at': _now().toUtc().toIso8601String(), 'odds_id': 1, 'odds': {'ML:1': home, 'ML:2': away},
+      'id': id,
+      'sport': 'basketball',
+      'competition_id': 3,
+      'competition': 'Basket Pro (démo)',
+      'country': 'Démo',
+      'round': null,
+      'home': teams[h],
+      'away': teams[a],
+      'kickoff': ko.toUtc().toIso8601String(),
+      'venue': 'Salle fictive',
+      'status': over
+          ? 'finished'
+          : live
+          ? 'live'
+          : 'scheduled',
+      'home_score': over ? score[0] : null,
+      'away_score': over ? score[1] : null,
+      'open': !over && !live,
+      'suspended': false,
+      'source': 'Simulation',
+      'synced_at': _now().toUtc().toIso8601String(),
+      'odds_id': 1,
+      'odds': {'ML:1': home, 'ML:2': away},
       'matchday': !ko.isBefore(_week) && ko.isBefore(_week.add(const Duration(days: 14))) && _day(day).weekday >= 5 ? 1 + (_index(_week) ~/ 7) % 8 + (ko.isBefore(_week.add(const Duration(days: 7))) ? 0 : 1) : null,
-      'favorite': (_s['favs'] as List).contains(id), 'pick': _pick(id, over ? score : null),
+      'favorite': (_s['favs'] as List).contains(id),
+      'pick': _pick(id, over ? score : null),
       if (full) ...{'factors': f, 'model': 'simulation', 'has_draw': false, 'home_form': <dynamic>[], 'away_form': <dynamic>[], 'h2h': <dynamic>[], 'table': <dynamic>[]},
     };
   }
@@ -157,8 +259,17 @@ class DemoBackend extends Backend {
   }
 
   static Iterable<String> _keys(int i, int j) => [
-    i > j ? '1N2:1' : i == j ? '1N2:N' : '1N2:2', if (i >= j) 'DC:1N', if (i <= j) 'DC:N2', if (i != j) 'DC:12',
-    for (final l in const [1, 2, 3]) 'OU$l.5:${i + j > l ? 'O' : 'U'}', 'BTTS:${i > 0 && j > 0 ? 'Y' : 'N'}', if (i <= 4 && j <= 4) 'CS:$i-$j',
+    i > j
+        ? '1N2:1'
+        : i == j
+        ? '1N2:N'
+        : '1N2:2',
+    if (i >= j) 'DC:1N',
+    if (i <= j) 'DC:N2',
+    if (i != j) 'DC:12',
+    for (final l in const [1, 2, 3]) 'OU$l.5:${i + j > l ? 'O' : 'U'}',
+    'BTTS:${i > 0 && j > 0 ? 'Y' : 'N'}',
+    if (i <= 4 && j <= 4) 'CS:$i-$j',
   ];
 
   Json? _pick(String id, List? score) {
@@ -174,9 +285,14 @@ class DemoBackend extends Backend {
     return m == null ? null : _fixture(int.parse(m[1]!), int.parse(m[2]!), full: full);
   }
 
-  List<Json> _range(DateTime a, DateTime b) => [
-    for (var d = _index(a); d <= _index(b); d++) for (var s = 0; s < 4; s++) _fixture(d, s),
-  ].where((f) { final k = localDate(f); return !k.isBefore(a) && k.isBefore(b); }).toList();
+  List<Json> _range(DateTime a, DateTime b) =>
+      [
+        for (var d = _index(a); d <= _index(b); d++)
+          for (var s = 0; s < 4; s++) _fixture(d, s),
+      ].where((f) {
+        final k = localDate(f);
+        return !k.isBefore(a) && k.isBefore(b);
+      }).toList();
   static DateTime localDate(Json f) => DateTime.parse(f['kickoff'] as String).toLocal();
 
   List<Json> _form(int club, int day) {
@@ -189,7 +305,14 @@ class DemoBackend extends Backend {
         final f = _fixture(d, s);
         if (f['status'] != 'finished') continue;
         final diff = ((f['home_score'] as int) - (f['away_score'] as int)) * (h == club ? 1 : -1);
-        out.add({...f, 'result': diff > 0 ? 'V' : diff == 0 ? 'N' : 'D'});
+        out.add({
+          ...f,
+          'result': diff > 0
+              ? 'V'
+              : diff == 0
+              ? 'N'
+              : 'D',
+        });
       }
     }
     return out;
@@ -233,10 +356,7 @@ class DemoBackend extends Backend {
 
   List<Json> get _scored => [for (final id in (_s['picks'] as Json).keys) _parse(id)!].where((f) => (f['pick'] as Json?)?['points'] != null).toList();
 
-  static const _botHome = [
-    ('CM', 'Douala', 'AF'), ('CM', 'Yaoundé', 'AF'), ('CM', 'Douala', 'AF'), ('FR', 'Paris', 'EU'),
-    ('FR', 'Lyon', 'EU'), ('SN', 'Dakar', 'AF'), ('US', 'Boston', 'NA'), ('GB', 'Londres', 'EU'),
-  ];
+  static const _botHome = [('CM', 'Douala', 'AF'), ('CM', 'Yaoundé', 'AF'), ('CM', 'Douala', 'AF'), ('FR', 'Paris', 'EU'), ('FR', 'Lyon', 'EU'), ('SN', 'Dakar', 'AF'), ('US', 'Boston', 'NA'), ('GB', 'Londres', 'EU')];
 
   List<Json> _board(bool week, [String scope = 'global']) {
     final mine = _scored, me = _s['me'] as Json;
@@ -253,9 +373,27 @@ class DemoBackend extends Backend {
     final rows = <Json>[
       for (final (i, b) in _bots.indexed)
         if (keep(_botHome[i].$1, _botHome[i].$2))
-          {'user': {'id': b, 'pseudo': b, 'level': 2 + i, 'grade': i < 3 ? 'Bronze' : 'Rookie'}, 'points': max(0, done * 2 - i), 'exacts': i.isEven && done > 2 ? 1 : 0, 'hits': done ~/ 2, 'played': done, 'me': false, 'eligible': done >= 10, if (scope == 'city') 'city': _botHome[i].$2},
+          {
+            'user': {'id': b, 'pseudo': b, 'level': 2 + i, 'grade': i < 3 ? 'Bronze' : 'Rookie'},
+            'points': max(0, done * 2 - i),
+            'exacts': i.isEven && done > 2 ? 1 : 0,
+            'hits': done ~/ 2,
+            'played': done,
+            'me': false,
+            'eligible': done >= 10,
+            if (scope == 'city') 'city': _botHome[i].$2,
+          },
       if (scope != 'city' || myCity.isNotEmpty)
-        {'user': {'id': 'me', 'pseudo': me['pseudo'], 'level': 1, 'grade': 'Rookie'}, 'points': mine.fold(0, (a, f) => a + pts(f)), 'exacts': mine.where((f) => pts(f) == 5).length, 'hits': mine.where((f) => pts(f) > 0).length, 'played': mine.length, 'me': true, 'eligible': mine.length >= 10, if (scope == 'city') 'city': me['city']},
+        {
+          'user': {'id': 'me', 'pseudo': me['pseudo'], 'level': 1, 'grade': 'Rookie', 'cosmetic': me['cosmetic'] ?? 'classic'},
+          'points': mine.fold(0, (a, f) => a + pts(f)),
+          'exacts': mine.where((f) => pts(f) == 5).length,
+          'hits': mine.where((f) => pts(f) > 0).length,
+          'played': mine.length,
+          'me': true,
+          'eligible': mine.length >= 10,
+          if (scope == 'city') 'city': me['city'],
+        },
     ]..sort((a, b) => (b['points'] as int).compareTo(a['points'] as int));
     for (final r in rows) {
       r['rank'] = 1 + rows.where((x) => (x['points'] as int) > (r['points'] as int)).length;
@@ -282,8 +420,7 @@ class DemoBackend extends Backend {
     return at != null && _now().toUtc().difference(at.toUtc()) < const Duration(days: 30);
   }
 
-  Json _squad(Json q) => {...q, 'members': 6, 'role': 'owner', 'state': _now().isBefore(DateTime.parse(q['starts_at'] as String)) ? 'open' : 'active', 'winner': null,
-    'rank': _board(false).take(9).firstWhere((r) => r['me'] == true)['rank']};
+  Json _squad(Json q) => {...q, 'members': 6, 'role': 'owner', 'state': _now().isBefore(DateTime.parse(q['starts_at'] as String)) ? 'open' : 'active', 'winner': null, 'rank': _board(false).take(9).firstWhere((r) => r['me'] == true)['rank']};
 
   // ---- fonctions, mêmes noms et formes que le serveur
   @override
@@ -307,9 +444,22 @@ class DemoBackend extends Backend {
         final hits = _scored.where((f) => (f['pick'] as Json)['points'] as int > 0).length;
         final exact = _scored.where((f) => (f['pick'] as Json)['points'] == 5).length;
         final xp = 50 + 20 * hits + 10 * exact;
-        return {...me, 'continent': continentOf(me['country'] as String?), 'residence_locked': _locked(me), 'balance': _balance, 'xp': xp, 'level': 1 + xp ~/ 250, 'grade': xp >= 1000 ? 'Bronze' : 'Rookie', 'next_grade': xp >= 1000 ? {'name': 'Silver', 'xp': 3000} : {'name': 'Bronze', 'xp': 1000},
-          'status': 'active', 'staked_today': _stakedToday, 'unread': 0, 'picks_played': _scored.length, 'picks_hit': hits,
-          'trophies': [if (hits >= 20) 'analyst', if (exact >= 5) 'sniper', if ((_s['squads'] as List).isNotEmpty) 'captain']};
+        return {
+          ...me,
+          'continent': continentOf(me['country'] as String?),
+          'residence_locked': _locked(me),
+          'balance': _balance,
+          'xp': xp,
+          'level': 1 + xp ~/ 250,
+          'grade': xp >= 1000 ? 'Bronze' : 'Rookie',
+          'next_grade': xp >= 1000 ? {'name': 'Silver', 'xp': 3000} : {'name': 'Bronze', 'xp': 1000},
+          'status': 'active',
+          'staked_today': _stakedToday,
+          'unread': 0,
+          'picks_played': _scored.length,
+          'picks_hit': hits,
+          'trophies': [if (hits >= 20) 'analyst', if (exact >= 5) 'sniper', if ((_s['squads'] as List).isNotEmpty) 'captain'],
+        };
       case 'register':
         final b = DateTime.parse(a['p_birthdate'] as String);
         if (DateTime(b.year + 18, b.month, b.day).isAfter(now)) throw const ApiError('UNDERAGE');
@@ -319,9 +469,22 @@ class DemoBackend extends Backend {
         final town = cleanCity(a['p_city'] as String?);
         if (town.length > 80) throw const ApiError('INVALID_INPUT');
         if (_s['me'] == null) {
-          _s['me'] = {'id': 'me', 'pseudo': a['p_pseudo'], 'locale': a['p_locale'], 'country': country, 'city': town.isEmpty ? null : town, 'visibility': 'friends', 'share_activity': false, 'daily_limit': 2000, 'paused_until': null,
-            'notif': {'invite': true, 'result': true, 'weekly': true, 'friend': true}, 'fav_competitions': a['p_competitions'], 'created_at': now.toUtc().toIso8601String(),
-            'residence_changed_at': now.toUtc().toIso8601String()};
+          _s['me'] = {
+            'id': 'me',
+            'pseudo': a['p_pseudo'],
+            'locale': a['p_locale'],
+            'country': country,
+            'city': town.isEmpty ? null : town,
+            'visibility': 'friends',
+            'share_activity': false,
+            'daily_limit': 2000,
+            'paused_until': null,
+            'cosmetic': 'classic',
+            'notif': {'invite': true, 'result': true, 'weekly': true, 'friend': true},
+            'fav_competitions': a['p_competitions'],
+            'created_at': now.toUtc().toIso8601String(),
+            'residence_changed_at': now.toUtc().toIso8601String(),
+          };
           _move('welcome', 10000);
         }
         return _run('me', const {});
@@ -354,50 +517,49 @@ class DemoBackend extends Backend {
         }
         me.addAll(p);
         return _run('me', const {});
-      case 'export_me': return {'demo': true, ..._s};
+      case 'export_me':
+        return {'demo': true, ..._s};
       case 'delete_me':
         if (a['p_confirm'] != (_s['me'] as Json)['pseudo']) throw const ApiError('INVALID_CONFIRMATION');
         _s = _fresh();
         return null;
-      case 'list_sports': return [
-        for (final (code, fr, en) in const [
-          ('football', 'Football', 'Football'), ('basketball', 'Basketball', 'Basketball'), ('rugby', 'Rugby', 'Rugby'),
-          ('handball', 'Handball', 'Handball'), ('volleyball', 'Volley-ball', 'Volleyball'), ('hockey', 'Hockey sur glace', 'Ice hockey'),
-          ('nfl', 'Football américain', 'American football'), ('baseball', 'Baseball', 'Baseball'), ('cricket', 'Cricket', 'Cricket'),
-          ('afl', 'Football australien', 'Australian football'), ('netball', 'Netball', 'Netball'), ('field_hockey', 'Hockey sur gazon', 'Field hockey'),
-          ('fighting', 'Sports de combat', 'Fighting'), ('esports', 'Esport', 'Esports'), ('snooker', 'Snooker', 'Snooker'),
-          ('darts', 'Fléchettes', 'Darts'), ('lacrosse', 'Crosse', 'Lacrosse'), ('tennis', 'Tennis', 'Tennis'),
-          ('table_tennis', 'Tennis de table', 'Table tennis'), ('badminton', 'Badminton', 'Badminton'),
-        ])
-          {'code': code, 'fr': fr, 'en': en},
-      ];
-      case 'list_competitions': return [{'id': 1, 'name': 'Super Ligue (démo)', 'country': 'Démo', 'sport': 'football'}, {'id': 2, 'name': 'Ligue Nationale (démo)', 'country': 'Démo', 'sport': 'football'}, {'id': 3, 'name': 'Basket Pro (démo)', 'country': 'Démo', 'sport': 'basketball'}];
+      case 'list_sports':
+        return [
+          for (final (code, fr, en) in const [('football', 'Football', 'Football'), ('basketball', 'Basketball', 'Basketball'), ('rugby', 'Rugby', 'Rugby'), ('handball', 'Handball', 'Handball'), ('volleyball', 'Volley-ball', 'Volleyball'), ('hockey', 'Hockey sur glace', 'Ice hockey'), ('nfl', 'Football américain', 'American football'), ('baseball', 'Baseball', 'Baseball'), ('cricket', 'Cricket', 'Cricket'), ('afl', 'Football australien', 'Australian football'), ('netball', 'Netball', 'Netball'), ('field_hockey', 'Hockey sur gazon', 'Field hockey'), ('fighting', 'Sports de combat', 'Fighting'), ('esports', 'Esport', 'Esports'), ('snooker', 'Snooker', 'Snooker'), ('darts', 'Fléchettes', 'Darts'), ('lacrosse', 'Crosse', 'Lacrosse'), ('tennis', 'Tennis', 'Tennis'), ('table_tennis', 'Tennis de table', 'Table tennis'), ('badminton', 'Badminton', 'Badminton')]) {'code': code, 'fr': fr, 'en': en},
+        ];
+      case 'list_competitions':
+        return [
+          {'id': 1, 'name': 'Super Ligue (démo)', 'country': 'Démo', 'sport': 'football'},
+          {'id': 2, 'name': 'Ligue Nationale (démo)', 'country': 'Démo', 'sport': 'football'},
+          {'id': 3, 'name': 'Basket Pro (démo)', 'country': 'Démo', 'sport': 'basketball'},
+        ];
       case 'list_fixtures':
         final favs = ((_s['me'] as Json)['fav_competitions'] as List?) ?? const [];
-        return _range(DateTime.parse(a['p_from'] as String).toLocal(), DateTime.parse(a['p_to'] as String).toLocal())
-            .where((f) => a['p_competition'] == null || f['competition_id'] == a['p_competition'])
-            .where((f) => a['p_sport'] == null || f['sport'] == a['p_sport'])
-            .where((f) => a['p_favorites'] != true || f['favorite'] == true || favs.contains(f['competition_id'])).toList();
+        return _range(DateTime.parse(a['p_from'] as String).toLocal(), DateTime.parse(a['p_to'] as String).toLocal()).where((f) => a['p_competition'] == null || f['competition_id'] == a['p_competition']).where((f) => a['p_sport'] == null || f['sport'] == a['p_sport']).where((f) => a['p_favorites'] != true || f['favorite'] == true || favs.contains(f['competition_id'])).toList();
       case 'list_announcements':
-        return [{'id': 1, 'text_fr': 'Démonstration : les bandeaux programmés dans le back-office s’affichent ici.', 'text_en': 'Demo: banners scheduled in the back-office show up here.', 'tone': 'event', 'route': '/matches'}];
+        return [
+          {'id': 1, 'text_fr': 'Démonstration : les bandeaux programmés dans le back-office s’affichent ici.', 'text_en': 'Demo: banners scheduled in the back-office show up here.', 'tone': 'event', 'route': '/matches'},
+        ];
       case 'next_fixtures':
         final from = DateTime.parse(a['p_from'] as String).toLocal();
-        final next = _range(from, from.add(const Duration(days: 60)))
-            .where((f) => a['p_competition'] == null || f['competition_id'] == a['p_competition'])
-            .where((f) => a['p_sport'] == null || f['sport'] == a['p_sport']).toList();
+        final next = _range(from, from.add(const Duration(days: 60))).where((f) => a['p_competition'] == null || f['competition_id'] == a['p_competition']).where((f) => a['p_sport'] == null || f['sport'] == a['p_sport']).toList();
         if (next.isEmpty) return <Json>[];
         final first = localDate(next.first);
         return next.where((f) => localDate(f).isBefore(first.add(const Duration(hours: 36)))).toList();
-      case 'get_fixture': return _parse(a['p_id'] as String, full: true) ?? (throw const ApiError('NOT_FOUND'));
+      case 'get_fixture':
+        return _parse(a['p_id'] as String, full: true) ?? (throw const ApiError('NOT_FOUND'));
       case 'toggle_favorite':
         final favs = _s['favs'] as List, id = a['p_fixture'];
         if (!favs.remove(id)) favs.add(id);
         return favs.contains(id);
-      case 'place_ticket': return _place(a, now);
-      case 'place_slip': return _slip(a, now);
+      case 'place_ticket':
+        return _place(a, now);
+      case 'place_slip':
+        return _slip(a, now);
       case 'my_tickets':
         return (_s['tickets'] as List).cast<Json>().reversed.where((t) => a['p_before'] == null && (a['p_open'] == null || (t['status'] == 'pending') == a['p_open'])).toList();
-      case 'my_ledger': return a['p_before'] == null ? (_s['ledger'] as List).reversed.toList() : <dynamic>[];
+      case 'my_ledger':
+        return a['p_before'] == null ? (_s['ledger'] as List).reversed.toList() : <dynamic>[];
       case 'put_pick':
         final f = _parse(a['p_fixture'] as String);
         if (f == null || f['matchday'] == null) throw const ApiError('NOT_FOUND');
@@ -410,9 +572,7 @@ class DemoBackend extends Backend {
         return (_s['picks'] as Json)[f['id'] as String] = {'home': a['p_home'], 'away': a['p_away'], 'version': 1 + ((old?['version'] as int?) ?? 0)};
       case 'season':
         final md = 1 + (_index(_week) ~/ 7) % 8;
-        return {'id': 1, 'matchday': md, 'starts_at': _week.subtract(Duration(days: 7 * (md - 1))).toUtc().toIso8601String(), 'ends_at': _week.add(Duration(days: 7 * (9 - md))).toUtc().toIso8601String(),
-          'me': _scored.isEmpty ? null : _board(false).firstWhere((r) => r['me'] == true), 'past': <dynamic>[],
-          'fixtures': _range(_week, _week.add(const Duration(days: 14))).where((f) => f['matchday'] != null).toList()};
+        return {'id': 1, 'matchday': md, 'starts_at': _week.subtract(Duration(days: 7 * (md - 1))).toUtc().toIso8601String(), 'ends_at': _week.add(Duration(days: 7 * (9 - md))).toUtc().toIso8601String(), 'me': _scored.isEmpty ? null : _board(false).firstWhere((r) => r['me'] == true), 'past': <dynamic>[], 'fixtures': _range(_week, _week.add(const Duration(days: 14))).where((f) => f['matchday'] != null).toList()};
       case 'leaderboard':
         final scope = '${a['p_scope'] ?? 'global'}';
         if (!const {'global', 'friends', 'country', 'city', 'continent'}.contains(scope)) throw const ApiError('INVALID_INPUT');
@@ -420,7 +580,14 @@ class DemoBackend extends Backend {
         if (scope == 'city' && cleanCity(me['city'] as String?).isEmpty) return {'computed_at': now.toUtc().toIso8601String(), 'players': 0, 'rows': <dynamic>[], 'need_city': true, 'scope': scope};
         final rows = scope == 'friends' ? _board(false).where((r) => r['me'] == true).map((r) => {...r, 'rank': 1}).toList() : _board(a['p_period'] == 'week', scope);
         return {'computed_at': now.toUtc().toIso8601String(), 'players': rows.length, 'rows': rows, 'need_city': false, 'scope': scope};
-      case 'coin_leaderboard': return [{'user': {'id': 'me', 'pseudo': (_s['me'] as Json)['pseudo'], 'level': 1, 'grade': 'Rookie'}, 'balance': _balance, 'me': true}];
+      case 'coin_leaderboard':
+        return [
+          {
+            'user': {'id': 'me', 'pseudo': (_s['me'] as Json)['pseudo'], 'level': 1, 'grade': 'Rookie'},
+            'balance': _balance,
+            'me': true,
+          },
+        ];
       case 'my_stats':
         final t = (_s['tickets'] as List).cast<Json>().where((t) => t['status'] != 'pending').toList();
         var sum = 0;
@@ -432,21 +599,74 @@ class DemoBackend extends Backend {
           if (s['status'] == 'won') m[1]++;
         }
         final pts = _scored.map((f) => (f['pick'] as Json)['points'] as int);
-        return {'days': a['p_days'], 'picks': {'played': pts.length, 'hits': pts.where((p) => p > 0).length, 'exacts': pts.where((p) => p == 5).length, 'points': pts.fold(0, (a, b) => a + b)},
+        return {
+          'days': a['p_days'],
+          'picks': {'played': pts.length, 'hits': pts.where((p) => p > 0).length, 'exacts': pts.where((p) => p == 5).length, 'points': pts.fold(0, (a, b) => a + b)},
           'tickets': {'settled': t.length, 'won': t.where((t) => t['status'] == 'won').length, 'staked': t.fold(0, (a, t) => a + (t['stake'] as int)), 'returned': t.fold(0, (a, t) => a + (t['payout'] as int))},
-          'sports': <dynamic>[], 'markets': [for (final e in markets.entries) {'market': e.key, 'played': e.value[0], 'won': e.value[1]}],
-          'balance': [for (final e in days.entries) {'day': e.key, 'balance': e.value}], 'matchdays': <dynamic>[]};
+          'sports': <dynamic>[],
+          'markets': [
+            for (final e in markets.entries) {'market': e.key, 'played': e.value[0], 'won': e.value[1]},
+          ],
+          'balance': [
+            for (final e in days.entries) {'day': e.key, 'balance': e.value},
+          ],
+          'matchdays': <dynamic>[],
+        };
+      case 'vibe_quiz':
+        return _vibeQuiz();
+      case 'pick_trends':
+        return <dynamic>[];
+      case 'cosmetic_shop':
+        final me = _s['me'] as Json;
+        final xp = 50 + 20 * _scored.where((f) => (f['pick'] as Json)['points'] as int > 0).length + 10 * _scored.where((f) => (f['pick'] as Json)['points'] == 5).length;
+        const items = [('classic', 'Classique', 'Classic', 0, '#667085'), ('violet', 'Violet', 'Violet', 250, '#8B5CF6'), ('emerald', 'Émeraude', 'Emerald', 1000, '#10B981'), ('gold', 'Or', 'Gold', 2500, '#F5B942'), ('diamond', 'Diamant', 'Diamond', 5000, '#38BDF8')];
+        return {
+          'xp': xp,
+          'equipped': me['cosmetic'] ?? 'classic',
+          'items': [
+            for (final (code, fr, en, unlock, color) in items) {'code': code, 'name_fr': fr, 'name_en': en, 'unlock_xp': unlock, 'color': color, 'unlocked': xp >= unlock},
+          ],
+        };
+      case 'equip_cosmetic':
+        final me = _s['me'] as Json;
+        final code = a['p_code'];
+        const unlocks = {'classic': 0, 'violet': 250, 'emerald': 1000, 'gold': 2500, 'diamond': 5000};
+        if (code is! String || !unlocks.containsKey(code)) throw const ApiError('NOT_FOUND');
+        final xp = 50 + 20 * _scored.where((f) => (f['pick'] as Json)['points'] as int > 0).length + 10 * _scored.where((f) => (f['pick'] as Json)['points'] == 5).length;
+        if (xp < unlocks[code]!) throw const ApiError('COSMETIC_LOCKED');
+        me['cosmetic'] = code;
+        return _run('cosmetic_shop', const {});
+      case 'submit_vibe_quiz':
+        final answers = (a['p_answers'] as List).cast<int>();
+        final quiz = _vibeQuiz();
+        if (quiz['submitted'] == true) throw const ApiError('QUIZ_ALREADY_SUBMITTED');
+        if (answers.length != _quizBank.length || answers.any((answer) => answer < 0 || answer > 3)) throw const ApiError('INVALID_INPUT');
+        final score = List.generate(_quizBank.length, (i) => answers[i] == _quizBank[i]['answer'] ? 1 : 0).reduce((a, b) => a + b);
+        _s['quiz'] = {'week_start': quiz['week_start'], 'answers': answers, 'score': score};
+        return {'score': score, 'submitted': true, 'week_start': quiz['week_start']};
       case 'home_hero':
         final next = _range(now, now.add(const Duration(days: 3))).where((f) => f['open'] == true).toList(), ranked = _range(now, _week.add(const Duration(days: 14))).where((f) => f['matchday'] != null && f['open'] == true);
-        return {'updated_at': now.toUtc().toIso8601String(), 'cards': [
-          if (ranked.isNotEmpty) {'id': 'rank', 'kind': 'rank', 'asset': 'brand', 'route': '/rank', 'open': ranked.length, 'done': ranked.where((f) => f['pick'] != null).length},
-          for (final s in const ['football', 'basketball']) for (final f in next.where((f) => f['sport'] == s).take(1)) {'id': 'fixture:${f['id']}', 'kind': 'match', 'fixture': f, 'asset': s, 'route': '/match/${f['id']}'},
-          {'id': 'brand', 'kind': 'brand', 'asset': 'brand', 'route': '/create-squad'},
-        ]};
-      case 'data_sources': return [{'attribution': 'Simulation PredVibe', 'url': ''}];
-      case 'my_notifications': case 'feed': case 'public_squads': return <dynamic>[];
-      case 'social': return {'friends': <dynamic>[], 'received': <dynamic>[], 'sent': <dynamic>[], 'blocked': <dynamic>[]};
-      case 'my_squads': return [for (final q in (_s['squads'] as List).cast<Json>()) _squad(q)];
+        return {
+          'updated_at': now.toUtc().toIso8601String(),
+          'cards': [
+            if (ranked.isNotEmpty) {'id': 'rank', 'kind': 'rank', 'asset': 'brand', 'route': '/rank', 'open': ranked.length, 'done': ranked.where((f) => f['pick'] != null).length},
+            for (final s in const ['football', 'basketball'])
+              for (final f in next.where((f) => f['sport'] == s).take(1)) {'id': 'fixture:${f['id']}', 'kind': 'match', 'fixture': f, 'asset': s, 'route': '/match/${f['id']}'},
+            {'id': 'brand', 'kind': 'brand', 'asset': 'brand', 'route': '/create-squad'},
+          ],
+        };
+      case 'data_sources':
+        return [
+          {'attribution': 'Simulation PredVibe', 'url': ''},
+        ];
+      case 'my_notifications':
+      case 'feed':
+      case 'public_squads':
+        return <dynamic>[];
+      case 'social':
+        return {'friends': <dynamic>[], 'received': <dynamic>[], 'sent': <dynamic>[], 'blocked': <dynamic>[]};
+      case 'my_squads':
+        return [for (final q in (_s['squads'] as List).cast<Json>()) _squad(q)];
       case 'create_squad':
         final start = a['p_start_now'] == true ? now : _week.add(const Duration(days: 7));
         final zone = '${a['p_zone'] ?? ''}';
@@ -454,10 +674,26 @@ class DemoBackend extends Backend {
         if (zone.isNotEmpty && a['p_kind'] != 'cup') throw const ApiError('INVALID_INPUT');
         if (zone.isNotEmpty && !const {'city', 'country', 'continent'}.contains(zone)) throw const ApiError('INVALID_INPUT');
         if (zone == 'city' && cleanCity(me['city'] as String?).isEmpty) throw const ApiError('CITY_REQUIRED');
-        final q = <String, dynamic>{'id': 'demo-${(_s['squads'] as List).length + 1}', 'kind': a['p_kind'], 'name': a['p_name'], 'description': a['p_description'], 'visibility': a['p_visibility'], 'capacity': a['p_capacity'], 'late_join': a['p_late_join'],
-          'starts_at': start.toUtc().toIso8601String(), 'ends_at': start.add(Duration(days: 7 * (a['p_weeks'] as int))).toUtc().toIso8601String(),
-          'zone_kind': zone.isEmpty ? null : zone, 'zone_value': switch (zone) { 'city' => fold(me['city'] as String), 'country' => me['country'], 'continent' => continentOf(me['country'] as String?), _ => null },
-          'zone_country': zone == 'city' || zone == 'country' ? me['country'] : null, 'zone_city': zone == 'city' ? me['city'] : null};
+        final q = <String, dynamic>{
+          'id': 'demo-${(_s['squads'] as List).length + 1}',
+          'kind': a['p_kind'],
+          'name': a['p_name'],
+          'description': a['p_description'],
+          'visibility': a['p_visibility'],
+          'capacity': a['p_capacity'],
+          'late_join': a['p_late_join'],
+          'starts_at': start.toUtc().toIso8601String(),
+          'ends_at': start.add(Duration(days: 7 * (a['p_weeks'] as int))).toUtc().toIso8601String(),
+          'zone_kind': zone.isEmpty ? null : zone,
+          'zone_value': switch (zone) {
+            'city' => fold(me['city'] as String),
+            'country' => me['country'],
+            'continent' => continentOf(me['country'] as String?),
+            _ => null,
+          },
+          'zone_country': zone == 'city' || zone == 'country' ? me['country'] : null,
+          'zone_city': zone == 'city' ? me['city'] : null,
+        };
         (_s['squads'] as List).add(q);
         return {..._squad(q), 'code': 'DEMODEMO'};
       case 'get_squad':
@@ -467,8 +703,10 @@ class DemoBackend extends Backend {
           r['rank'] = i + 1;
           r['role'] = r['me'] == true ? 'owner' : 'member';
         }
+
         return {..._squad(q), 'board': board, 'ties': <dynamic>[], 'fixtures': _range(now.subtract(const Duration(days: 2)), _week.add(const Duration(days: 14))).where((f) => f['matchday'] != null).toList()};
-      case 'squad_messages': return ((_s['messages'] as Json)[a['p_squad']] as List? ?? const []).reversed.toList();
+      case 'squad_messages':
+        return ((_s['messages'] as Json)[a['p_squad']] as List? ?? const []).reversed.toList();
       case 'post_message':
         final l = (_s['messages'] as Json).putIfAbsent(a['p_squad'] as String, () => <dynamic>[]) as List;
         l.add({'id': l.length + 1, 'user_id': 'me', 'pseudo': (_s['me'] as Json)['pseudo'], 'body': a['p_body'], 'created_at': now.toUtc().toIso8601String(), 'me': true});
@@ -482,8 +720,44 @@ class DemoBackend extends Backend {
         }
         await _settle();
         return null;
-      default: throw const ApiError('DEMO_ONLY');
+      default:
+        throw const ApiError('DEMO_ONLY');
     }
+  }
+
+  Json _vibeQuiz() {
+    final week = _week.toIso8601String().substring(0, 10);
+    final attempt = _s['quiz'] as Json?;
+    final submitted = attempt?['week_start'] == week;
+    final answers = submitted ? (attempt!['answers'] as List).cast<int>() : null;
+    final me = _s['me'] as Json;
+    final questions = [
+      for (final (i, q) in _quizBank.indexed)
+        {
+          'id': q['id'],
+          'sport': q['sport'],
+          'question': q[me['locale'] == 'en' ? 'en' : 'fr'],
+          'choices': q[me['locale'] == 'en' ? 'en_choices' : 'fr_choices'],
+          if (submitted) ...{'selected_index': answers![i], 'correct_index': q['answer'], 'correct': answers[i] == q['answer'], 'explanation': q[me['locale'] == 'en' ? 'en_explanation' : 'fr_explanation']},
+        },
+    ];
+    return {
+      'week_start': week,
+      'ends_at': DateTime.parse(week).add(const Duration(days: 7)).toIso8601String().substring(0, 10),
+      'submitted': submitted,
+      'score': submitted ? attempt!['score'] : null,
+      'questions': questions,
+      'leaderboard': submitted
+          ? [
+              {
+                'rank': 1,
+                'user': {'pseudo': me['pseudo'], 'level': 1, 'grade': 'Rookie'},
+                'score': attempt!['score'],
+                'me': true,
+              },
+            ]
+          : <dynamic>[],
+    };
   }
 
   Json _slip(Json a, DateTime now) {
@@ -494,7 +768,12 @@ class DemoBackend extends Backend {
     if (mode != 'single' && (raw.length < 2 || raw.length > (mode == 'multiple' ? 20 : 5))) throw const ApiError('INVALID_SELECTIONS');
     if (mode != 'multiple') {
       final t = _place(a, now);
-      return {'mode': mode, 'stake': a['p_stake'], 'potential': t['potential'], 'tickets': [t]};
+      return {
+        'mode': mode,
+        'stake': a['p_stake'],
+        'potential': t['potential'],
+        'tickets': [t],
+      };
     }
     final stake = a['p_stake'];
     if (stake is! int) throw const ApiError('INVALID_STAKE');
@@ -502,7 +781,14 @@ class DemoBackend extends Backend {
     final placed = <Json>[];
     try {
       for (final (i, s) in raw.indexed) {
-        placed.add(_place({'p_stake': stake, 'p_selections': [s], 'p_idempotency_key': '${a['p_idempotency_key']}-$i', 'slip': a['p_idempotency_key']}, now));
+        placed.add(
+          _place({
+            'p_stake': stake,
+            'p_selections': [s],
+            'p_idempotency_key': '${a['p_idempotency_key']}-$i',
+            'slip': a['p_idempotency_key'],
+          }, now),
+        );
       }
     } catch (_) {
       (_s['tickets'] as List).removeRange(tickets, (_s['tickets'] as List).length);
@@ -522,10 +808,12 @@ class DemoBackend extends Backend {
     final same = tickets.where((t) => t['id'] == a['p_idempotency_key']).firstOrNull;
     if (same != null) {
       final previous = (same['selections'] as List).cast<Json>();
-      if (same['stake'] != stake || previous.length != picks.length || picks.indexed.any((pair) {
-        final (i, s) = pair;
-        return previous[i]['fixture'] != s['fixture'] || previous[i]['key'] != s['key'] || s['odds_id'] != 1;
-      })) {
+      if (same['stake'] != stake ||
+          previous.length != picks.length ||
+          picks.indexed.any((pair) {
+            final (i, s) = pair;
+            return previous[i]['fixture'] != s['fixture'] || previous[i]['key'] != s['key'] || s['odds_id'] != 1;
+          })) {
         throw const ApiError('IDEMPOTENCY_CONFLICT');
       }
       return same;
@@ -549,8 +837,7 @@ class DemoBackend extends Backend {
     }
     final total = sels.fold<num>(1, (p, s) => p * (s['factor'] as num));
     if (total > 20) throw const ApiError('LIMIT_REACHED', 'factor');
-    final t = <String, dynamic>{'id': a['p_idempotency_key'], if (a['slip'] != null) 'slip': a['slip'], 'stake': stake, 'factor': total, 'status': 'pending', 'payout': 0, 'potential': payoutFor(stake, sels.map((s) => s['factor'] as num)),
-      'corrected': false, 'created_at': now.toUtc().toIso8601String(), 'settled_at': null, 'selections': sels};
+    final t = <String, dynamic>{'id': a['p_idempotency_key'], if (a['slip'] != null) 'slip': a['slip'], 'stake': stake, 'factor': total, 'status': 'pending', 'payout': 0, 'potential': payoutFor(stake, sels.map((s) => s['factor'] as num)), 'corrected': false, 'created_at': now.toUtc().toIso8601String(), 'settled_at': null, 'selections': sels};
     tickets.add(t);
     _move('stake', -stake, t['id'] as String);
     return t;

@@ -21,11 +21,29 @@ class _LogoPainter extends CustomPainter {
     c.scale(s.width / 100, s.height / 80);
     // P incliné puis V en coche, d'un seul trait de vitesse.
     final a = Path()
-      ..moveTo(22, 4)..lineTo(52, 4)..quadraticBezierTo(70, 4, 66, 22)..quadraticBezierTo(62, 42, 44, 42)
-      ..lineTo(30, 42)..lineTo(22, 74)..lineTo(4, 74)..lineTo(15, 27)..lineTo(44, 27)
-      ..quadraticBezierTo(49, 27, 50, 22)..quadraticBezierTo(51, 18, 46, 18)..lineTo(10, 18)..close();
+      ..moveTo(22, 4)
+      ..lineTo(52, 4)
+      ..quadraticBezierTo(70, 4, 66, 22)
+      ..quadraticBezierTo(62, 42, 44, 42)
+      ..lineTo(30, 42)
+      ..lineTo(22, 74)
+      ..lineTo(4, 74)
+      ..lineTo(15, 27)
+      ..lineTo(44, 27)
+      ..quadraticBezierTo(49, 27, 50, 22)
+      ..quadraticBezierTo(51, 18, 46, 18)
+      ..lineTo(10, 18)
+      ..close();
     c.drawPath(a, Paint()..color = p);
-    final b = Path()..moveTo(44, 48)..lineTo(58, 44)..lineTo(62, 56)..lineTo(82, 4)..lineTo(99, 4)..lineTo(70, 74)..lineTo(52, 74)..close();
+    final b = Path()
+      ..moveTo(44, 48)
+      ..lineTo(58, 44)
+      ..lineTo(62, 56)
+      ..lineTo(82, 4)
+      ..lineTo(99, 4)
+      ..lineTo(70, 74)
+      ..lineTo(52, 74)
+      ..close();
     c.drawPath(b, Paint()..color = v);
   }
 
@@ -45,13 +63,31 @@ class Logo extends StatelessWidget {
     return Semantics(
       label: 'PredVibe',
       excludeSemantics: true,
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        CustomPaint(size: Size(size * 1.25, size), painter: _LogoPainter(ink, accent)),
-        if (wordmark) ...[
-          SizedBox(width: size * .3),
-          Text.rich(TextSpan(children: [TextSpan(text: 'PRED', style: TextStyle(color: ink)), TextSpan(text: 'VIBE', style: TextStyle(color: accent))]), style: style, textScaler: TextScaler.noScaling),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CustomPaint(size: Size(size * 1.25, size), painter: _LogoPainter(ink, accent)),
+          if (wordmark) ...[
+            SizedBox(width: size * .3),
+            Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: 'PRED',
+                    style: TextStyle(color: ink),
+                  ),
+                  TextSpan(
+                    text: 'VIBE',
+                    style: TextStyle(color: accent),
+                  ),
+                ],
+              ),
+              style: style,
+              textScaler: TextScaler.noScaling,
+            ),
+          ],
         ],
-      ]),
+      ),
     );
   }
 }
@@ -63,7 +99,18 @@ class Flag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final f = flag(country);
-    return f.isEmpty ? const SizedBox.shrink() : ExcludeSemantics(child: Padding(padding: const EdgeInsets.only(right: 6), child: Text(f, textScaler: TextScaler.noScaling, style: TextStyle(fontSize: size))));
+    return f.isEmpty
+        ? const SizedBox.shrink()
+        : ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Text(
+                f,
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(fontSize: size),
+              ),
+            ),
+          );
   }
 }
 
@@ -77,17 +124,39 @@ class Crest extends StatelessWidget {
   final double size;
   static const _hues = [Color(0xFF7A1F2B), Color(0xFF1F4E7A), Color(0xFF1E6B4B), Color(0xFF6A4BC4), Color(0xFF8A5A14), Color(0xFF2B3F8C), Color(0xFF7A2E66), Color(0xFF19636B)];
   @override
-  Widget build(BuildContext context) => logo == null ? _generic() : ExcludeSemantics(child: kIsWeb ? _web() : CachedNetworkImage(
-    imageUrl: logo!, width: size, height: size * 1.12, memCacheWidth: (size * 3).round(), fadeInDuration: const Duration(milliseconds: 150),
-    imageBuilder: (_, img) => _badge(Image(image: img, fit: BoxFit.contain)),
-    placeholder: (_, _) => _generic(), errorWidget: (_, _, _) => _generic()));
+  Widget build(BuildContext context) => logo == null
+      ? _generic()
+      : ExcludeSemantics(
+          child: kIsWeb
+              ? _web()
+              : CachedNetworkImage(
+                  imageUrl: logo!,
+                  width: size,
+                  height: size * 1.12,
+                  memCacheWidth: (size * 3).round(),
+                  fadeInDuration: const Duration(milliseconds: 150),
+                  imageBuilder: (_, img) => _badge(Image(image: img, fit: BoxFit.contain)),
+                  placeholder: (_, _) => _generic(),
+                  errorWidget: (_, _, _) => _generic(),
+                ),
+        );
 
-  Widget _badge(Widget image) => SizedBox(width: size, height: size * 1.12, child: Center(child: Container(width: size, height: size, padding: EdgeInsets.all(size * .1),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(size * .24)), child: image)));
+  Widget _badge(Widget image) => SizedBox(
+    width: size,
+    height: size * 1.12,
+    child: Center(
+      child: Container(
+        width: size,
+        height: size,
+        padding: EdgeInsets.all(size * .1),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(size * .24)),
+        child: image,
+      ),
+    ),
+  );
 
   /// Les sources refusent la lecture de leurs images par script : le navigateur doit les afficher lui-même.
-  Widget _web() => Image.network(logo!, fit: BoxFit.contain, webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
-      frameBuilder: (_, child, frame, _) => frame == null ? _generic() : _badge(child), errorBuilder: (_, _, _) => _generic());
+  Widget _web() => Image.network(logo!, fit: BoxFit.contain, webHtmlElementStrategy: WebHtmlElementStrategy.prefer, frameBuilder: (_, child, frame, _) => frame == null ? _generic() : _badge(child), errorBuilder: (_, _, _) => _generic());
 
   Widget _generic() {
     final h = name.codeUnits.fold(7, (a, b) => (a * 31 + b) & 0xFFFFFF);
@@ -96,13 +165,20 @@ class Crest extends StatelessWidget {
     final initials = w.length > 1 ? w[0][0] + w[1][0] : w[0].substring(0, min(2, w[0].length));
     return ExcludeSemantics(
       child: SizedBox(
-        width: size, height: size * 1.12,
+        width: size,
+        height: size * 1.12,
         child: CustomPaint(
           painter: _CrestPainter(_hues[h % 8], h ~/ 8 % 3),
-          child: Center(child: Padding(
-            padding: EdgeInsets.only(bottom: size * .08),
-            child: Text(initials.toUpperCase(), textScaler: TextScaler.noScaling, style: TextStyle(fontFamily: 'Montserrat', fontSize: size * .34, fontWeight: FontWeight.w800, color: Colors.white, height: 1)),
-          )),
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: size * .08),
+              child: Text(
+                initials.toUpperCase(),
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(fontFamily: 'Montserrat', fontSize: size * .34, fontWeight: FontWeight.w800, color: Colors.white, height: 1),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -117,19 +193,40 @@ class _CrestPainter extends CustomPainter {
   void paint(Canvas c, Size s) {
     final w = s.width, h = s.height;
     final shield = Path()
-      ..moveTo(w * .06, h * .08)..quadraticBezierTo(w * .5, -h * .04, w * .94, h * .08)..lineTo(w * .94, h * .55)
-      ..quadraticBezierTo(w * .9, h * .85, w * .5, h)..quadraticBezierTo(w * .1, h * .85, w * .06, h * .55)..close();
+      ..moveTo(w * .06, h * .08)
+      ..quadraticBezierTo(w * .5, -h * .04, w * .94, h * .08)
+      ..lineTo(w * .94, h * .55)
+      ..quadraticBezierTo(w * .9, h * .85, w * .5, h)
+      ..quadraticBezierTo(w * .1, h * .85, w * .06, h * .55)
+      ..close();
     c.drawPath(shield, Paint()..color = color);
     c.save();
     c.clipPath(shield);
     final p = Paint()..color = Colors.white.withValues(alpha: .13);
     switch (pattern) {
-      case 0: c.drawRect(Rect.fromLTWH(w / 2, 0, w / 2, h), p);
-      case 1: c.drawPath(Path()..moveTo(0, h * .75)..lineTo(w, h * .1)..lineTo(w, h * .45)..lineTo(0, h * 1.1)..close(), p);
-      default: c.drawRect(Rect.fromLTWH(0, 0, w, h * .3), p);
+      case 0:
+        c.drawRect(Rect.fromLTWH(w / 2, 0, w / 2, h), p);
+      case 1:
+        c.drawPath(
+          Path()
+            ..moveTo(0, h * .75)
+            ..lineTo(w, h * .1)
+            ..lineTo(w, h * .45)
+            ..lineTo(0, h * 1.1)
+            ..close(),
+          p,
+        );
+      default:
+        c.drawRect(Rect.fromLTWH(0, 0, w, h * .3), p);
     }
     c.restore();
-    c.drawPath(shield, Paint()..style = PaintingStyle.stroke..strokeWidth = max(1, w * .05)..color = Colors.white.withValues(alpha: .55));
+    c.drawPath(
+      shield,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = max(1, w * .05)
+        ..color = Colors.white.withValues(alpha: .55),
+    );
   }
 
   @override
@@ -140,11 +237,19 @@ class Coin extends StatelessWidget {
   const Coin({super.key, this.size = 20});
   final double size;
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(child: Container(
-    width: size, height: size, alignment: Alignment.center,
-    decoration: BoxDecoration(shape: BoxShape.circle, color: goldColor, border: Border.all(color: const Color(0xFFB07A17), width: size * .08)),
-    child: CustomPaint(size: Size(size * .52, size * .42), painter: _LogoPainter(const Color(0xFF6B4700), const Color(0xFF6B4700))),
-  ));
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: goldColor,
+        border: Border.all(color: const Color(0xFFB07A17), width: size * .08),
+      ),
+      child: CustomPaint(size: Size(size * .52, size * .42), painter: _LogoPainter(const Color(0xFF6B4700), const Color(0xFF6B4700))),
+    ),
+  );
 }
 
 class WalletChip extends ConsumerWidget {
@@ -154,32 +259,73 @@ class WalletChip extends ConsumerWidget {
     final me = ref.watch(profileProvider);
     if (me == null) return const SizedBox();
     return Semantics(
-      button: true, label: tr('Solde : ${vc(me['balance'] as int)}. Ouvrir le portefeuille', 'Balance: ${vc(me['balance'] as int)}. Open wallet'), excludeSemantics: true,
+      button: true,
+      label: tr('Solde : ${vc(me['balance'] as int)}. Ouvrir le portefeuille', 'Balance: ${vc(me['balance'] as int)}. Open wallet'),
+      excludeSemantics: true,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12), onTap: () => context.go('/history?tab=2'),
-        child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: Center(widthFactor: 1, child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          decoration: BoxDecoration(color: context.pv.card, borderRadius: BorderRadius.circular(12), border: Border.all(color: context.pv.line)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [const Coin(), const SizedBox(width: 6),
-            Text(vc(me['balance'] as int), style: context.text.labelLarge!.copyWith(fontFeatures: tabular))]),
-        ))),
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => context.go('/history?tab=2'),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Center(
+            widthFactor: 1,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: context.pv.card,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: context.pv.line),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Coin(),
+                  const SizedBox(width: 6),
+                  Text(vc(me['balance'] as int), style: context.text.labelLarge!.copyWith(fontFeatures: tabular)),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
 class Avatar extends StatelessWidget {
-  const Avatar(this.name, {super.key, this.size = 40});
+  const Avatar(this.name, {super.key, this.size = 40, this.cosmetic});
   final String? name;
   final double size;
+  final String? cosmetic;
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(child: Container(
-    width: size, height: size, alignment: Alignment.center,
-    decoration: BoxDecoration(shape: BoxShape.circle, color: Crest._hues[(name ?? '').codeUnits.fold(0, (a, b) => a + b) % 8]),
-    child: name == null ? Icon(Icons.person_off_outlined, size: size * .5, color: Colors.white)
-        : Text(name!.substring(0, 1).toUpperCase(), textScaler: TextScaler.noScaling, style: TextStyle(fontFamily: 'Montserrat', color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * .42)),
-  ));
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Crest._hues[(name ?? '').codeUnits.fold(0, (a, b) => a + b) % 8],
+        border: cosmetic == null || cosmetic == 'classic' ? null : Border.all(color: _cosmeticColor(cosmetic!), width: size < 36 ? 2 : size * .055),
+      ),
+      child: name == null
+          ? Icon(Icons.person_off_outlined, size: size * .5, color: Colors.white)
+          : Text(
+              name!.substring(0, 1).toUpperCase(),
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(fontFamily: 'Montserrat', color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * .42),
+            ),
+    ),
+  );
 }
+
+Color _cosmeticColor(String code) => switch (code) {
+  'violet' => const Color(0xFF8B5CF6),
+  'emerald' => const Color(0xFF10B981),
+  'gold' => const Color(0xFFF5B942),
+  'diamond' => const Color(0xFF38BDF8),
+  _ => Colors.transparent,
+};
 
 String userName(Json u) => u['pseudo'] as String? ?? tr('Joueur privé', 'Private player');
 
@@ -203,7 +349,14 @@ class RankBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = gradeColor(context, grade);
-    return Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.shield_rounded, size: 16, color: c), const SizedBox(width: 4), Text(grade, style: context.text.labelMedium!.copyWith(color: c))]);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.shield_rounded, size: 16, color: c),
+        const SizedBox(width: 4),
+        Text(grade, style: context.text.labelMedium!.copyWith(color: c)),
+      ],
+    );
   }
 }
 
@@ -217,12 +370,21 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-    child: Column(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon, size: 40, color: context.pv.muted), const SizedBox(height: 12),
-      Text(title, style: context.text.titleLarge, textAlign: TextAlign.center), const SizedBox(height: 6),
-      Text(body, style: context.text.bodyMedium!.copyWith(color: context.pv.muted), textAlign: TextAlign.center),
-      if (action != null) ...[const SizedBox(height: 16), FilledButton(onPressed: onAction, child: Text(action!))],
-    ]),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 40, color: context.pv.muted),
+        const SizedBox(height: 12),
+        Text(title, style: context.text.titleLarge, textAlign: TextAlign.center),
+        const SizedBox(height: 6),
+        Text(
+          body,
+          style: context.text.bodyMedium!.copyWith(color: context.pv.muted),
+          textAlign: TextAlign.center,
+        ),
+        if (action != null) ...[const SizedBox(height: 16), FilledButton(onPressed: onAction, child: Text(action!))],
+      ],
+    ),
   );
 }
 
@@ -232,7 +394,16 @@ class Skeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     label: tr('Chargement', 'Loading'),
-    child: Column(children: [for (var i = 0; i < rows; i++) Container(height: 88, margin: const EdgeInsets.only(bottom: 12), decoration: BoxDecoration(color: context.pv.card, borderRadius: BorderRadius.circular(12)))]),
+    child: Column(
+      children: [
+        for (var i = 0; i < rows; i++)
+          Container(
+            height: 88,
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(color: context.pv.card, borderRadius: BorderRadius.circular(12)),
+          ),
+      ],
+    ),
   );
 }
 
@@ -245,9 +416,17 @@ class NoticeBar extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
     child: Container(
-      margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(color: context.pv.raised, borderRadius: BorderRadius.circular(12)),
-      child: Row(children: [Icon(icon, size: 18, color: context.pv.gold), const SizedBox(width: 10), Expanded(child: Text(text, style: context.text.bodyMedium)), ?trailing]),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: context.pv.gold),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: context.text.bodyMedium)),
+          ?trailing,
+        ],
+      ),
     ),
   );
 }
@@ -265,12 +444,10 @@ class Read extends ConsumerWidget {
       final l = v.requireValue;
       final child = builder(context, l.data);
       if (!l.offline) return child;
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        NoticeBar(Icons.cloud_off_outlined, tr('Hors ligne. Données de ${hour(l.at)}, ${dayLabel(l.at).toLowerCase()}.', 'Offline. Data from ${hour(l.at)}, ${dayLabel(l.at).toLowerCase()}.')), child]);
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [NoticeBar(Icons.cloud_off_outlined, tr('Hors ligne. Données de ${hour(l.at)}, ${dayLabel(l.at).toLowerCase()}.', 'Offline. Data from ${hour(l.at)}, ${dayLabel(l.at).toLowerCase()}.')), child]);
     }
     if (v.hasError) {
-      return EmptyState(Icons.error_outline, tr('Chargement impossible', 'Could not load'), '${v.error is ApiError ? v.error : const ApiError('OFFLINE')}',
-          action: tr('Réessayer', 'Try again'), onAction: () => ref.invalidate(readProvider(q)));
+      return EmptyState(Icons.error_outline, tr('Chargement impossible', 'Could not load'), '${v.error is ApiError ? v.error : const ApiError('OFFLINE')}', action: tr('Réessayer', 'Try again'), onAction: () => ref.invalidate(readProvider(q)));
     }
     return Skeleton(rows: rows);
   }
@@ -287,10 +464,12 @@ class PageList extends ConsumerWidget {
       ref.invalidate(readProvider);
       await Future<void>.delayed(const Duration(milliseconds: 600));
     },
-    child: LayoutBuilder(builder: (context, c) {
-      final side = max(16.0, (c.maxWidth - 720) / 2);
-      return ListView(physics: const AlwaysScrollableScrollPhysics(), padding: EdgeInsets.fromLTRB(side, 12, side, bottom), children: children);
-    }),
+    child: LayoutBuilder(
+      builder: (context, c) {
+        final side = max(16.0, (c.maxWidth - 720) / 2);
+        return ListView(physics: const AlwaysScrollableScrollPhysics(), padding: EdgeInsets.fromLTRB(side, 12, side, bottom), children: children);
+      },
+    ),
   );
 }
 
@@ -302,7 +481,14 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(top: 12, bottom: action == null ? 8 : 0),
-    child: Row(children: [Expanded(child: Semantics(header: true, child: Text(title, style: context.text.titleLarge))), if (action != null) TextButton(onPressed: onAction, child: Text(action!))]),
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(header: true, child: Text(title, style: context.text.titleLarge)),
+        ),
+        if (action != null) TextButton(onPressed: onAction, child: Text(action!)),
+      ],
+    ),
   );
 }
 
@@ -329,13 +515,25 @@ class _AsyncButtonState extends State<AsyncButton> {
   Widget build(BuildContext context) {
     final on = busy || widget.onPressed == null ? null : _run;
     final child = busy
-        ? SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5, color: context.pv.muted, semanticsLabel: tr('Envoi en cours', 'Sending')))
-        : Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [if (widget.icon != null) ...[Icon(widget.icon, size: 20), const SizedBox(width: 8)], Flexible(child: Text(widget.label, textAlign: TextAlign.center))]);
+        ? SizedBox.square(
+            dimension: 20,
+            child: CircularProgressIndicator(strokeWidth: 2.5, color: context.pv.muted, semanticsLabel: tr('Envoi en cours', 'Sending')),
+          )
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (widget.icon != null) ...[Icon(widget.icon, size: 20), const SizedBox(width: 8)],
+              Flexible(child: Text(widget.label, textAlign: TextAlign.center)),
+            ],
+          );
     return widget.outlined ? OutlinedButton(onPressed: on, child: child) : FilledButton(onPressed: on, child: child);
   }
 }
 
-void toast(BuildContext c, String m) => ScaffoldMessenger.of(c)..clearSnackBars()..showSnackBar(SnackBar(content: Text(m)));
+void toast(BuildContext c, String m) => ScaffoldMessenger.of(c)
+  ..clearSnackBars()
+  ..showSnackBar(SnackBar(content: Text(m)));
 
 Future<bool> guard(BuildContext context, Future<void> Function() f) async {
   try {
@@ -348,35 +546,87 @@ Future<bool> guard(BuildContext context, Future<void> Function() f) async {
 }
 
 Future<bool> confirm(BuildContext c, String title, String body, String yes) async =>
-    await showDialog<bool>(context: c, builder: (c) => AlertDialog(title: Text(title), content: Text(body), actions: [
-      TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Retour', 'Back'))),
-      FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(yes)),
-    ])) ?? false;
+    await showDialog<bool>(
+      context: c,
+      builder: (c) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Retour', 'Back'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(yes)),
+        ],
+      ),
+    ) ??
+    false;
 
 /// Avec [initial], le champ est prérempli et peut être vidé : la réponse est alors une chaîne vide.
 Future<String?> askText(BuildContext c, String title, {String? label, String? help, String? initial, required String ok, int max = 200, int lines = 1, bool secret = false}) {
   final t = TextEditingController(text: initial);
-  return showDialog<String>(context: c, builder: (c) => AlertDialog(title: Text(title), content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-    if (help != null) ...[Text(help), const SizedBox(height: 12)],
-    TextField(controller: t, autofocus: true, obscureText: secret, maxLength: max, maxLines: lines, decoration: InputDecoration(labelText: label)),
-  ]), actions: [
-    TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Retour', 'Back'))),
-    FilledButton(onPressed: () => Navigator.pop(c, t.text.trim().isEmpty && initial == null ? null : t.text.trim()), child: Text(ok)),
-  ]));
+  return showDialog<String>(
+    context: c,
+    builder: (c) => AlertDialog(
+      title: Text(title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (help != null) ...[Text(help), const SizedBox(height: 12)],
+          TextField(
+            controller: t,
+            autofocus: true,
+            obscureText: secret,
+            maxLength: max,
+            maxLines: lines,
+            decoration: InputDecoration(labelText: label),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Retour', 'Back'))),
+        FilledButton(onPressed: () => Navigator.pop(c, t.text.trim().isEmpty && initial == null ? null : t.text.trim()), child: Text(ok)),
+      ],
+    ),
+  );
 }
 
-Future<String?> pickCountry(BuildContext context, String? current) => showModalBottomSheet<String>(context: context, useSafeArea: true, isScrollControlled: true, builder: (sheet) {
-  var q = '';
-  return StatefulBuilder(builder: (sheet, set) {
-    final items = countries.entries.where((e) => fold(e.value.$1).contains(q) || fold(e.value.$2).contains(q) || e.key.toLowerCase() == q).toList();
-    return Padding(padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom), child: SizedBox(height: 420, child: Column(children: [
-      Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: TextField(autofocus: true, decoration: InputDecoration(labelText: tr('Chercher un pays', 'Search for a country'), prefixIcon: const Icon(Icons.search)), onChanged: (v) => set(() => q = fold(v)))),
-      Expanded(child: items.isEmpty
-          ? Center(child: Text(tr('Aucun pays trouvé.', 'No country found.')))
-          : ListView(children: [for (final e in items) ListTile(leading: Flag(e.key, size: 22), title: Text(countryName(e.key)), trailing: e.key == current ? const Icon(Icons.check) : null, onTap: () => Navigator.pop(sheet, e.key))])),
-    ])));
-  });
-});
+Future<String?> pickCountry(BuildContext context, String? current) => showModalBottomSheet<String>(
+  context: context,
+  useSafeArea: true,
+  isScrollControlled: true,
+  builder: (sheet) {
+    var q = '';
+    return StatefulBuilder(
+      builder: (sheet, set) {
+        final items = countries.entries.where((e) => fold(e.value.$1).contains(q) || fold(e.value.$2).contains(q) || e.key.toLowerCase() == q).toList();
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
+          child: SizedBox(
+            height: 420,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: TextField(
+                    autofocus: true,
+                    decoration: InputDecoration(labelText: tr('Chercher un pays', 'Search for a country'), prefixIcon: const Icon(Icons.search)),
+                    onChanged: (v) => set(() => q = fold(v)),
+                  ),
+                ),
+                Expanded(
+                  child: items.isEmpty
+                      ? Center(child: Text(tr('Aucun pays trouvé.', 'No country found.')))
+                      : ListView(
+                          children: [for (final e in items) ListTile(leading: Flag(e.key, size: 22), title: Text(countryName(e.key)), trailing: e.key == current ? const Icon(Icons.check) : null, onTap: () => Navigator.pop(sheet, e.key))],
+                        ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  },
+);
 
 Future<void> reportDialog(BuildContext c, WidgetRef ref, String type, String id) async {
   final reason = await askText(c, tr('Signaler', 'Report'), label: tr('Que se passe-t-il ?', 'What is wrong?'), ok: tr('Envoyer', 'Send'), max: 500, lines: 3);
@@ -402,22 +652,56 @@ class OddsTile extends ConsumerWidget {
     final sel = ref.watch(slipProvider.select((s) => s.has(f.id, market)));
     final on = f.open && value != null;
     final cs = Theme.of(context).colorScheme;
-    final fg = sel ? cs.onPrimary : on ? cs.onSurface : context.pv.muted;
+    final fg = sel
+        ? cs.onPrimary
+        : on
+        ? cs.onSurface
+        : context.pv.muted;
     return Semantics(
-      button: true, selected: sel, enabled: on, excludeSemantics: true,
+      button: true,
+      selected: sel,
+      enabled: on,
+      excludeSemantics: true,
       label: '${selectionName(market, f.home, f.away)}, ${on ? factor(value!) : tr('indisponible', 'unavailable')}',
       onTap: on ? () => togglePick(context, ref, f, market, value!) : null,
       child: Material(
-        color: sel ? cs.primary : context.pv.raised, borderRadius: BorderRadius.circular(10),
+        color: sel ? cs.primary : context.pv.raised,
+        borderRadius: BorderRadius.circular(10),
         child: InkWell(
-          borderRadius: BorderRadius.circular(10), onTap: on ? () => togglePick(context, ref, f, market, value!) : null,
+          borderRadius: BorderRadius.circular(10),
+          onTap: on ? () => togglePick(context, ref, f, market, value!) : null,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 50), padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6), alignment: Alignment.center,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Row(mainAxisSize: MainAxisSize.min, children: [if (sel) Padding(padding: const EdgeInsets.only(right: 3), child: Icon(Icons.check, size: 13, color: fg)),
-                Flexible(child: Text(label, style: context.text.bodySmall!.copyWith(color: sel ? fg : context.pv.muted), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis))]),
-              Text(on ? factor(value!) : '–', style: context.text.labelLarge!.copyWith(color: fg, fontFeatures: tabular)),
-            ]),
+            constraints: const BoxConstraints(minHeight: 50),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            alignment: Alignment.center,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (sel)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 3),
+                        child: Icon(Icons.check, size: 13, color: fg),
+                      ),
+                    Flexible(
+                      child: Text(
+                        label,
+                        style: context.text.bodySmall!.copyWith(color: sel ? fg : context.pv.muted),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  on ? factor(value!) : '–',
+                  style: context.text.labelLarge!.copyWith(color: fg, fontFeatures: tabular),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -434,35 +718,84 @@ class MatchCard extends ConsumerWidget {
     f.watchExpiry(ref);
     final t = context.text;
     final played = f.hasScore;
-    Widget team(String n, String? logo, int? s, bool win) => Row(children: [
-      Crest(n, size: 26, logo: logo), const SizedBox(width: 10),
-      Expanded(child: Text(n, style: t.titleSmall!.copyWith(fontSize: 15, fontWeight: win ? FontWeight.w700 : FontWeight.w500), maxLines: 1, overflow: TextOverflow.ellipsis)),
-      if (s != null) Text('$s', style: t.titleLarge!.copyWith(fontFeatures: tabular)),
-    ]);
-    return Card(child: InkWell(
-      onTap: () => context.push('/match/${f.id}'),
-      child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          if (league) Padding(padding: const EdgeInsets.only(right: 6), child: Icon(sportIcon(f.sport), size: 14, color: context.pv.muted)),
-          if (league) Flag(f.country),
-          Expanded(child: Text([if (league) f.competition else if (f.j['round'] != null) tr('Journée ${f.j['round']}', 'Round ${f.j['round']}') else dayLabel(f.kickoff), if (f.matchday != null) tr('Match classé', 'Ranked match')].join(' · '), style: t.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis)),
-          if (f.favorite) Padding(padding: const EdgeInsets.only(right: 6), child: Icon(Icons.star_rounded, size: 16, color: context.pv.gold, semanticLabel: tr('Favori', 'Favourite'))),
-          if (f.status == 'live' && f.fresh) const Padding(padding: EdgeInsets.only(right: 5), child: Icon(Icons.circle, size: 8, color: Color(0xFFE5483C))),
-          Text(showDay && f.status == 'scheduled' ? '${dayLabel(f.kickoff, short: true)} ${f.statusLabel}' : f.statusLabel, style: t.labelMedium!.copyWith(fontFeatures: tabular)),
-        ]),
-        const SizedBox(height: 10),
-        team(f.home, f.homeLogo, f.homeScore, played && f.homeScore! > f.awayScore!), const SizedBox(height: 8),
-        team(f.away, f.awayLogo, f.awayScore, played && f.awayScore! > f.homeScore!),
-        if (odds && f.status == 'scheduled' && f.kickoff.isAfter(DateTime.now())) ...[
-          const SizedBox(height: 12),
-          if (f.odds.isEmpty) Text(tr('Multiplicateurs pas encore publiés', 'Multipliers not published yet'), style: t.bodySmall)
-          else Row(children: [for (final (i, k) in (f.odds.keys.any((k) => k.startsWith('ML')) ? const ['ML:1', 'ML:2'] : const ['1N2:1', '1N2:N', '1N2:2']).indexed) ...[
-            if (i > 0) const SizedBox(width: 8), Expanded(child: OddsTile(f, k, label: k.endsWith('N') ? tr('N', 'X') : k.substring(k.length - 1), value: f.odds[k] as num?))]]),
-        ],
-        if (f.status == 'live' && f.liveDetail.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${f.live!['source'] ?? f.j['source']}, ${f.liveDetail}. ${tr('Score indicatif.', 'Indicative score.')}', style: t.bodySmall)),
-        if (f.pick != null) Padding(padding: const EdgeInsets.only(top: 10), child: PickResult(f.pick!)),
-      ])),
-    ));
+    Widget team(String n, String? logo, int? s, bool win) => Row(
+      children: [
+        Crest(n, size: 26, logo: logo),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            n,
+            style: t.titleSmall!.copyWith(fontSize: 15, fontWeight: win ? FontWeight.w700 : FontWeight.w500),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (s != null) Text('$s', style: t.titleLarge!.copyWith(fontFeatures: tabular)),
+      ],
+    );
+    return Card(
+      child: InkWell(
+        onTap: () => context.push('/match/${f.id}'),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  if (league)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: Icon(sportIcon(f.sport), size: 14, color: context.pv.muted),
+                    ),
+                  if (league) Flag(f.country),
+                  Expanded(
+                    child: Text([if (league) f.competition else if (f.j['round'] != null) tr('Journée ${f.j['round']}', 'Round ${f.j['round']}') else dayLabel(f.kickoff), if (f.matchday != null) tr('Match classé', 'Ranked match')].join(' · '), style: t.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                  if (f.favorite)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: Icon(Icons.star_rounded, size: 16, color: context.pv.gold, semanticLabel: tr('Favori', 'Favourite')),
+                    ),
+                  if (f.status == 'live' && f.fresh)
+                    const Padding(
+                      padding: EdgeInsets.only(right: 5),
+                      child: Icon(Icons.circle, size: 8, color: Color(0xFFE5483C)),
+                    ),
+                  Text(showDay && f.status == 'scheduled' ? '${dayLabel(f.kickoff, short: true)} ${f.statusLabel}' : f.statusLabel, style: t.labelMedium!.copyWith(fontFeatures: tabular)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              team(f.home, f.homeLogo, f.homeScore, played && f.homeScore! > f.awayScore!),
+              const SizedBox(height: 8),
+              team(f.away, f.awayLogo, f.awayScore, played && f.awayScore! > f.homeScore!),
+              if (odds && f.status == 'scheduled' && f.kickoff.isAfter(DateTime.now())) ...[
+                const SizedBox(height: 12),
+                if (f.odds.isEmpty)
+                  Text(tr('Multiplicateurs pas encore publiés', 'Multipliers not published yet'), style: t.bodySmall)
+                else
+                  Row(
+                    children: [
+                      for (final (i, k) in (f.odds.keys.any((k) => k.startsWith('ML')) ? const ['ML:1', 'ML:2'] : const ['1N2:1', '1N2:N', '1N2:2']).indexed) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        Expanded(
+                          child: OddsTile(f, k, label: k.endsWith('N') ? tr('N', 'X') : k.substring(k.length - 1), value: f.odds[k] as num?),
+                        ),
+                      ],
+                    ],
+                  ),
+              ],
+              if (f.status == 'live' && f.liveDetail.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text('${f.live!['source'] ?? f.j['source']}, ${f.liveDetail}. ${tr('Score indicatif.', 'Indicative score.')}', style: t.bodySmall),
+                ),
+              if (f.pick != null) Padding(padding: const EdgeInsets.only(top: 10), child: PickResult(f.pick!)),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -472,12 +805,27 @@ class PickResult extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = pick['points'] as int?;
-    final c = p == null ? context.pv.muted : p > 0 ? context.pv.good : context.pv.muted;
-    return Row(children: [
-      Icon(p == null ? Icons.schedule : p > 0 ? Icons.check_circle : Icons.remove_circle_outline, size: 16, color: c), const SizedBox(width: 6),
-      Expanded(child: Text(tr('Mon score : ${pick['home']} – ${pick['away']}', 'My score: ${pick['home']} – ${pick['away']}'), style: context.text.labelMedium)),
-      if (p != null) Text('$p pts', style: context.text.labelMedium!.copyWith(color: c)),
-    ]);
+    final c = p == null
+        ? context.pv.muted
+        : p > 0
+        ? context.pv.good
+        : context.pv.muted;
+    return Row(
+      children: [
+        Icon(
+          p == null
+              ? Icons.schedule
+              : p > 0
+              ? Icons.check_circle
+              : Icons.remove_circle_outline,
+          size: 16,
+          color: c,
+        ),
+        const SizedBox(width: 6),
+        Expanded(child: Text(tr('Mon score : ${pick['home']} – ${pick['away']}', 'My score: ${pick['home']} – ${pick['away']}'), style: context.text.labelMedium)),
+        if (p != null) Text('$p pts', style: context.text.labelMedium!.copyWith(color: c)),
+      ],
+    );
   }
 }
 
@@ -487,7 +835,14 @@ class LineChart extends StatelessWidget {
   final List<num> values;
   final String label;
   @override
-  Widget build(BuildContext context) => Semantics(label: label, child: SizedBox(height: 120, width: double.infinity, child: CustomPaint(painter: _LinePainter(values, context.pv.accent, context.pv.line))));
+  Widget build(BuildContext context) => Semantics(
+    label: label,
+    child: SizedBox(
+      height: 120,
+      width: double.infinity,
+      child: CustomPaint(painter: _LinePainter(values, context.pv.accent, context.pv.line)),
+    ),
+  );
 }
 
 class _LinePainter extends CustomPainter {
@@ -497,13 +852,24 @@ class _LinePainter extends CustomPainter {
   @override
   void paint(Canvas c, Size s) {
     final g = Paint()..color = grid;
-    for (final y in [0.5, s.height / 2, s.height - .5]) { c.drawLine(Offset(0, y), Offset(s.width, y), g); }
+    for (final y in [0.5, s.height / 2, s.height - .5]) {
+      c.drawLine(Offset(0, y), Offset(s.width, y), g);
+    }
     if (v.isEmpty) return;
     final lo = v.reduce(min), hi = v.reduce(max), span = hi == lo ? 1 : hi - lo;
     Offset at(int i) => Offset(v.length == 1 ? s.width / 2 : 5 + (s.width - 10) * i / (v.length - 1), hi == lo ? s.height / 2 : 6 + (s.height - 12) * (1 - (v[i] - lo) / span));
     final p = Path()..moveTo(at(0).dx, at(0).dy);
-    for (var i = 1; i < v.length; i++) { p.lineTo(at(i).dx, at(i).dy); }
-    c.drawPath(p, Paint()..style = PaintingStyle.stroke..strokeWidth = 2.5..strokeJoin = StrokeJoin.round..color = color);
+    for (var i = 1; i < v.length; i++) {
+      p.lineTo(at(i).dx, at(i).dy);
+    }
+    c.drawPath(
+      p,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..strokeJoin = StrokeJoin.round
+        ..color = color,
+    );
     c.drawCircle(at(v.length - 1), 4.5, Paint()..color = color);
   }
 
