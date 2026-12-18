@@ -273,7 +273,7 @@ class DemoBackend extends Backend {
     _s['weekly'] = key;
     final created = DateTime.tryParse('${me['created_at']}');
     if (created == null || !created.toUtc().isBefore(week) || _balance >= 20000) return;
-    final add = min(100, 20000 - _balance);
+    final add = min(1000, 20000 - _balance);
     if (add > 0) _move('weekly', add, key);
   }
 
@@ -322,7 +322,7 @@ class DemoBackend extends Backend {
           _s['me'] = {'id': 'me', 'pseudo': a['p_pseudo'], 'locale': a['p_locale'], 'country': country, 'city': town.isEmpty ? null : town, 'visibility': 'friends', 'share_activity': false, 'daily_limit': 2000, 'paused_until': null,
             'notif': {'invite': true, 'result': true, 'weekly': true, 'friend': true}, 'fav_competitions': a['p_competitions'], 'created_at': now.toUtc().toIso8601String(),
             'residence_changed_at': now.toUtc().toIso8601String()};
-          _move('welcome', 1000);
+          _move('welcome', 10000);
         }
         return _run('me', const {});
       case 'update_settings':

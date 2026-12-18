@@ -48,11 +48,11 @@ after(async () => {
   await pool.end();
 });
 
-test("AC01 inscription : 1 000 VC une seule fois, mineur refusé", async () => {
+test("AC01 inscription : 10 000 VC une seule fois, mineur refusé", async () => {
   const u = await player("VibeFan");
   const again = await call("register", { p_pseudo: "VibeFan2", p_birthdate: "1990-01-01", p_locale: "fr", p_country: "CM", p_rules_version: "1" }, as(u));
   assert.equal(again.pseudo, "VibeFan");
-  assert.equal(again.balance, 1000);
+  assert.equal(again.balance, 10000);
   assert.equal(again.xp, 50);
   const [{ id }] = await q("insert into auth.users (email) values ('mineur@example.test') returning id");
   const reg = (p: string, b: string) => call("register", { p_pseudo: p, p_birthdate: b, p_locale: "fr", p_country: "CM", p_rules_version: "1" }, as(id));
@@ -60,13 +60,13 @@ test("AC01 inscription : 1 000 VC une seule fois, mineur refusé", async () => {
   await fails(reg("vibefan", "1990-01-01"), "PSEUDO_TAKEN");
 });
 
-test("AC02 ticket simple : 500 à 2,10 donne 1 550", async () => {
+test("AC02 ticket simple : 500 à 2,10 donne 10 550", async () => {
   const u = await player(); const f = await fixture();
   const t = await bet(u, 500, [sel(f)]);
   assert.equal(t.potential, 1050);
-  assert.equal(await balance(u), 500);
+  assert.equal(await balance(u), 9500);
   await finish(f.id, 2, 1);
-  assert.equal(await balance(u), 1550);
+  assert.equal(await balance(u), 10550);
 });
 
 test("calculs du cahier : combinés réussi, annulé partiel, échec", async () => {
@@ -78,12 +78,13 @@ test("calculs du cahier : combinés réussi, annulé partiel, échec", async () 
     assert.equal((await call("my_tickets", {}, as(u)))[0].status, "pending");
     if (r2 === "void") { await q("update app.fixtures set status = 'cancelled', result_version = 1 where id = $1", [b.id]); await q("select app.tick()"); }
     else await finish(b.id, r2 === "won" ? 1 : 0, r2 === "won" ? 0 : 1);
-    assert.equal(await balance(u), 800 + expected);
+    assert.equal(await balance(u), 9800 + expected);
   }
 });
 
 test("AC03 concurrence : un seul ticket de 800 avec 1 000 VC", async () => {
   const u = await player(); const f = await fixture();
+  await q("select app.credit($1, -9000, 'manual', null, $2)", [u, "test:" + u]);
   const r = await Promise.allSettled([bet(u, 800, [sel(f)]), bet(u, 800, [sel(f)])]);
   assert.equal(r.filter((x) => x.status === "fulfilled").length, 1);
   assert.equal(await balance(u), 200);
@@ -99,14 +100,14 @@ test("AC04 clôture, match suspendu et données périmées : aucun débit", asyn
   await q("update app.rounds set synced_at = now() - interval '14 hours' where competition_id = 1 and round = 1");
   await fails(bet(u, 500, [sel(s)]), "DATA_STALE");
   await q("update app.rounds set synced_at = now()");
-  assert.equal(await balance(u), 1000);
+  assert.equal(await balance(u), 10000);
 });
 
 test("AC05 retry : reçu identique, payload différent refusé", async () => {
   const u = await player(); const f = await fixture(); const key = randomUUID();
   const a = await bet(u, 300, [sel(f)], key), b = await bet(u, 300, [sel(f)], key);
   assert.deepEqual(a, b);
-  assert.equal(await balance(u), 700);
+  assert.equal(await balance(u), 9700);
   await fails(bet(u, 400, [sel(f)], key), "IDEMPOTENCY_CONFLICT");
 });
 
@@ -135,7 +136,7 @@ test("AC06 correction : quatre yeux, écriture compensatoire, rejeu sans doublon
   await bet(u, 500, [sel(f)]);
   await call("put_pick", { p_fixture: f.id, p_home: 2, p_away: 1 }, as(u));
   await finish(f.id, 2, 1);
-  assert.equal(await balance(u), 1550);
+  assert.equal(await balance(u), 10550);
   assert.equal((await call("me", {}, as(u))).xp, 80);
   const op = await player(), val = await player();
   await q("insert into app.staff values ($1, 'operator'), ($2, 'validator')", [op, val]);
@@ -146,9 +147,9 @@ test("AC06 correction : quatre yeux, écriture compensatoire, rejeu sans doublon
   await fails(call("admin_decide", { p_id: id, p_approve: true }, as(op, "aal2")), "FORBIDDEN");
   await call("admin_decide", { p_id: id, p_approve: true }, as(val, "aal2"));
   await q("select app.tick()"); await q("select app.settle_fixture($1)", [f.id]);
-  assert.equal(await balance(u), 500);
+  assert.equal(await balance(u), 9500);
   assert.equal((await call("me", {}, as(u))).xp, 50);
-  assert.deepEqual((await q("select delta from app.ledger where user_id = $1 order by id", [u])).map((x) => x.delta), [1000, -500, 1050, -1050]);
+  assert.deepEqual((await q("select delta from app.ledger where user_id = $1 order by id", [u])).map((x) => x.delta), [10000, -500, 1050, -1050]);
   assert.equal((await call("my_tickets", {}, as(u)))[0].corrected, true);
   await assert.rejects(q("update app.ledger set delta = 1 where user_id = $1", [u]), /immuable/);
 });
@@ -226,10 +227,10 @@ test("AC12 fournisseur : rien d'inventé, score changé en revue, report rembour
   await call("worker_ingest", ev({}), "service"); await call("worker_tick", {}, "service");
   assert.equal((await call("my_tickets", {}, as(u)))[0].status, "pending");
   await call("worker_ingest", ev({ home_score: 2, away_score: 0 }), "service"); await call("worker_tick", {}, "service");
-  assert.equal(await balance(u), 1550);
+  assert.equal(await balance(u), 10550);
   for (let i = 0; i < 2; i++) await call("worker_ingest", ev({ home_score: 0, away_score: 0 }), "service");
   await call("worker_tick", {}, "service");
-  assert.equal(await balance(u), 1550);
+  assert.equal(await balance(u), 10550);
   assert.equal((await q("select 1 from app.change_requests where payload ->> 'fixture' = $1", [f.id])).length, 1);
 
   const g = await fixture(); await bet(u, 400, [sel(g)]);
@@ -237,25 +238,25 @@ test("AC12 fournisseur : rien d'inventé, score changé en revue, report rembour
   const later = new Date(Date.now() + 5 * 864e5).toISOString();
   const mv = { p: { ...base, events: [{ id: g.provider, home: { id: t.h, name: "L" }, away: { id: t.a, name: "A" }, kickoff: later, status: "scheduled", home_score: null, away_score: null }] } };
   await call("worker_ingest", mv, "service"); await call("worker_ingest", mv, "service"); await call("worker_tick", {}, "service");
-  assert.equal(await balance(u), 1550);
+  assert.equal(await balance(u), 10550);
   assert.equal((await call("my_tickets", {}, as(u)))[0].status, "void");
   assert.equal((await q("select status from app.fixtures where id = $1", [g.id]))[0].status, "scheduled");
 });
 
-test("recharge hebdomadaire : 100 VC le lundi, une fois, plafonnée à 20 000", async () => {
+test("recharge hebdomadaire : 1 000 VC le lundi, une fois, plafonnée à 20 000", async () => {
   const [a, b, fresh] = [await player(), await player(), await player()];
   await q("update app.profiles set created_at = now() - interval '8 days' where id in ($1, $2)", [a, b]);
-  await q("select app.credit($1, 18950, 'manual', null, $2)", [b, "t2:" + b]);
+  await q("select app.credit($1, 9600, 'manual', null, $2)", [b, "t2:" + b]);
   await q("delete from app.jobs"); await q("select app.tick()"); await q("select app.tick()");
-  assert.equal(await balance(a), 1100);
+  assert.equal(await balance(a), 11000);
   assert.equal(await balance(b), 20000);
-  assert.equal(await balance(fresh), 1000);
+  assert.equal(await balance(fresh), 10000);
 });
 
 test("XP : niveau, grade, plafond quotidien", async () => {
   const u = await player();
   await q("select app.give_xp($1, 950, 'trophy', 'x', $2)", [u, "x:" + u]); // 50 -> 1000 : niveaux 2 à 5, Bronze
-  assert.equal(await balance(u), 1000 + 400 + 250);
+  assert.equal(await balance(u), 10000 + 400 + 250);
   for (let i = 0; i < 6; i++) { const f = await fixture(undefined, true); await call("put_pick", { p_fixture: f.id, p_home: 1, p_away: 0 }, as(u)); await finish(f.id, 3, 0); }
   assert.equal((await call("me", {}, as(u))).xp, 1100);
 });
@@ -382,18 +383,18 @@ test("direct : rapprochement, affichage, contradiction suspendue, quotas et droi
   await q("update app.scores set observed_at = now() - interval '10 minutes' where fixture_id = $1", [f.id]);
   assert.equal((await call("get_fixture", { p_id: f.id }, as(u))).live.fresh, false);
   await q("select app.tick()");
-  assert.equal(await balance(u), 500); // un score en direct ne règle rien
+  assert.equal(await balance(u), 9500); // un score en direct ne règle rien
   // Deux finales différentes : règlement suspendu, demande ouverte.
   await q("insert into app.scores values ($1, 'thesportsdb', 'finished', 2, 2, null, now())", [f.id]);
   await obs({ status: "finished", home_score: 1, away_score: 0 });
   await q("select app.tick()");
-  assert.equal(await balance(u), 500);
+  assert.equal(await balance(u), 9500);
   assert.equal((await q("select review from app.fixtures where id = $1", [f.id]))[0].review, "Sources contradictoires");
   // Accord entre sources : règlement unique.
   await q("update app.scores set home = 1, away = 0 where fixture_id = $1 and provider = 'thesportsdb'", [f.id]);
   await obs({ status: "finished", home_score: 1, away_score: 0 }); await obs({ status: "finished", home_score: 1, away_score: 0 });
   await q("select app.tick()");
-  assert.equal(await balance(u), 1550);
+  assert.equal(await balance(u), 10550);
 
   const use = (kind: string) => call("worker_quota", { p_provider: "api-football", p_use: kind }, "service");
   assert.equal(await use("live"), true);
@@ -489,7 +490,7 @@ test("back-office : joueurs et ligues", async () => {
   await fails(call("toggle_favorite", { p_fixture: randomUUID() }, as(u)), "SUSPENDED");
   assert.equal((await call("admin_players", { p_filter: "suspended" }, mod)).rows.some((x: { id: string }) => x.id === u), true);
   await fails(call("admin_set_user_status", { p_user: boss.sub, p_status: "suspended", p_reason: "test" }, mod), "FORBIDDEN");
-  assert.equal((await call("admin_player", { p_user: u }, mod)).ledger[0].delta, 1000);
+  assert.equal((await call("admin_player", { p_user: u }, mod)).ledger[0].delta, 10000);
   await fails(call("admin_delete_player", { p_user: u, p_pseudo: n, p_reason: "Demande écrite" }, mod), "FORBIDDEN");
   await fails(call("admin_delete_player", { p_user: u, p_pseudo: "autre", p_reason: "Demande écrite" }, boss), "INVALID_CONFIRMATION");
   await call("admin_delete_player", { p_user: u, p_pseudo: n, p_reason: "Demande écrite" }, boss);
@@ -567,8 +568,8 @@ test("résidence : pays ISO, classements, délai, coupes de zone, calendrier ide
   const wallet = await player("CoinsStay");
   const g = await fixture();
   await bet(wallet, 100, [sel(g)]);
-  assert.equal(await balance(wallet), 900);
-  await q("select app.credit($1, -900, 'manual', null, $2)", [wallet, "drain:" + wallet]);
+  assert.equal(await balance(wallet), 9900);
+  await q("select app.credit($1, -9900, 'manual', null, $2)", [wallet, "drain:" + wallet]);
   assert.equal(await balance(wallet), 0);
   await fails(bet(wallet, 100, [sel(g)]), "INSUFFICIENT_COINS");
   assert.equal((await call("me", {}, as(wallet))).balance, 0);

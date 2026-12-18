@@ -21,9 +21,9 @@ String topUpHint(Json? me) {
     return tr('Pas de recharge tant que le solde est à 20 000 VC ou plus. Prochaine échéance : $when.', 'No top-up while the balance is 20,000 VC or more. Next date: $when.');
   }
   if (created != null && !created.isBefore(week)) {
-    return tr('Compte créé cette semaine : première recharge le $when, 100 VC, sans dépasser 20 000. Rien n’est versé les autres jours.', 'Account created this week: first top-up on $when, 100 VC, capped at 20,000. Nothing is paid on the other days.');
+    return tr('Compte créé cette semaine : première recharge le $when, 1 000 VC, sans dépasser 20 000. Rien n’est versé les autres jours.', 'Account created this week: first top-up on $when, 1,000 VC, capped at 20,000. Nothing is paid on the other days.');
   }
-  return tr('Recharge de 100 VC le $when, sans dépasser 20 000. Rien n’est versé les autres jours. Un solde entre 19 901 et 19 999 reçoit seulement ce qui manque.', 'Top-up of 100 VC on $when, capped at 20,000. Nothing is paid on the other days. A balance between 19,901 and 19,999 only receives what is missing.');
+  return tr('Recharge de 1 000 VC le $when, sans dépasser 20 000. Rien n’est versé les autres jours. Un solde entre 19 001 et 19 999 reçoit seulement ce qui manque.', 'Top-up of 1,000 VC on $when, capped at 20,000. Nothing is paid on the other days. A balance between 19,001 and 19,999 only receives what is missing.');
 }
 
 class HistoryPage extends ConsumerWidget {
