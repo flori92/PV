@@ -154,6 +154,27 @@ void main() {
     expect(api.calls.any((call) => call.$1 == 'my_stats' && call.$2['p_days'] == 365), isTrue);
   });
 
+  testWidgets('VibeAI compare uniquement des données sourcées et passées', (t) async {
+    final api = await boot(t);
+    ProviderScope.containerOf(t.element(find.byType(PredVibeApp))).read(routerProvider).push('/vibe-ai');
+    await settle(t);
+
+    expect(find.text('Comparer deux équipes'), findsOneWidget);
+    expect(find.textContaining('Pas d’IA générative'), findsOneWidget);
+    await t.tap(find.byType(DropdownButtonFormField<int>).at(0));
+    await settle(t);
+    await t.tap(find.text('Lions du Littoral · Football').last);
+    await settle(t);
+    await t.tap(find.byType(DropdownButtonFormField<int>).at(1));
+    await settle(t);
+    await t.tap(find.text('Aigles de Mfoundi · Football').last);
+    await settle(t);
+
+    expect(api.calls.any((call) => call.$1 == 'vibeai_compare'), isTrue);
+    expect(find.text('Confrontations directes'), findsOneWidget);
+    expect(find.textContaining('Résultats fictifs de démonstration'), findsWidgets);
+  });
+
   setUpAll(() async {
     await initializeDateFormatting();
     for (final (f, p) in [('Inter', 'Inter'), ('Montserrat', 'Montserrat')]) {
@@ -509,7 +530,7 @@ void main() {
         ],
       });
       final container = ProviderScope.containerOf(t.element(find.byType(PredVibeApp)));
-      for (final path in ['/home', '/matches', '/squads', '/history', '/history?tab=2', '/profile', '/match/${f.id}', '/rank', '/squad/${s['id']}', '/create-squad', '/stats', '/player-card', '/quiz', '/wrapped', '/cosmetics', '/trends', '/friends', '/notifications', '/settings', '/legal/rules', '/legal/sources']) {
+      for (final path in ['/home', '/matches', '/squads', '/history', '/history?tab=2', '/profile', '/match/${f.id}', '/rank', '/division', '/hall-of-fame', '/vibe-ai', '/squad/${s['id']}', '/create-squad', '/stats', '/player-card', '/quiz', '/wrapped', '/cosmetics', '/trends', '/friends', '/notifications', '/settings', '/legal/rules', '/legal/sources']) {
         container.read(routerProvider).go(path);
         await settle(t);
         expect(t.takeException(), isNull, reason: path);

@@ -37,7 +37,7 @@ Logos des clubs : affichés par défaut, coupés par un interrupteur du back-off
 
 Déjà présents avant ce lot : bannières/carrousel dynamique, prédictions et VC, ligues privées/publiques et classements, duels, communautés VibeSquad, trophées et statistiques.
 
-Ajouts livrés dans le code :
+Fonctions V2 déployées sur les trois sites Cloudflare Pages le 18/12/2026 :
 
 - Carte joueur exportée en PNG et partageable à la demande. Elle ne contient ni solde, ni identifiant de compte, ni ville.
 - VibeQuiz hebdomadaire : cinq questions tirées d'une banque bilingue de 25, une tentative par joueur et par semaine UTC, correction et classement calculés côté serveur. Aucun VC, achat ou avantage de jeu.
@@ -46,9 +46,16 @@ Ajouts livrés dans le code :
 - Palmarès personnel : les rangs, points et divisions des saisons clôturées sont consultables depuis VibeRank.
 - Tendances VibeRank anonymisées : pronostics agrégés uniquement des joueurs ayant activé le partage, avec un seuil minimal de 10 participants.
 
-À compléter : divisions actives avec promotion/rétrogradation, Hall of Fame public, Fantasy et VibeAI. Les fonctions VibeLive restent limitées aux données de scores fournies et à l'actualisation à l'écran. Fantasy, IA et enrichissement du direct ne doivent pas inventer de statistiques : ils nécessitent des sources validées et des droits adaptés.
+Ajouts V2 préparés dans le dépôt, en attente de publication :
 
-Les migrations du VibeQuiz, de la boutique cosmétique et des tendances sont locales; elles ne sont pas appliquées à Supabase en production.
+- Divisions actives à huit niveaux (Rookie à Legend), avec promotion/rétrogradation indicative après au moins 100 joueurs éligibles. Les VC n'influencent pas le rang.
+- Hall of Fame global des champions, réservé aux profils publics ayant activé le partage. Les filtres pays, continent, sport et club, ainsi que les records de précision, restent à construire.
+- VibeAI MVP déterministe : comparaison des résultats passés provenant uniquement de fournisseurs approuvés et analyse personnelle VibeRank. Aucun modèle génératif, pronostic futur ni conseil de mise.
+
+Fantasy et enrichissement de VibeLive restent bloqués tant qu'une source de statistiques joueurs, compositions et événements n'a pas des droits de redistribution adaptés. L'application n'invente aucune donnée.
+
+Les migrations du VibeQuiz, de la boutique cosmétique et des tendances sont appliquées sur Supabase PredVibe en production (versions `20261218180000` à `20261218200000`).
+Les migrations des divisions et VibeAI (`20261218210000` et `20261218220000`) sont validées localement, mais ne sont pas encore appliquées en production. Ne pas publier la nouvelle interface web avant leur application.
 
 ## Recette
 

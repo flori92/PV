@@ -194,6 +194,21 @@ class _RankPageState extends ConsumerState<RankPage> {
           children: [
             PageList(
               children: [
+                Read(query('my_division'), (context, data) {
+                  if (data == null) return const SizedBox.shrink();
+                  final division = data as Json;
+                  return Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.shield_outlined),
+                      title: Text(tr('Division ${division['tier']}', '${division['tier']} division')),
+                      subtitle: Text(division['rank'] == null
+                          ? tr('Commence ta saison VibeRank', 'Start your VibeRank season')
+                          : tr('${ordinal(division['rank'] as int)} · ${division['points']} points', '${ordinal(division['rank'] as int)} · ${division['points']} points')),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/division'),
+                    ),
+                  );
+                }),
                 Read(query('season'), (context, d) {
                   if (d == null) return EmptyState(Icons.emoji_events_outlined, tr('Pas de saison en cours', 'No season running'), tr('La prochaine commence lundi.', 'The next one starts on Monday.'));
                   final s = d as Json, all = fixtures(s['fixtures']), now = s['matchday'] as int, days = {now, ...all.map((f) => f.matchday!)}.toList()..sort();

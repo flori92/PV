@@ -1,6 +1,6 @@
 # PredVibe · Revue de sécurité du 18 décembre 2026
 
-Le point de départ est la révision `0ae0f43`. Les contrôles PostgreSQL et la protection contre les mots de passe compromis sont actifs dans PredVibe sur Supabase. Les changements Flutter, web et CI restent dans le dépôt local.
+Le point de départ est la révision `0ae0f43`. Les contrôles PostgreSQL et la protection contre les mots de passe compromis sont actifs dans PredVibe sur Supabase. La vérification complémentaire distingue les protections actives des contrôles restant à effectuer.
 
 ## Skills et agents utilisés
 
@@ -32,7 +32,7 @@ Correctifs issus de la revue du 18/12 : migration `20261218120100_harden_access.
 
 Les migrations `20261218094821_harden_access` et `20261218095430_staff_sessions` sont appliquées sur PostgreSQL 17.12. La première fixe les chemins de recherche, restreint les fonctions privées et protège les invitations, les tickets et la ville des joueurs. Une invitation valide restait en attente au contrôle. La seconde lie les droits du back-office au compte, au niveau de double authentification et à la session Supabase.
 
-| Vérification après migration | Résultat |
+| Vérification après les deux premières migrations | Résultat initial |
 |---|---|
 | Chemins de recherche non fixés | 0, contre 11 initialement |
 | Tables applicatives sous RLS | 43 sur 43 |
@@ -46,7 +46,13 @@ Les migrations `20261218094821_harden_access` et `20261218095430_staff_sessions`
 
 La [protection des mots de passe compromis](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection) est activée pour les inscriptions et les changements de mot de passe. Le contrôle Supabase ne remonte plus cette alerte. Les mots de passe existants n’ont pas été réinitialisés.
 
-La seule catégorie d’avertissement restante concerne [87 fonctions à privilèges élevés accessibles au rôle authentifié](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable). Ces appels constituent l’interface du jeu et de l’administration. Les 38 opérations administratives passent par le contrôle de rôle, de session et de MFA. Les deux points d’entrée des bulletins et du prochain calendrier délèguent à d’autres fonctions contrôlées. La présence d’un contrôle dans le code ne garantit pas à elle seule la couverture de toutes les autorisations métier. Maintenir des tests par rôle et par propriétaire de données.
+## Vérification complémentaire du 18 décembre
+
+L’historique de production contient les migrations `20261218101206` et `20261218132000`. Au contrôle, aucune fonction publique exécutée avec les droits de son propriétaire n’est accessible à `anon` ou `authenticated`. L’analyse Supabase a terminé sans avertissement ni alerte critique. Les [87 avertissements initiaux](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable) ont disparu. Le schéma interne `predvibe_rpc` garde les implémentations privilégiées. Le rôle `authenticated` n’a pas le droit d’utiliser ce schéma directement. Maintenir les tests par rôle, session et propriétaire des données à chaque ajout de fonction.
+
+Supabase Auth limite désormais chaque adresse IP à 24 demandes d’inscription ou de connexion et à 20 vérifications de codes ou liens par période de cinq minutes. Le seuil de renouvellement des sessions reste à 150. Suivre les refus HTTP 429, notamment sur les réseaux mobiles où plusieurs utilisateurs peuvent partager une adresse IP. Les quotas applicatifs de `app.rpc_limits` couvrent les actions prévues par les migrations. Une transaction annulée ne consomme pas le quota. Le CAPTCHA reste désactivé tant que les différents clients ne fournissent pas tous un jeton valide.
+
+Les réponses des trois sites Cloudflare Pages (vitrine, application, administration) contiennent les en-têtes CSP, Permissions-Policy et X-Frame-Options DENY. La CSP de l’application et de l’administration restreint notamment les cadres parents et les formulaires. Elle ne limite pas toutes les sources de scripts. L’APK local contrôlé porte une signature Android Debug. Réserver cet APK aux essais et vérifier la signature de production sur le prochain binaire avant diffusion.
 
 Les [43 tables avec RLS sans politique](https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy) sont privées et utilisées par les RPC. Ne pas ajouter de politique permissive pour faire disparaître cette information.
 
@@ -54,7 +60,7 @@ Les [43 tables avec RLS sans politique](https://supabase.com/docs/guides/databas
 
 Supabase a attribué aux deux migrations des heures UTC antérieures à celles de deux scripts déjà installés. Pour reconstruire une base vide dans l’ordre des noms de fichiers, le script local `20261218120100_harden_access.sql` rejoue les protections dépendant du module des invitations et des bannières après sa création. Il remplace ces fonctions à chaque passage : il n’y a plus de sortie anticipée. L’historique distant a été conservé.
 
-Avant de publier le client et les sites, valider la CI PostgreSQL 17 et les scripts Bash, puis vérifier les en-têtes Cloudflare et les parcours de connexion sur appareil réel. Aucune déconnexion générale n’a été déclenchée.
+Avant chaque livraison, valider la CI PostgreSQL 17 et les scripts Bash, puis vérifier les en-têtes Cloudflare et les parcours de connexion sur appareil réel. Aucune déconnexion générale n’a été déclenchée.
 
 ## Méthode et limites
 

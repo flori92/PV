@@ -13,6 +13,7 @@ import 'core/theme.dart';
 import 'core/widgets.dart';
 import 'features/auth.dart';
 import 'features/cosmetic_shop.dart';
+import 'features/divisions.dart';
 import 'features/history.dart';
 import 'features/home.dart';
 import 'features/legal.dart';
@@ -24,6 +25,7 @@ import 'features/settings.dart';
 import 'features/squads.dart';
 import 'features/ticket.dart';
 import 'features/trends.dart';
+import 'features/vibe_ai.dart';
 import 'features/vibe_quiz.dart';
 import 'features/vibe_wrapped.dart';
 
@@ -117,6 +119,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/match/:id', builder: (_, s) => MatchPage(s.pathParameters['id']!)),
       GoRoute(path: '/rank', builder: (_, _) => const RankPage()),
+      GoRoute(path: '/division', builder: (_, _) => const DivisionPage()),
+      GoRoute(path: '/hall-of-fame', builder: (_, _) => const HallOfFamePage()),
       GoRoute(path: '/squad/:id', builder: (_, s) => SquadPage(s.pathParameters['id']!)),
       GoRoute(path: '/create-squad', builder: (_, _) => const CreateSquadPage()),
       GoRoute(path: '/stats', builder: (_, _) => const StatsPage()),
@@ -125,6 +129,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/wrapped', builder: (_, _) => const VibeWrappedPage()),
       GoRoute(path: '/cosmetics', builder: (_, _) => const CosmeticShopPage()),
       GoRoute(path: '/trends', builder: (_, _) => const TrendsPage()),
+      GoRoute(path: '/vibe-ai', builder: (_, _) => const VibeAIPage()),
       GoRoute(path: '/friends', builder: (_, _) => const FriendsPage()),
       GoRoute(path: '/notifications', builder: (_, _) => const NotificationsPage()),
       GoRoute(

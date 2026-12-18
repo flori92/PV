@@ -573,6 +573,80 @@ class DemoBackend extends Backend {
       case 'season':
         final md = 1 + (_index(_week) ~/ 7) % 8;
         return {'id': 1, 'matchday': md, 'starts_at': _week.subtract(Duration(days: 7 * (md - 1))).toUtc().toIso8601String(), 'ends_at': _week.add(Duration(days: 7 * (9 - md))).toUtc().toIso8601String(), 'me': _scored.isEmpty ? null : _board(false).firstWhere((r) => r['me'] == true), 'past': <dynamic>[], 'fixtures': _range(_week, _week.add(const Duration(days: 14))).where((f) => f['matchday'] != null).toList()};
+      case 'my_division':
+        final me = _s['me'] as Json;
+        final scored = _scored.length;
+        final points = _scored.fold<int>(0, (total, fixture) => total + ((fixture['pick'] as Json)['points'] as int));
+        return {
+          'season': 1,
+          'tier': 'Bronze',
+          'rank': scored == 0 ? null : 1,
+          'players': 1,
+          'points': scored == 0 ? null : points,
+          'played': scored == 0 ? null : scored,
+          'eligible': scored >= 10,
+          'eligible_players': 0,
+          'projected_tier': null,
+          'movement': 'pending',
+          'board': [
+            if (scored > 0) {
+              'user': {'pseudo': me['pseudo'], 'level': me['level'] ?? 1, 'grade': me['grade'] ?? 'Rookie', 'cosmetic': 'classic'},
+              'rank': 1,
+              'points': points,
+              'played': scored,
+              'me': true,
+            },
+          ],
+        };
+      case 'hall_of_fame':
+        return <dynamic>[];
+      case 'vibeai_player':
+        final bySport = <String, List<int>>{};
+        for (final fixture in _scored) {
+          final sport = fixture['sport'] as String? ?? 'football';
+          final points = (fixture['pick'] as Json)['points'] as int;
+          bySport.putIfAbsent(sport, () => []).add(points);
+        }
+        final picks = bySport.values.expand((values) => values).toList();
+        return {
+          'days': 365,
+          'picks': {
+            'played': picks.length,
+            'hits': picks.where((points) => points > 0).length,
+            'exacts': picks.where((points) => points == 5).length,
+            'points': picks.fold<int>(0, (total, points) => total + points),
+          },
+          'sports': [
+            for (final entry in bySport.entries)
+              {
+                'sport': entry.key,
+                'name_fr': entry.key,
+                'name_en': entry.key,
+                'played': entry.value.length,
+                'hits': entry.value.where((points) => points > 0).length,
+                'exacts': entry.value.where((points) => points == 5).length,
+                'points': entry.value.fold<int>(0, (total, points) => total + points),
+                'qualified': entry.value.length >= 10,
+              },
+          ],
+        };
+      case 'vibeai_teams':
+        return [
+          {'id': 1, 'name': 'Lions du Littoral', 'sport': 'football', 'sport_fr': 'Football', 'sport_en': 'Football', 'played': 12, 'last_match': now.subtract(const Duration(days: 2)).toUtc().toIso8601String(), 'source': 'Résultats fictifs de démonstration'},
+          {'id': 2, 'name': 'Aigles de Mfoundi', 'sport': 'football', 'sport_fr': 'Football', 'sport_en': 'Football', 'played': 11, 'last_match': now.subtract(const Duration(days: 1)).toUtc().toIso8601String(), 'source': 'Résultats fictifs de démonstration'},
+        ];
+      case 'vibeai_compare':
+        final kickoff = now.subtract(const Duration(days: 20)).toUtc().toIso8601String();
+        return {
+          'days': a['p_days'],
+          'home': {'id': a['p_home'], 'name': 'Lions du Littoral', 'sport': 'football', 'played': 12, 'wins': 7, 'draws': 2, 'losses': 3, 'average_scored': 1.75, 'average_conceded': 1.0, 'form': 'WWDLW', 'sources': 'Résultats fictifs de démonstration', 'as_of': kickoff},
+          'away': {'id': a['p_away'], 'name': 'Aigles de Mfoundi', 'sport': 'football', 'played': 11, 'wins': 5, 'draws': 3, 'losses': 3, 'average_scored': 1.45, 'average_conceded': 1.2, 'form': 'DWLWW', 'sources': 'Résultats fictifs de démonstration', 'as_of': kickoff},
+          'head_to_head': [
+            {'kickoff': kickoff, 'home': 'Lions du Littoral', 'away': 'Aigles de Mfoundi', 'home_score': 2, 'away_score': 1, 'source': 'Données fictives'},
+          ],
+          'sources': ['Résultats fictifs de démonstration'],
+          'as_of': kickoff,
+        };
       case 'leaderboard':
         final scope = '${a['p_scope'] ?? 'global'}';
         if (!const {'global', 'friends', 'country', 'city', 'continent'}.contains(scope)) throw const ApiError('INVALID_INPUT');

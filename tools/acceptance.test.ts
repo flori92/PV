@@ -859,6 +859,86 @@ test("palmarès VibeRank : les résultats clôturés ne révèlent que le joueur
   assert.deepEqual(season.past, [{ season: seasonId, rank: 2, points: 41, tier: "Gold" }]);
 });
 
+test("divisions : classement par tier, projection prudente et respect des identifiants", async () => {
+  const [active] = await q("select id from app.seasons where now() >= starts_at and now() < ends_at limit 1");
+  const [closed] = await q("select id from app.seasons where closed_at is not null order by closed_at desc limit 1");
+  const users = await Promise.all([player("DivFan"), player("DivPeer"), player("DivOther")]);
+  await q("update app.profiles set visibility = 'public', share_activity = true where id = any($1::uuid[])", [users]);
+  await q(
+    "insert into app.season_ranks (season_id,user_id,rank,points,exacts,tier) values ($1,$2,1,80,5,'Silver'),($1,$3,2,70,4,'Silver'),($1,$4,3,60,3,'Gold')",
+    [closed.id, ...users],
+  );
+  const f = await fixture();
+  await q("insert into app.ranked_fixtures (fixture_id,season_id,matchday) values ($1,$2,1)", [f.id, active.id]);
+  for (const [index, points] of [10, 5, 3].entries()) {
+    await q("insert into app.picks (user_id,fixture_id,home,away,points,hit,exact) values ($1,$2,1,0,$3,$4,$5)", [
+      users[index], f.id, points, points > 0, points === 10,
+    ]);
+  }
+  const division = await call("my_division", {}, as(users[0]));
+  assert.equal(division.tier, "Silver");
+  assert.equal(division.rank, 1);
+  assert.equal(division.players, 2);
+  assert.equal(division.projected_tier, null);
+  assert.deepEqual(division.board.map((row: { user: { pseudo: string } }) => row.user.pseudo).sort(), ["DivFan", "DivPeer"]);
+  for (const user of users) assert.equal(JSON.stringify(division).includes(user), false);
+  const idle = await player("DivIdle");
+  const idleDivision = await call("my_division", {}, as(idle));
+  assert.equal(idleDivision.rank, null);
+  assert.equal(idleDivision.tier, "Rookie");
+
+  const hall = await call("hall_of_fame", {}, as(users[2]));
+  assert.ok(hall.some((row: { pseudo: string }) => row.pseudo === "DivFan"));
+  assert.ok(!hall.some((row: { pseudo: string }) => row.pseudo === "DivOther"));
+  assert.equal(JSON.stringify(hall).includes(users[0]), false);
+  assert.equal(JSON.stringify(hall).includes(users[2]), false);
+});
+
+test("VibeAI : comparaison déterministe, sources approuvées et spécialités à partir de 10 scores", async () => {
+  const u = await player("AIAnalyst");
+  const [{ id: seasonId }] = await q("select id from app.seasons where now() >= starts_at and now() < ends_at limit 1");
+  const [{ id: home }] = await q(
+    "insert into app.teams (source,source_id,name) values ('openligadb',$1,'VibeAI Home') returning id",
+    [`vibeai-home-${seq}`],
+  );
+  const [{ id: away }] = await q(
+    "insert into app.teams (source,source_id,name) values ('openligadb',$1,'VibeAI Away') returning id",
+    [`vibeai-away-${seq}`],
+  );
+  const results = [[2, 0], [1, 1], [0, 2]];
+  for (const [index, [homeScore, awayScore]] of results.entries()) {
+    const [{ id }] = await q(
+      `insert into app.fixtures
+         (competition_id,season,round,provider_id,source,home_id,away_id,kickoff,status,home_score,away_score,result_version,settled_version)
+       values (1,'2026-27',$1,$2,'openligadb',$3,$4,now()-$5::interval,'finished',$6,$7,1,1) returning id`,
+      [index + 1, `vibeai-test-${seq}-${index}`, home, away, `${10 * (index + 1)} days`, homeScore, awayScore],
+    );
+    await q("insert into app.ranked_fixtures (fixture_id,season_id,matchday) values ($1,$2,$3)", [id, seasonId, index + 1]);
+    const points = [5, 3, 0][index];
+    await q(
+      "insert into app.picks (user_id,fixture_id,home,away,points,hit,exact) values ($1,$2,1,0,$3,$4,$5)",
+      [u, id, points, points > 0, points === 5],
+    );
+  }
+
+  const teams = await call("vibeai_teams", {}, as(u));
+  assert.deepEqual(teams.map((team: { id: number }) => team.id).sort(), [home, away].sort());
+  const comparison = await call("vibeai_compare", { p_home: home, p_away: away }, as(u));
+  assert.deepEqual(
+    [comparison.home.played, comparison.home.wins, comparison.home.draws, comparison.home.losses],
+    [3, 1, 1, 1],
+  );
+  assert.equal(comparison.head_to_head.length, 3);
+  assert.deepEqual(comparison.sources, ["OpenLigaDB (ODbL 1.0)"]);
+  const personal = await call("vibeai_player", {}, as(u));
+  assert.deepEqual(
+    [personal.picks.played, personal.picks.hits, personal.picks.exacts, personal.picks.points],
+    [3, 2, 1, 8],
+  );
+  assert.equal(personal.sports[0].qualified, false);
+  await fails(call("vibeai_compare", { p_home: home, p_away: home }, as(u)), "INVALID_INPUT");
+});
+
 test("tendances : consentement, seuil d’anonymat et agrégats sans identifiants", async () => {
   const f = await fixture();
   const [{ id: seasonId }] = await q("select id from app.seasons where now() >= starts_at and now() < ends_at limit 1");
@@ -1003,7 +1083,7 @@ test("surface RPC : signatures préservées, schéma interne inaccessible aux cl
   const [{ n }] = await q(`select count(*)::int n from pg_proc where pronamespace='public'::regnamespace
     and not prosecdef and prosqlbody is not null and has_function_privilege('authenticated',oid,'EXECUTE')
     and not has_function_privilege('anon',oid,'EXECUTE')`);
-  assert.equal(n, 92);
+  assert.equal(n, 97);
   assert.deepEqual(await q(`select proname from pg_proc where pronamespace='public'::regnamespace and prosecdef
     and (has_function_privilege('authenticated',oid,'EXECUTE') or has_function_privilege('anon',oid,'EXECUTE'))`), []);
   const c = await pool.connect();
