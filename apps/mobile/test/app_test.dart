@@ -134,6 +134,32 @@ void main() {
     expect(find.text('Match nul'), findsNothing);
   });
 
+  testWidgets('sports : la navigation révèle les filtres hors écran', (t) async {
+    final api = await boot(t, size: const Size(1600, 900));
+    await t.tap(find.byIcon(Icons.sports_soccer_outlined));
+    await settle(t);
+    final nextSports = find.byTooltip('Sports suivants');
+    expect(nextSports, findsOneWidget);
+    await t.tap(nextSports);
+    await t.pumpAndSettle();
+    expect(find.text('Tennis'), findsOneWidget);
+    await t.tap(find.text('Tennis'));
+    await settle(t);
+    expect(api.calls.any((call) => call.$1 == 'list_fixtures' && call.$2['p_sport'] == 'tennis'), isTrue);
+  });
+
+  testWidgets('réglages : le rappel des matchs favoris est désactivable', (t) async {
+    final api = await boot(t);
+    await nav(t, 4);
+    await t.tap(find.byTooltip('Réglages'));
+    await settle(t);
+    final reminder = find.text('Rappel avant les matchs favoris');
+    await t.dragUntilVisible(reminder, find.byType(ListView).last, const Offset(0, -300));
+    await t.tap(reminder);
+    await settle(t);
+    expect(api.calls.any((call) => call.$1 == 'update_settings' && ((call.$2['p'] as Json)['notif'] as Json)['kickoff'] == false), isTrue);
+  });
+
   testWidgets('inscription : mineur refusé, adulte crédité de 10 000 VC', (t) async {
     final api = await boot(t, player: false);
     await t.tap(find.text('Créer mon compte'));

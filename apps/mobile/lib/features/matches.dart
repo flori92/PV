@@ -52,6 +52,7 @@ class MatchesPage extends ConsumerStatefulWidget {
 class _MatchesPageState extends ConsumerState<MatchesPage> {
   static const _before = 4, _after = 45;
   final _days = ScrollController(initialScrollOffset: (_before - 1) * 72);
+  final _sports = ScrollController();
   final search = TextEditingController();
   int offset = 0;
   int? comp;
@@ -62,8 +63,16 @@ class _MatchesPageState extends ConsumerState<MatchesPage> {
   @override
   void dispose() {
     _days.dispose();
+    _sports.dispose();
     search.dispose();
     super.dispose();
+  }
+
+  void _scrollSports(int direction) {
+    if (!_sports.hasClients) return;
+    final position = _sports.position;
+    final target = (position.pixels + direction * position.viewportDimension * .8).clamp(0.0, position.maxScrollExtent).toDouble();
+    _sports.animateTo(target, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
   }
 
   @override
@@ -95,10 +104,18 @@ class _MatchesPageState extends ConsumerState<MatchesPage> {
         return Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Semantics(selected: sel, button: true, child: Material(color: sel ? cs.primary : context.pv.card, borderRadius: BorderRadius.circular(10), child: InkWell(borderRadius: BorderRadius.circular(10), onTap: () => setState(() => offset = o),
           child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text(dayLabel(day(o), short: true), style: context.text.labelMedium!.copyWith(color: sel ? cs.onPrimary : null)))))))));
       })),
-      Read(query('list_sports'), rows: 0, (context, d) => (d as List).length < 2 ? const SizedBox() : SizedBox(height: 76, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
-        for (final (code, label) in [(null, tr('Tous', 'All')), for (final s in d.cast<Json>()) (s['code'] as String, s[appLang] as String)])
-          _SportTab(code == null ? Icons.apps : sportIcon(code), label, sport == code, () => setState(() { sport = code; comp = null; })),
-      ]))),
+      Read(query('list_sports'), rows: 0, (context, d) {
+        if ((d as List).length < 2) return const SizedBox();
+        final showArrows = MediaQuery.sizeOf(context).width >= 900;
+        return SizedBox(height: 76, child: Row(children: [
+          if (showArrows) IconButton(tooltip: tr('Sports précédents', 'Previous sports'), onPressed: () => _scrollSports(-1), icon: const Icon(Icons.chevron_left)),
+          Expanded(child: ListView(controller: _sports, scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+            for (final (code, label) in [(null, tr('Tous', 'All')), for (final s in d.cast<Json>()) (s['code'] as String, s[appLang] as String)])
+              _SportTab(code == null ? Icons.apps : sportIcon(code), label, sport == code, () => setState(() { sport = code; comp = null; })),
+          ])),
+          if (showArrows) IconButton(tooltip: tr('Sports suivants', 'More sports'), onPressed: () => _scrollSports(1), icon: const Icon(Icons.chevron_right)),
+        ]));
+      }),
       Read(query('list_competitions'), rows: 0, (context, d) => SizedBox(height: 56, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
         for (final (label, sel, tap) in [
           if (filter != MatchFilter.all) ('${filter.label}  ×', true, () => filter = MatchFilter.all),

@@ -97,6 +97,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         return Wrap(spacing: 8, runSpacing: 4, children: [for (final c in (d as List).cast<Json>()) FilterChip(label: Text(c['name'] as String), selected: fav.contains(c['id']), onSelected: (v) => save({'fav_competitions': v ? [...fav, c['id']] : fav.where((x) => x != c['id']).toList()}))]);
       }))]),
       group('Notifications', [
+        toggle(tr('Rappel avant les matchs favoris', 'Remind me before favourite matches'), notif['kickoff'] != false, (v) => {'notif': {'kickoff': v}}, tr('Dans l’app, jusqu’à une heure avant le coup d’envoi.', 'In the app, up to one hour before kickoff.')),
         for (final (k, l) in [('invite', tr('Invitations et duels', 'Invitations and duels')), ('friend', tr('Demandes d’ami', 'Friend requests')), ('result', tr('Tickets réussis ou annulés', 'Correct or void tickets')), ('weekly', tr('Bilan du classement', 'Ranking summary'))]) toggle(l, notif[k] != false, (v) => {'notif': {k: v}}),
         Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 14), child: Text(tr('Affichées dans l’app uniquement. Aucun rappel pour rejouer.', 'Shown inside the app only. No prompts to play again.'), style: t.bodySmall)),
       ]),

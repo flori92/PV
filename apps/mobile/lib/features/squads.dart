@@ -183,7 +183,7 @@ class _CreateSquadPageState extends ConsumerState<CreateSquadPage> {
         const SizedBox(height: 8), Text(tr('La zone est celle de ta résidence au moment de la création, puis figée. Une coupe ouverte accepte tout le monde.', 'The zone is your residence at creation, then locked. An open cup accepts everyone.'), style: t.bodySmall),
         const SizedBox(height: 12), Text(tr('Un tour par semaine à partir de lundi, 4 inscrits au moins. Égalité départagée par les scores exacts, les bons résultats, puis l’inscription la plus ancienne.', 'One round a week from Monday, at least 4 players. Ties go to exact scores, right results, then earliest entry.'), style: t.bodySmall),
       ] else ...[
-        title(tr('Durée : ${plural(weeks, 'journée', 'journées', 'matchday', 'matchdays')}', 'Length: ${plural(weeks, '', '', 'matchday', 'matchdays')}')),
+        title(tr('Durée : ${plural(weeks, 'semaine', 'semaines', 'week', 'weeks')}', 'Length: ${plural(weeks, '', '', 'week', 'weeks')}')),
         Slider(value: weeks.toDouble(), min: 1, max: 12, divisions: 11, label: '$weeks', semanticFormatterCallback: (v) => '${v.round()}', onChanged: (v) => setState(() => weeks = v.round())),
         title(tr('Places : $cap', 'Places: $cap')),
         Slider(value: cap.toDouble(), min: 2, max: 100, divisions: 98, label: '$cap', semanticFormatterCallback: (v) => '${v.round()}', onChanged: (v) => setState(() => cap = v.round())),

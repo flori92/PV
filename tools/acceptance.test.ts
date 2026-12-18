@@ -108,6 +108,30 @@ test("AC04 clôture, match suspendu et données périmées : aucun débit", asyn
   assert.equal(await balance(u), 10000);
 });
 
+test("rappel avant un match favori : délai, préférence et rejeu idempotent", async () => {
+  const u = await player(), f = await fixture(undefined, false, "30 minutes");
+  await q("update app.profiles set fav_fixtures = array_append(fav_fixtures, $2::uuid) where id = $1", [u, f.id]);
+  await q("select app.tick()");
+  const [reminder] = await q("select payload from app.notifications where user_id = $1 and kind = 'kickoff'", [u]);
+  assert.equal(reminder.payload.fixture, f.id);
+  assert.match(reminder.payload.home, /Lions/);
+  await q("select app.tick()");
+  assert.equal((await q("select id from app.notifications where user_id = $1 and kind = 'kickoff'", [u])).length, 1);
+
+  const competitionFan = await player(), competitionFixture = await fixture(undefined, false, "20 minutes");
+  await q("update app.profiles set fav_competitions = array_append(fav_competitions, 1) where id = $1", [competitionFan]);
+  await q("select app.tick()");
+  assert.equal((await q("select id from app.notifications where user_id = $1 and kind = 'kickoff' and payload ->> 'fixture' = $2", [competitionFan, competitionFixture.id])).length, 1);
+
+  const optedOut = await player(), later = await fixture(undefined, false, "25 minutes");
+  await q(
+    "update app.profiles set fav_fixtures = array_append(fav_fixtures, $2::uuid), notif = notif || '{\"kickoff\":false}'::jsonb where id = $1",
+    [optedOut, later.id],
+  );
+  await q("select app.tick()");
+  assert.equal((await q("select id from app.notifications where user_id = $1 and kind = 'kickoff'", [optedOut])).length, 0);
+});
+
 test("historique NCAA inter-saisons : import idempotent et marchés générés", async () => {
   const [permissions] = await q(
     `select has_function_privilege('anon','public.worker_ingest_history(integer,text,jsonb)','execute') anon,
