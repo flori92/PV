@@ -119,6 +119,9 @@ class _CredentialsPageState extends ConsumerState<CredentialsPage> {
     if (sentTo != null) {
       return _FormPage(title: tr('Confirme ton adresse', 'Confirm your address'), back: '/welcome', children: [
         Text(tr('Un lien vient de partir vers $sentTo. Ouvre-le sur ce téléphone pour terminer l’inscription.', 'We sent a link to $sentTo. Open it on this phone to finish signing up.'), style: context.text.bodyLarge),
+        const SizedBox(height: 12),
+        // Supabase n'envoie rien si l'adresse a déjà un compte, sans le signaler : on le dit sans révéler lequel des deux cas s'applique.
+        Text(tr('Rien reçu après quelques minutes ? Regarde dans les indésirables. Si tu as déjà un compte avec cette adresse, aucun lien n’est envoyé : connecte-toi, ou utilise « Mot de passe oublié ».', 'Nothing after a few minutes? Check your spam folder. If you already have an account with this address, no link is sent: log in, or use “Forgot password”.'), style: context.text.bodyMedium!.copyWith(color: context.pv.muted)),
         const SizedBox(height: 20), FilledButton(onPressed: () => context.go('/login'), child: Text(tr('Me connecter', 'Log in')))]);
     }
     return _FormPage(title: widget.signUp ? tr('Créer mon compte', 'Create my account') : tr('Content de te revoir', 'Welcome back'), back: '/welcome', children: [
