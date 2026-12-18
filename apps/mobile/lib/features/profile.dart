@@ -115,10 +115,17 @@ class FriendsPage extends ConsumerWidget {
 class NotificationsPage extends ConsumerWidget {
   const NotificationsPage({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(appBar: AppBar(title: const Text('Notifications')), body: SafeArea(child: PageList(children: [Read(query('my_notifications'), (context, d) {
-    if ((d as List).isEmpty) return EmptyState(Icons.notifications_none, tr('Rien de neuf', 'Nothing new'), tr('Invitations, résultats et classements arriveront ici.', 'Invitations, results and tables will show here.'));
-    return Card(child: Column(children: [for (final n in d.cast<Json>()) _tile(context, ref, n)]));
-  })])));
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(readProvider(query('my_notifications')), (_, next) {
+      if (!next.isLoading && next.hasValue && !next.requireValue.offline) {
+        ref.invalidate(readProvider(query('me')));
+      }
+    });
+    return Scaffold(appBar: AppBar(title: const Text('Notifications')), body: SafeArea(child: PageList(children: [Read(query('my_notifications'), (context, d) {
+      if ((d as List).isEmpty) return EmptyState(Icons.notifications_none, tr('Rien de neuf', 'Nothing new'), tr('Invitations, résultats et classements arriveront ici.', 'Invitations, results and tables will show here.'));
+      return Card(child: Column(children: [for (final n in d.cast<Json>()) _tile(context, ref, n)]));
+    })])));
+  }
 
   Widget _tile(BuildContext context, WidgetRef ref, Json n) {
     final p = n['payload'] as Json;

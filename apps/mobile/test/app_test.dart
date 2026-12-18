@@ -20,8 +20,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Serveur simulé avec pannes commandées.
 class FlakyBackend extends DemoBackend {
-  FlakyBackend(super.prefs, {this.empty = false});
+  FlakyBackend(super.prefs, {this.empty = false, this.unread = 0});
   final bool empty;
+  int unread;
   @override
   String? cacheOwner;
   final fail = <String, ApiError>{};
@@ -31,20 +32,30 @@ class FlakyBackend extends DemoBackend {
     calls.add((fn, args));
     if (fail[fn] case final e?) return Future.error(e);
     if (empty && fn == 'me') {
-      return super.rpc(fn, args).then((j) => j == null ? null : {...j as Json, 'balance': 0});
+      return super.rpc(fn, args).then((j) => j == null ? null : {...j as Json, 'balance': 0, 'unread': unread});
+    }
+    if (fn == 'me') return super.rpc(fn, args).then((j) => j == null ? null : {...j as Json, 'unread': unread});
+    if (fn == 'my_notifications' && unread > 0) {
+      unread = 0;
+      return Future.value([{
+        'kind': 'info',
+        'payload': {'adjustment': 100},
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+        'read_at': null,
+      }]);
     }
     return super.rpc(fn, args);
   }
 }
 
-Future<FlakyBackend> boot(WidgetTester t, {bool player = true, bool empty = false, Size size = const Size(390, 844), double text = 1, String lang = 'fr', String theme = 'dark'}) async {
+Future<FlakyBackend> boot(WidgetTester t, {bool player = true, bool empty = false, int unread = 0, Size size = const Size(390, 844), double text = 1, String lang = 'fr', String theme = 'dark'}) async {
   SharedPreferences.setMockInitialValues({'lang': lang, 'theme': theme});
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   t.platformDispatcher.textScaleFactorTestValue = text;
   addTearDown(t.view.reset);
   addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-  final prefs = await SharedPreferences.getInstance(), api = FlakyBackend(prefs, empty: empty);
+  final prefs = await SharedPreferences.getInstance(), api = FlakyBackend(prefs, empty: empty, unread: unread);
   if (player) {
     await api.signUp('a@b.test', 'motdepasse');
     await api.rpc('register', {'p_pseudo': 'VibeFan', 'p_birthdate': '1990-01-01', 'p_locale': lang, 'p_country': 'CM', 'p_rules_version': '1', 'p_competitions': <int>[]});
@@ -86,6 +97,18 @@ void main() {
       authRedirectFor(isWeb: false, baseUri: Uri.parse('https://predvibe-app.pages.dev/signup')),
       'predvibe://login',
     );
+  });
+
+  testWidgets('le badge des notifications disparaît après leur lecture', (t) async {
+    await boot(t, unread: 2);
+    expect(t.widget<Badge>(find.byType(Badge)).isLabelVisible, isTrue);
+
+    await t.tap(find.byTooltip('Notifications, 2 non lues'));
+    await settle(t);
+    ProviderScope.containerOf(t.element(find.byType(PredVibeApp))).read(routerProvider).pop();
+    await settle(t);
+
+    expect(t.widget<Badge>(find.byType(Badge)).isLabelVisible, isFalse);
   });
 
   setUpAll(() async {
