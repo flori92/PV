@@ -1,6 +1,6 @@
 # Sources de données
 
-Essais réalisés le 17 décembre 2026 par appels directs.
+Essais réalisés les 17 et 18 décembre 2026 par appels directs.
 
 Budget : 0 FCFA de données. Chaque source a un statut, modifiable par le superadmin avec motif journalisé.
 
@@ -11,6 +11,7 @@ Budget : 0 FCFA de données. Chaque source a un statut, modifiable par le supera
 | football-data.org | En test | Configurée | Calendriers et résultats de 9 compétitions depuis le 17/12/2026, scores différés | Essayée en production |
 | API-Football | En test | Configurée | Direct toutes les 5 minutes, 100 appels par jour, rapprochement la veille | Essayée en production : 7 matchs du 18/12 reliés sur 7. Suivi d'un match réel encore à observer |
 | Sportmonks | En test | Gratuite, à créer | Direct Écosse et Danemark | Non testée, faute de clé |
+| SportsDataverse Data | En test (CC BY 4.0) | Aucune | Calendrier et résultats NCAA FBS; import historique de la saison précédente | Vérifié le 18/12/2026 : release mise à jour le 17/12, 808 résultats historiques et 3 matchs programmés le 19/12 |
 | OpenFootball | Écartée | - | Historique | Aucun score après le 20 septembre 2026 |
 
 | API-Sports (basketball, handball, hockey, rugby, volley, NFL, baseball) | En test | Même clé qu'API-Football | Ajoute les matchs manquants, direct toutes les 10 minutes, second avis. 100 appels par jour et par sport | Essayée en production : 21 matchs NBA et NHL ajoutés dès le premier passage |
@@ -44,13 +45,13 @@ Budget : 0 FCFA de données. Chaque source a un statut, modifiable par le supera
 | Handball (3) | Bundesliga, Starligue, Liga ASOBAL |
 | Volley-ball (3) | SuperLega, PlusLiga, Ligue A |
 | Rugby (2) | Top 14, Premiership |
-| Football américain (1) | NFL |
+| Football américain (2) | NFL, NCAA Football FBS |
 
 La MLB est enregistrée, désactivée jusqu'au printemps. Tout se gère dans le back-office, onglet Championnats.
 
 Lecture par date : la clé gratuite ne renvoie que 3 matchs par jour et par championnat. API-Sports comble ce manque pour la veille, le jour et le lendemain ; au-delà, le calendrier NBA et NHL reste partiel.
 
-Sports non couverts : tennis, F1 et MMA opposent des individus ou des plateaux entiers, pas deux équipes. Ils demandent un autre modèle de données et une autre source (Jolpica pour la F1).
+Le tennis reste sans flux gratuit vérifié pour un usage en production : le miroir Sackmann trouvé annonce CC BY-NC-SA 4.0, et un autre dépôt ne fournit qu'un échantillon de 30 jours sans licence claire. Ces archives ne sont pas importées. Cricsheet peut servir à l'historique du cricket, mais ses conditions de redistribution dans l'app doivent être confirmées. La F1 et les cartes MMA demandent en plus des modèles de compétition spécifiques; aucune source gratuite complète n'est activée.
 
 ## Clé TheSportsDB
 
@@ -70,7 +71,7 @@ Pour TheSportsDB, les résultats après prolongation ou tirs au but ne déclench
 
 ## Multiplicateurs
 
-Calcul interne, dans `app.compute_odds`. Scores marqués et encaissés par équipe sur la saison, ramenés vers la moyenne du championnat (poids de 4 matchs). Multiplicateur = 1 / probabilité, arrondi à deux décimales, plafonné à 8,00 ; une issue sous 1,10 n'est pas proposée. Aucun marché si une équipe a joué moins de 5 matchs. Chaque version publiée est immuable et le ticket garde la sienne.
+Calcul interne, dans `app.compute_odds`. 20 derniers matchs terminés de chaque équipe dans la compétition, toutes saisons confondues sur 540 jours, pondérés exponentiellement (durée caractéristique d'un an); référence du championnat pondérée sur la même période et régularisation de 4 matchs. Multiplicateur = 1 / probabilité, arrondi à deux décimales, plafonné à 8,00 ; une issue sous 1,10 n'est pas proposée. Aucun marché si une équipe a moins de 5 matchs observés. Chaque version publiée est immuable et le ticket garde la sienne.
 
 | Sport | Modèle | Marchés |
 | --- | --- | --- |

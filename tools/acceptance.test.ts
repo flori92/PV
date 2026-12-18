@@ -108,6 +108,49 @@ test("AC04 clôture, match suspendu et données périmées : aucun débit", asyn
   assert.equal(await balance(u), 10000);
 });
 
+test("historique NCAA inter-saisons : import idempotent et marchés générés", async () => {
+  const [permissions] = await q(
+    `select has_function_privilege('anon','public.worker_ingest_history(integer,text,jsonb)','execute') anon,
+            has_function_privilege('authenticated','public.worker_ingest_history(integer,text,jsonb)','execute') authenticated,
+            has_function_privilege('service_role','public.worker_ingest_history(integer,text,jsonb)','execute') service`,
+  );
+  assert.deepEqual(permissions, { anon: false, authenticated: false, service: true });
+  const token = randomUUID().replaceAll("-", "");
+  const [{ id: competition }] = await q("select id from app.competitions where source = 'sportsdataverse' and source_id = 'cfb_schedules'");
+  const [{ id: home }] = await q("insert into app.teams (source,source_id,name) values ('sportsdataverse',$1,'Équipe historique A') returning id", [`cfb-${token}-home`]);
+  const [{ id: away }] = await q("insert into app.teams (source,source_id,name) values ('sportsdataverse',$1,'Équipe historique B') returning id", [`cfb-${token}-away`]);
+  await q(
+    `insert into app.fixtures (competition_id,season,round,source,provider_id,home_id,away_id,kickoff,status,home_score,away_score,result_version,settled_version)
+     select $1,'2025',g,'sportsdataverse',$2 || g,$3,$4,now() - interval '180 days' + g * interval '1 day','finished',28 + g,14 + g,1,1
+     from generate_series(1,4) g`, [`${competition}`, `cfb-${token}-old-`, home, away],
+  );
+  const historyEvent = {
+    id: `cfb-${token}-history`, season: "2025", round: 5,
+    home: { id: `cfb-${token}-home`, name: "Équipe historique A", logo: null },
+    away: { id: `cfb-${token}-away`, name: "Équipe historique B", logo: null },
+    venue: null, kickoff: new Date(Date.now() - 90 * 86400000).toISOString(),
+    status: "finished", home_score: 35, away_score: 17,
+  };
+  assert.equal(await call("worker_ingest_history", {
+    p_competition: competition, p_season: "2025", p_events: [historyEvent],
+  }, "service"), 1);
+  assert.equal(await call("worker_ingest_history", {
+    p_competition: competition, p_season: "2025", p_events: [{ ...historyEvent, id: `cfb-${token}-duplicate` }],
+  }, "service"), 0);
+  assert.equal((await q("select id from app.fixtures where source = 'sportsdataverse' and provider_id = $1", [`cfb-${token}-duplicate`])).length, 0);
+
+  const [{ id: upcoming }] = await q(
+    `insert into app.fixtures (competition_id,season,round,source,provider_id,home_id,away_id,kickoff,status)
+     select c.id,c.season,((now() + interval '5 days') at time zone 'utc')::date - c.starts_on + 1,
+       'sportsdataverse',$1,$2,$3,now() + interval '5 days','scheduled'
+     from app.competitions c where c.id = $4 returning id`,
+    [`cfb-${token}-upcoming`, home, away, competition],
+  );
+  await q("select app.compute_odds($1)", [upcoming]);
+  const [market] = await q("select o.id from app.fixtures f join app.odds o on o.id = f.odds_id where f.id = $1", [upcoming]);
+  assert.ok(market);
+});
+
 test("AC05 retry : reçu identique, payload différent refusé", async () => {
   const u = await player(); const f = await fixture(); const key = randomUUID();
   const a = await bet(u, 300, [sel(f)], key), b = await bet(u, 300, [sel(f)], key);

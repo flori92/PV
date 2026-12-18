@@ -1,7 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fromApiFootball, fromApiSports, fromOpenLiga, fromSportmonks, runLive } from "../supabase/functions/sync/live.ts";
-import { clubName, fdPause, mapStatus, normalize, normalizeFd, runSync, scorePair } from "../supabase/functions/sync/sync.ts";
+import { clubName, fdPause, fromSportsDataverseCfb, mapStatus, normalize, normalizeFd, parseCsv, runSync, scorePair } from "../supabase/functions/sync/sync.ts";
+
+const cfbHeaders = ["game_id","season","week","season_type","start_date","home_id","home_team","away_id","away_team","completed","home_points","away_points","fbs_game","status","venue","notes"];
+const cfbRow = (overrides: Record<string, string> = {}) => ({
+  game_id: "401900001", season: "2026", week: "1", season_type: "regular", start_date: "2026-12-19T17:00:00.000Z",
+  home_id: "1", home_team: "Alabama", away_id: "2", away_team: "Georgia", completed: "true",
+  home_points: "35", away_points: "24", fbs_game: "true", status: "STATUS_FINAL", venue: "Stadium", notes: "",
+  ...overrides,
+});
+const cfbCsv = (rows: Record<string, string>[]) => [cfbHeaders.join(","), ...rows.map((r) =>
+  cfbHeaders.map((h) => `"${(r[h] ?? "").replaceAll('"', '""')}"`).join(","))].join("\n");
+const gzip = async (text: string) => {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  return await new Response(stream).arrayBuffer();
+};
 
 test("TheSportsDB : score absent et prolongations par sport", () => {
   for (const sport of ["football", "rugby", "handball"]) {
@@ -44,6 +58,52 @@ test("les deux scores sont acceptés ensemble, un vrai zéro est conservé", () 
     assert.deepEqual(scorePair(1, bad), { home_score: null, away_score: null });
     assert.deepEqual(scorePair(bad, 1), { home_score: null, away_score: null });
   }
+});
+
+test("SportsDataverse : CSV cité, résultats FBS, métadonnées historiques", () => {
+  const csv = cfbCsv([cfbRow({ venue: "Stadium, Field", notes: 'He said "go"' })]);
+  const [row] = parseCsv(csv);
+  assert.equal(row.venue, "Stadium, Field");
+  assert.equal(row.notes, 'He said "go"');
+  const current = fromSportsDataverseCfb(row)!;
+  assert.deepEqual([current.id, current.status, current.home_score, current.away_score], ["cfb-401900001", "finished", 35, 24]);
+  const historical = fromSportsDataverseCfb(cfbRow({ season_type: "postseason" }), true)!;
+  assert.deepEqual([historical.season, historical.round], ["2026", 31]);
+  assert.equal(fromSportsDataverseCfb(cfbRow({ fbs_game: "false" })), null);
+  assert.deepEqual(
+    Object.values(fromSportsDataverseCfb(cfbRow({ completed: "false", home_points: "", away_points: "", status: "STATUS_SCHEDULED" }))!)
+      .filter((v) => v === null),
+    [null, null],
+  );
+  assert.throws(() => parseCsv("game_id,start_date\n1,2026-12-19"), /Format CSV/);
+});
+
+test("SportsDataverse : charge une fois par saison et importe l'historique une fois", async (t) => {
+  const history = cfbCsv([cfbRow({ season: "2025", start_date: "2025-12-19T17:00:00.000Z" })]);
+  const current = cfbCsv([
+    cfbRow(),
+    cfbRow({ game_id: "401900002", start_date: "2026-12-20T17:00:00.000Z" }),
+    cfbRow({ game_id: "401900003", fbs_game: "false" }),
+  ]);
+  const downloads: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    downloads.push(url);
+    return new Response(await gzip(url.includes("_2025.") ? history : current));
+  });
+  const ingests: { fn: string; args: Record<string, unknown> }[] = [];
+  const result = await runSync(async (fn, args) => {
+    if (fn === "worker_next") return [{ source: "sportsdataverse", source_id: "cfb_schedules", competition: 50, season: "2026", round: 115, sport: "nfl", day: "2026-12-19" }];
+    if (fn === "worker_live_plan") return { state: { sportsdataverse: {} } };
+    if (fn === "worker_quota") return true;
+    if (fn === "worker_ingest_history" || fn === "worker_ingest") ingests.push({ fn, args });
+    if (fn === "worker_provider_error") assert.fail(String(args.p_error));
+    return 1;
+  }, {});
+  assert.deepEqual(result, { asked: 1, ok: 1 });
+  assert.equal(downloads.length, 2);
+  assert.deepEqual(ingests.map((x) => x.fn), ["worker_ingest_history", "worker_ingest"]);
+  assert.equal((ingests[0].args.p_events as unknown[]).length, 1);
+  assert.equal(((ingests[1].args.p as { events: unknown[] }).events).length, 1);
 });
 
 test("un calendrier en erreur ne rafraîchit pas les marchés", async (t) => {

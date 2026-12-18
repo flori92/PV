@@ -1,13 +1,115 @@
-// Calendriers et résultats : TheSportsDB et football-data.org.
+// Calendriers et résultats : TheSportsDB, football-data.org et SportsDataverse.
 // Sans dépendance : tourne sous Deno (Edge Function) et Node (tools/dev_server.ts).
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<unknown>;
 export type Keys = { sportsdb?: string; footballData?: string; apiFootball?: string; sportmonks?: string };
 type Round = { competition: number; source: string; source_id: string; season: string; round: number; sport: string; day: string | null };
 type Raw = Record<string, string | null>;
+type CfbRow = Record<string, string>;
+type SyncEvent = {
+  id: string;
+  home: { id: string; name: string; logo: null };
+  away: { id: string; name: string; logo: null };
+  venue: string | null;
+  kickoff: string;
+  status: string;
+  home_score: number | null;
+  away_score: number | null;
+  season?: string;
+  round?: number;
+};
 
 export const wait = (ms: number) => new Promise((f) => setTimeout(f, ms));
 export const get = (url: string, headers: Record<string, string> = {}) => fetch(url, { headers, signal: AbortSignal.timeout(15000) });
+
+// --------------------------------------------------------------- SportsDataverse (CFB)
+export function parseCsv(text: string): CfbRow[] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else field += ch;
+    } else if (ch === '"' && field === "") quoted = true;
+    else if (ch === ",") {
+      row.push(field);
+      field = "";
+    } else if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(field);
+      if (row.some((cell) => cell !== "")) rows.push(row);
+      row = [];
+      field = "";
+    } else field += ch;
+  }
+  if (quoted) throw new Error("CSV SportsDataverse incomplet");
+  if (field !== "" || row.length) {
+    row.push(field);
+    if (row.some((cell) => cell !== "")) rows.push(row);
+  }
+  const headers = rows.shift()?.map((header, i) => i === 0 ? header.replace(/^\uFEFF/, "") : header) ?? [];
+  const required = ["game_id", "season", "week", "season_type", "start_date", "home_id", "home_team", "away_id", "away_team", "completed", "home_points", "away_points", "fbs_game", "status"];
+  if (!required.every((header) => headers.includes(header)) || rows.length > 10000) {
+    throw new Error("Format CSV SportsDataverse invalide");
+  }
+  return rows.map((cells) => {
+    if (cells.length !== headers.length) throw new Error("Ligne CSV SportsDataverse invalide");
+    return Object.fromEntries(headers.map((header, i) => [header, cells[i]]));
+  });
+}
+
+function cfbRound(row: CfbRow): number | null {
+  const week = Number(row.week);
+  if (!Number.isInteger(week) || week < 0 || week > 20) return null;
+  return row.season_type === "postseason" ? 30 + week : week + 1;
+}
+
+export function fromSportsDataverseCfb(row: CfbRow, history = false): SyncEvent | null {
+  if (row.fbs_game?.trim().toLowerCase() !== "true" || !/^\d+$/.test(row.game_id) || !/^\d+$/.test(row.home_id) || !/^\d+$/.test(row.away_id)
+      || !row.home_team?.trim() || !row.away_team?.trim() || !row.season || !row.start_date) return null;
+  const kickoff = new Date(row.start_date);
+  if (Number.isNaN(kickoff.getTime())) return null;
+  const homeScore = score(row.home_points ?? null), awayScore = score(row.away_points ?? null);
+  const hasScore = homeScore !== null && awayScore !== null;
+  const completed = row.completed?.trim().toLowerCase() === "true";
+  const sourceStatus = row.status?.trim().toUpperCase() ?? "";
+  const status = completed ? (hasScore ? "finished" : "interrupted")
+    : /IN_PROGRESS|LIVE/.test(sourceStatus) ? "live"
+    : /POSTPONED/.test(sourceStatus) ? "postponed"
+    : /CANCEL|CANCELED/.test(sourceStatus) ? "cancelled"
+    : "scheduled";
+  const round = history ? cfbRound(row) : null;
+  if (history && round === null) return null;
+  return {
+    id: `cfb-${row.game_id}`,
+    home: { id: `cfb-${row.home_id}`, name: row.home_team.trim(), logo: null },
+    away: { id: `cfb-${row.away_id}`, name: row.away_team.trim(), logo: null },
+    venue: row.venue?.trim() || null,
+    kickoff: kickoff.toISOString(),
+    status,
+    ...scorePair(status === "finished" || status === "live" ? homeScore : null, status === "finished" || status === "live" ? awayScore : null),
+    ...(history ? { season: row.season, round: round! } : {}),
+  };
+}
+
+async function sportsDataverseCfbCsv(season: string): Promise<CfbRow[]> {
+  if (!/^\d{4}$/.test(season)) throw new Error("Saison SportsDataverse invalide");
+  const url = `https://github.com/sportsdataverse/sportsdataverse-data/releases/download/cfb_schedules/cfb_schedules_${season}.csv.gz`;
+  const res = await get(url);
+  if (!res.ok) throw new Error(`SportsDataverse CFB HTTP ${res.status}`);
+  const compressed = new Uint8Array(await res.arrayBuffer());
+  if (!compressed.length || compressed.length > 5_000_000) throw new Error("Fichier SportsDataverse trop volumineux");
+  const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const csv = await new Response(stream).text();
+  if (csv.length > 20_000_000) throw new Error("CSV SportsDataverse trop volumineux");
+  return parseCsv(csv);
+}
 
 // ---------------------------------------------------------------- TheSportsDB
 export function mapStatus(e: Raw, sport = "football"): string {
@@ -94,9 +196,68 @@ export async function runSync(rpc: Rpc, keys: Keys, limit = 15) {
   const todo = (await rpc("worker_next", { p_limit: limit })) as Round[];
   let ok = 0;
   const failures: Record<string, number> = {};
+  const cfbFiles = new Map<string, Promise<CfbRow[]>>();
+  const cfbState: { loaded: boolean; history: Record<string, string> } = { loaded: false, history: {} };
+  const loadCfb = (season: string) => {
+    let rows = cfbFiles.get(season);
+    if (!rows) {
+      rows = (async () => {
+        if (!(await rpc("worker_quota", { p_provider: "sportsdataverse", p_use: "calendar" }))) {
+          throw new Error("Quota SportsDataverse épuisé");
+        }
+        return sportsDataverseCfbCsv(season);
+      })();
+      cfbFiles.set(season, rows);
+    }
+    return rows;
+  };
+  const importCfbHistory = async (round: Round) => {
+    if (!cfbState.loaded) {
+      const plan = (await rpc("worker_live_plan", {})) as { state?: Record<string, Record<string, string>> };
+      cfbState.history = plan.state?.sportsdataverse ?? {};
+      cfbState.loaded = true;
+    }
+    const season = String(Number(round.season) - 1);
+    const marker = `cfb_history_${season}`;
+    if (cfbState.history[marker]) return;
+    const rows = await loadCfb(season);
+    const events = rows
+      .filter((row) => row.season === season && row.completed?.trim().toLowerCase() === "true")
+      .map((row) => fromSportsDataverseCfb(row, true))
+      .filter((event): event is SyncEvent => event !== null && event.status === "finished");
+    if (!events.length) throw new Error(`Aucun résultat FBS exploitable pour la saison ${season}`);
+    await rpc("worker_ingest_history", {
+      p_competition: round.competition,
+      p_season: season,
+      p_events: events,
+    });
+    cfbState.history[marker] = new Date().toISOString();
+  };
   for (const [index, r] of todo.entries()) {
     let pause = 3000;
     if ((failures[r.source] ?? 0) >= 3) continue; // coupe-circuit par source
+    if (r.source === "sportsdataverse") {
+      pause = 250;
+      try {
+        if (r.source_id !== "cfb_schedules" || !r.day) throw new Error("Configuration SportsDataverse CFB invalide");
+        await importCfbHistory(r);
+        const rows = await loadCfb(r.season);
+        const events = rows
+          .filter((row) => row.season === r.season && row.start_date?.slice(0, 10) === r.day)
+          .map((row) => fromSportsDataverseCfb(row))
+          .filter((event): event is SyncEvent => event !== null);
+        await rpc("worker_ingest", { p: { competition: r.competition, season: r.season, round: r.round, events } });
+        ok++;
+        failures[r.source] = 0;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        await rpc("worker_error", { p_competition: r.competition, p_season: r.season, p_round: r.round, p_error: msg });
+        await rpc("worker_provider_error", { p_provider: r.source, p_error: msg });
+        failures[r.source] = 3;
+      }
+      if (index + 1 < todo.length) await wait(pause);
+      continue;
+    }
     const fd = r.source === "football-data";
     try {
       if (fd && !keys.footballData) throw new Error("Clé football-data.org absente");

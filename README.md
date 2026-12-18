@@ -13,7 +13,7 @@ Jeu social gratuit de pronostics sportifs, réservé aux adultes. Jetons virtuel
 | `apps/mobile/lib` | App joueur. `core` : API, état, thème, textes FR/EN. `features` : un fichier par domaine |
 | `apps/mobile/lib/admin` | Back-office Flutter web, compilé à part, absent de l'app joueur |
 | `supabase/migrations` | Tables, moteur de jeu, API, administration, tâches planifiées |
-| `supabase/functions/sync` | Calendriers, résultats, suivi en direct et gestion des quotas des six connecteurs |
+| `supabase/functions/sync` | Calendriers, résultats, suivi en direct et gestion des quotas des sept connecteurs |
 | `tools` | Serveur local de développement et recette automatisée du serveur |
 | `docs` | Mise en production, exploitation, sources de données, écarts avec le cahier |
 
