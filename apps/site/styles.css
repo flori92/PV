@@ -1,0 +1,74 @@
+@font-face {
+  font-family: "Montserrat";
+  src: url("/assets/Montserrat-Italic.ttf") format("truetype");
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --midnight: #0b1018;
+  --carbon: #151e2b;
+  --line: #2a384a;
+  --ice: #f5f7fa;
+  --muted: #a3b0c2;
+  --lime: #c2ff38;
+  --radius: 12px;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--midnight);
+  color: var(--ice);
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+a { color: var(--lime); }
+a:focus-visible, .button:focus-visible { outline: 3px solid var(--lime); outline-offset: 3px; }
+
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+header.top { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+.brand { font: italic 800 22px/1 "Montserrat", sans-serif; letter-spacing: -.02em; color: var(--ice); text-decoration: none; }
+.brand span { color: var(--lime); }
+nav.top a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 15px; }
+nav.top a:hover { color: var(--ice); }
+
+.hero { position: relative; overflow: hidden; border-radius: 20px; background: var(--carbon); min-height: 460px; display: flex; align-items: flex-end; }
+.hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 80% 20%; }
+.hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(11,16,24,.96) 0%, rgba(11,16,24,.85) 45%, rgba(11,16,24,.2) 100%); }
+.hero .text { position: relative; z-index: 1; padding: 48px; max-width: 560px; }
+h1 { font: italic 800 clamp(34px, 6vw, 56px)/1.05 "Montserrat", sans-serif; letter-spacing: -.02em; margin: 0 0 16px; }
+.lead { color: #d5dce6; font-size: 19px; margin: 0 0 28px; }
+
+.button { display: inline-block; background: var(--lime); color: var(--midnight); font-weight: 700; text-decoration: none; padding: 14px 24px; border-radius: 10px; }
+.button.ghost { background: transparent; color: var(--ice); border: 1px solid var(--line); margin-left: 8px; }
+.note { color: var(--muted); font-size: 14px; margin-top: 14px; }
+
+section.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin: 40px 0; }
+.card { background: var(--carbon); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+.card h2 { font-size: 18px; margin: 0 0 6px; }
+.card p { margin: 0; color: var(--muted); font-size: 15px; }
+
+.doc { max-width: 720px; }
+.doc h1 { font-size: clamp(30px, 5vw, 42px); margin-top: 24px; }
+.doc h2 { font-size: 20px; margin: 32px 0 8px; }
+.doc p, .doc li { color: #d5dce6; }
+.doc .meta { color: var(--muted); font-size: 14px; }
+.lang { display: inline-block; margin-top: 8px; }
+
+footer { border-top: 1px solid var(--line); margin-top: 56px; padding: 24px 0 40px; color: var(--muted); font-size: 14px; }
+footer a { color: var(--muted); margin-right: 16px; }
+
+@media (max-width: 640px) {
+  .hero { min-height: 520px; }
+  .hero::after { background: linear-gradient(0deg, rgba(11,16,24,.97) 35%, rgba(11,16,24,.4) 100%); }
+  .hero .text { padding: 28px; }
+  .button.ghost { margin: 10px 0 0; }
+  nav.top a { margin-left: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
