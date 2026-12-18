@@ -19,7 +19,7 @@ export function mapStatus(e: Raw, sport = "football"): string {
   if (["CANC", "CANCELLED", "AWD", "WO"].includes(s)) return "cancelled";
   if (["ABD", "INT", "SUSP", "ABANDONED", "INTERRUPTED", "SUSPENDED"].includes(s)) return "interrupted";
   // Seuls les sports avec marché vainqueur à deux issues incluent la prolongation.
-  if (["basketball", "hockey", "volleyball", "nfl", "baseball"].includes(sport) &&
+  if (["basketball", "hockey", "volleyball", "nfl", "baseball", "cricket", "afl", "netball", "fighting", "esports", "snooker", "darts", "tennis", "table_tennis", "badminton"].includes(sport) &&
       ["AOT", "AP", "AET", "PEN", "FT/OT", "AFTER OVER TIME"].includes(s)) return "finished";
   // AET et PEN compris : le score inclut la prolongation, donc jamais de règlement automatique.
   return "live";

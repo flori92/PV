@@ -11,20 +11,32 @@ jobs:
       postgres:
         image: postgres:17
         env: { POSTGRES_HOST_AUTH_METHOD: trust }
-        ports: ["5432:5432"]
+        ports: ["127.0.0.1:5432:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
     env: { PGHOST: 127.0.0.1, PGUSER: postgres, DATABASE_URL: "postgres://postgres@127.0.0.1:5432/pv_test" }
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
+      - name: Vérifier les scripts et les refus avant toute opération
+        run: |
+          bash -n tools/reset_db.sh
+          bash -n tools/deploy_web.sh
+          rc=0
+          bash tools/reset_db.sh bad_target || rc=$?
+          test "$rc" = 2
+          rc=0
+          bash tools/deploy_web.sh invalid_url || rc=$?
+          test "$rc" = 2
       - run: bash tools/reset_db.sh pv_test
-      - run: cd tools && npm ci && npm test
+      - run: cd tools && npm ci --ignore-scripts && npm test
   app:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: apps/mobile } }
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: subosito/flutter-action@v2
         with: { flutter-version: 3.50.3 }
       - run: flutter pub get
@@ -38,6 +50,7 @@ jobs:
     defaults: { run: { working-directory: apps/mobile } }
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: subosito/flutter-action@v2
         with: { flutter-version: 3.50.3 }
       - run: flutter build ios --no-codesign

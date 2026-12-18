@@ -143,8 +143,20 @@ extension type Fixture(Json j) {
 List<Fixture> fixtures(dynamic list) => [for (final f in list as List) Fixture(f as Json)];
 
 IconData sportIcon(String code) => switch (code) {
-  'basketball' => Icons.sports_basketball, 'rugby' => Icons.sports_rugby, 'handball' => Icons.sports_handball, 'hockey' => Icons.sports_hockey, 'volleyball' => Icons.sports_volleyball,
-  'nfl' => Icons.sports_football, 'baseball' => Icons.sports_baseball, _ => Icons.sports_soccer,
+  'basketball' => Icons.sports_basketball,
+  'rugby' => Icons.sports_rugby,
+  'handball' => Icons.sports_handball,
+  'hockey' || 'field_hockey' => Icons.sports_hockey,
+  'volleyball' => Icons.sports_volleyball,
+  'nfl' || 'afl' => Icons.sports_football,
+  'baseball' => Icons.sports_baseball,
+  'cricket' => Icons.sports_cricket,
+  'tennis' || 'table_tennis' || 'badminton' => Icons.sports_tennis,
+  'fighting' => Icons.sports_mma,
+  'esports' => Icons.sports_esports,
+  'netball' || 'lacrosse' => Icons.sports_handball,
+  'snooker' || 'darts' => Icons.sports,
+  _ => Icons.sports_soccer,
 };
 
 // ---------------------------------------------------------------- ticket en préparation

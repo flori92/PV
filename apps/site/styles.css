@@ -72,3 +72,4 @@ footer a { color: var(--muted); margin-right: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+.privacy-rule { border: 0; border-top: 1px solid var(--line); margin: 48px 0; }

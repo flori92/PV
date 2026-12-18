@@ -4,7 +4,7 @@
 
 P0 : inscription adulte, FR/EN, profil, portefeuille, calendrier, pronostics simples, règlement, historique, XP, VibeRank, ligues privées, invitations, amis, blocage, administration, modération, réglages, export et suppression du compte.
 
-P1 : combinés, tickets simples groupés (un par match), duels, coupes à élimination, ligues publiques, trophées, fil social avec réactions, statistiques, notifications dans l'app. Multisport (P2) : basketball, rugby, handball, volley, hockey, football américain, baseball. Le VibeRank classe ces sports avec le football, jusqu’à 5 matchs par journée.
+P1 : combinés, tickets simples groupés (un par match), duels, coupes à élimination, ligues publiques, trophées, fil social avec réactions, statistiques, notifications dans l'app. Multisport (P2) : 20 sports sélectionnables (football inclus), calendriers TheSportsDB, VibeRank jusqu’à 5 matchs par journée tous sports confondus.
 
 Annexe data V1.1 : sources à statut et quotas, direct en lecture seule, rapprochement et conflits, carrousel d'accueil classé par le serveur (pondérations 35/25/20/10/10), épinglage et retrait avec motif, expiration et journal. Discussion de ligue (P2 en V1.0, demandée par l'écran 07 de la V1.1).
 
@@ -27,7 +27,7 @@ Logos des clubs : affichés par défaut, coupés par un interrupteur du back-off
 
 - Notifications push : demandent un compte Firebase et un certificat Apple.
 - Marchés P1 : mi-temps, buteur, handicap, qualification. La source ne fournit pas ces données de façon fiable.
-- Compositions et statistiques de match en direct, tennis, F1, MMA, VibeAI, ligues d'entreprise (P2).
+- Compositions et statistiques de match en direct, F1 / motorsport, VibeAI, ligues d'entreprise (P2). Tennis, combat et esport sont au catalogue ; la qualité des calendriers dépend de TheSportsDB.
 - Lien d'invitation web universel : demande un nom de domaine. Le lien `predvibe://invite/CODE` et le code fonctionnent.
 - Annexe data : diffusion Realtime (remplacée par un rechargement chaque minute), BALLDONTLIE, PandaScore, Jolpica, photos Wikimedia, événements et compositions.
 - Double validation des barèmes : ils se modifient par migration, donc par revue de code.

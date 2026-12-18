@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -39,7 +40,8 @@ class ApiError implements Exception {
     },
     'DATA_STALE' => tr('Données trop anciennes : marché suspendu le temps de la mise à jour.', 'Data is out of date: market paused until it refreshes.'),
     'PAUSED' => tr('Ta pause est active. Les tickets reprendront à la date choisie.', 'Your break is on. Tickets resume on the date you chose.'),
-    'RATE_LIMIT' => tr('Trop de demandes. Patiente un peu.', 'Too many requests. Wait a moment.'),
+    'UNAUTHENTICATED' => tr('Session expirée. Reconnecte-toi.', 'Session expired. Sign in again.'),
+    'over_request_rate_limit' || 'over_email_send_rate_limit' || 'RATE_LIMIT' => tr('Trop de demandes. Patiente un peu.', 'Too many requests. Wait a moment.'),
     'FORBIDDEN' => tr('Accès non autorisé.', 'Not allowed.'),
     'NOT_FOUND' => tr('Introuvable.', 'Not found.'),
     'SUSPENDED' => tr('Compte suspendu. Contacte l’assistance pour un recours.', 'Account suspended. Contact support to appeal.'),
@@ -94,6 +96,10 @@ abstract class Backend {
 
 class SupabaseBackend extends Backend {
   static Future<SupabaseBackend> start() async {
+    final endpoint = Uri.parse(_url);
+    if (kReleaseMode && (endpoint.scheme != 'https' || endpoint.host.isEmpty || endpoint.userInfo.isNotEmpty)) {
+      throw StateError('HTTPS required');
+    }
     await Supabase.initialize(
       url: _url,
       publishableKey: _key,

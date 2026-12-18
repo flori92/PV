@@ -359,7 +359,18 @@ class DemoBackend extends Backend {
         if (a['p_confirm'] != (_s['me'] as Json)['pseudo']) throw const ApiError('INVALID_CONFIRMATION');
         _s = _fresh();
         return null;
-      case 'list_sports': return [{'code': 'football', 'fr': 'Football', 'en': 'Football'}, {'code': 'basketball', 'fr': 'Basketball', 'en': 'Basketball'}];
+      case 'list_sports': return [
+        for (final (code, fr, en) in const [
+          ('football', 'Football', 'Football'), ('basketball', 'Basketball', 'Basketball'), ('rugby', 'Rugby', 'Rugby'),
+          ('handball', 'Handball', 'Handball'), ('volleyball', 'Volley-ball', 'Volleyball'), ('hockey', 'Hockey sur glace', 'Ice hockey'),
+          ('nfl', 'Football américain', 'American football'), ('baseball', 'Baseball', 'Baseball'), ('cricket', 'Cricket', 'Cricket'),
+          ('afl', 'Football australien', 'Australian football'), ('netball', 'Netball', 'Netball'), ('field_hockey', 'Hockey sur gazon', 'Field hockey'),
+          ('fighting', 'Sports de combat', 'Fighting'), ('esports', 'Esport', 'Esports'), ('snooker', 'Snooker', 'Snooker'),
+          ('darts', 'Fléchettes', 'Darts'), ('lacrosse', 'Crosse', 'Lacrosse'), ('tennis', 'Tennis', 'Tennis'),
+          ('table_tennis', 'Tennis de table', 'Table tennis'), ('badminton', 'Badminton', 'Badminton'),
+        ])
+          {'code': code, 'fr': fr, 'en': en},
+      ];
       case 'list_competitions': return [{'id': 1, 'name': 'Super Ligue (démo)', 'country': 'Démo', 'sport': 'football'}, {'id': 2, 'name': 'Ligue Nationale (démo)', 'country': 'Démo', 'sport': 'football'}, {'id': 3, 'name': 'Basket Pro (démo)', 'country': 'Démo', 'sport': 'basketball'}];
       case 'list_fixtures':
         final favs = ((_s['me'] as Json)['fav_competitions'] as List?) ?? const [];

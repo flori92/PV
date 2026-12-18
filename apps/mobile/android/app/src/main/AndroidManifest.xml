@@ -31,7 +31,8 @@
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="predvibe"/>
+                <data android:scheme="predvibe" android:host="login"/>
+                <data android:scheme="predvibe" android:host="invite"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

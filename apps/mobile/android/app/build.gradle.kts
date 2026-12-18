@@ -45,7 +45,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName(if (keyFile.exists()) "release" else "debug")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 }
@@ -58,4 +58,19 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// Le développement reste disponible en debug. Aucun APK ou AAB de publication
+// ne doit être produit sans clé explicite ou avec l'alias Android de test.
+val verifyReleaseKey by tasks.registering {
+    doLast {
+        check(keyFile.isFile && !key.getProperty("keyAlias").isNullOrBlank()
+            && !key.getProperty("keyAlias").equals("androiddebugkey", ignoreCase = true)
+            && !key.getProperty("storeFile").orEmpty().endsWith("debug.keystore", ignoreCase = true)) {
+            "Configurer android/key.properties avec la clé de publication PredVibe."
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(verifyReleaseKey)
 }

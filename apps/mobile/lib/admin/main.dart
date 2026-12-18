@@ -690,7 +690,7 @@ class _Announcements extends ConsumerWidget {
     Read(query('admin_announcements'), (context, d) {
       final l = (d as List).cast<Json>();
       if (l.isEmpty) return const EmptyState(Icons.campaign_outlined, 'Aucun bandeau', 'Les bandeaux des 30 derniers jours apparaissent ici.');
-      return Column(children: [
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         IgnorePointer(child: SizedBox(width: 390, child: AnnouncementBar([for (final a in l) if (a['live'] == true) a]))),
         const SizedBox(height: 16),
         Card(child: Column(children: [for (final a in l) ListTile(
@@ -742,12 +742,12 @@ class _TeamState extends ConsumerState<_Team> {
     String? r;
     if (!await guard(context, () async => r = await ref.send('admin_invite_staff', {'p_email': e, 'p_role': role}) as String) || !mounted) return;
     mail.clear();
-    toast(context, r == 'granted' ? 'Accès donné à $e.' : 'Invitation enregistrée : l’accès s’activera quand $e aura confirmé son compte.');
+    toast(context, r == 'granted' ? 'Accès donné à $e.' : 'Invitation valable 7 jours. $e doit confirmer son adresse pour activer l’accès.');
   }
 
   @override
   Widget build(BuildContext context) => _Page('Équipe', [
-    Text('Donne un accès au back-office. Si la personne a déjà un compte confirmé, l’accès est immédiat. Sinon, il s’active dès qu’elle crée son compte dans l’app et confirme son adresse. La double authentification lui sera demandée à la première connexion.', style: context.text.bodyMedium),
+    Text('Donne un accès au back-office. Si la personne a déjà un compte confirmé, l’accès est immédiat. Sinon, elle dispose de 7 jours pour confirmer son adresse dans l’app. Le retrait des droits du superadmin annule ses invitations en attente. La double authentification lui sera demandée à la première connexion.', style: context.text.bodyMedium),
     const SizedBox(height: 16),
     Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
       SizedBox(width: 300, child: TextField(controller: mail, keyboardType: TextInputType.emailAddress, onSubmitted: (_) => _invite(), decoration: const InputDecoration(labelText: 'Adresse e-mail'))),
@@ -775,7 +775,7 @@ class _TeamState extends ConsumerState<_Team> {
           Card(child: Column(children: [for (final i in invites) ListTile(
             leading: const Icon(Icons.hourglass_top),
             title: Text(i['email'] as String),
-            subtitle: Text('${_roles[i['role']] ?? i['role']} · depuis le ${dayMonth(localDate(i['created_at'] as String))}'),
+            subtitle: Text('${_roles[i['role']] ?? i['role']} · ${i['expires_at'] == null ? 'depuis le' : 'échéance le'} ${dayMonth(localDate((i['expires_at'] ?? i['created_at']) as String))}'),
             trailing: TextButton(onPressed: () => guard(context, () => ref.send('admin_cancel_staff_invite', {'p_email': i['email']})), child: const Text('Annuler')),
           )])),
         ],

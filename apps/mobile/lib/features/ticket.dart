@@ -112,9 +112,19 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
       if (kind == 'multiple') line(tr('Total engagé', 'Total tokens'), vc(total)),
       line(tr('Retour potentiel', 'Potential return'), vc(potential), strong: true),
       line(tr('dont bénéfice', 'of which profit'), signedVc(potential - total)),
-      line(tr('Solde après', 'Balance after'), vc(balance - total)),
+      if (balance >= total) line(tr('Solde après', 'Balance after'), vc(balance - total))
+      else line(tr('Jetons manquants', 'Tokens needed'), vc(total - balance)),
       const SizedBox(height: 10),
       if (error ?? why case final e?) NoticeBar(Icons.info_outline, e.code == 'INSUFFICIENT_COINS' ? '${e.toString()} ${topUpHint(me)}' : '$e'),
+      if (me != null && balance < 100 && !paused) ...[
+        Text(tr('Minimum de 100 VC par ticket. Joue gratuitement sur VibeRank. Chaque nouveau niveau de 250 XP rapporte 100 VC, dans la limite de 500 VC par semaine.',
+          'Minimum of 100 VC per ticket. Play VibeRank for free. Each new level of 250 XP earns 100 VC, up to 500 VC per week.'), style: t.bodyMedium),
+        TextButton.icon(icon: const Icon(Icons.emoji_events_outlined), label: Text(tr('Jouer gratuitement', 'Play for free')), onPressed: () {
+          final router = GoRouter.of(context);
+          Navigator.pop(context);
+          router.go('/rank');
+        }),
+      ],
       AsyncButton(tr('Confirmer le pronostic', 'Confirm pick'), why == null ? send : null),
       const SizedBox(height: 8), Text(tr('Jetons virtuels, sans valeur réelle.', 'Virtual tokens with no real value.'), textAlign: TextAlign.center, style: t.bodySmall),
     ]));

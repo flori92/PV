@@ -22,6 +22,16 @@ import 'features/settings.dart';
 import 'features/squads.dart';
 import 'features/ticket.dart';
 
+/// Le serveur génère huit caractères non ambigus. Aucun paramètre libre ne
+/// doit devenir un paramètre de navigation ou une autre route.
+String? invitationCode(Uri uri) {
+  if (uri.scheme != 'predvibe' || uri.host != 'invite' || uri.hasPort ||
+      uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment ||
+      uri.pathSegments.length != 1) return null;
+  final code = uri.pathSegments.single.toUpperCase();
+  return RegExp(r'^[A-HJ-NP-Z2-9]{8}$').hasMatch(code) ? code : null;
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting();
@@ -44,8 +54,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, s) {
       // predvibe://invite/CODE
       if (s.uri.scheme == 'predvibe') {
-        if (s.uri.host == 'invite' && s.uri.pathSegments.isNotEmpty) {
-          final code = s.uri.pathSegments.first;
+        if (invitationCode(s.uri) case final code?) {
           Future.microtask(() => ref.read(pendingInviteProvider.notifier).set(code));
         }
         return '/splash';
@@ -60,7 +69,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (me.value!.data == null) return at == '/onboarding' ? null : '/onboarding';
       if (ref.read(pendingInviteProvider) case final code?) {
         Future.microtask(() => ref.read(pendingInviteProvider.notifier).set(null));
-        return '/squads?code=$code';
+        return Uri(path: '/squads', queryParameters: {'code': code}).toString();
       }
       final api = ref.read(backendProvider);
       if (api.recovering) {

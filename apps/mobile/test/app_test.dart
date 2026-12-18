@@ -20,7 +20,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Serveur simulé avec pannes commandées.
 class FlakyBackend extends DemoBackend {
-  FlakyBackend(super.prefs);
+  FlakyBackend(super.prefs, {this.empty = false});
+  final bool empty;
   @override
   String? cacheOwner;
   final fail = <String, ApiError>{};
@@ -29,18 +30,21 @@ class FlakyBackend extends DemoBackend {
   Future<dynamic> rpc(String fn, Json args) {
     calls.add((fn, args));
     if (fail[fn] case final e?) return Future.error(e);
+    if (empty && fn == 'me') {
+      return super.rpc(fn, args).then((j) => j == null ? null : {...j as Json, 'balance': 0});
+    }
     return super.rpc(fn, args);
   }
 }
 
-Future<FlakyBackend> boot(WidgetTester t, {bool player = true, Size size = const Size(390, 844), double text = 1, String lang = 'fr', String theme = 'dark'}) async {
+Future<FlakyBackend> boot(WidgetTester t, {bool player = true, bool empty = false, Size size = const Size(390, 844), double text = 1, String lang = 'fr', String theme = 'dark'}) async {
   SharedPreferences.setMockInitialValues({'lang': lang, 'theme': theme});
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   t.platformDispatcher.textScaleFactorTestValue = text;
   addTearDown(t.view.reset);
   addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-  final prefs = await SharedPreferences.getInstance(), api = FlakyBackend(prefs);
+  final prefs = await SharedPreferences.getInstance(), api = FlakyBackend(prefs, empty: empty);
   if (player) {
     await api.signUp('a@b.test', 'motdepasse');
     await api.rpc('register', {'p_pseudo': 'VibeFan', 'p_birthdate': '1990-01-01', 'p_locale': lang, 'p_country': 'CM', 'p_rules_version': '1', 'p_competitions': <int>[]});
@@ -139,12 +143,38 @@ void main() {
     await t.tap(find.text('Continuer'));
     await settle(t);
     expect(find.text('Ton profil de joueur'), findsOneWidget);
+    final residence = find.text('Choisir mon pays');
+    await t.ensureVisible(residence);
+    await t.tap(residence);
+    await settle(t);
+    await t.enterText(find.byType(TextField).last, 'cameroun');
+    await settle(t);
+    await t.tap(find.text('Cameroun').last);
+    await settle(t);
+    expect(find.text('Cameroun'), findsOneWidget);
     final young = DateTime.now().year - 10;
     await expectLater(api.rpc('register', {'p_pseudo': 'Jeune', 'p_birthdate': '$young-01-01', 'p_locale': 'fr', 'p_country': 'CM', 'p_competitions': <int>[]}), throwsA(isA<ApiError>().having((e) => e.code, 'code', 'UNDERAGE')));
     await api.rpc('register', {'p_pseudo': 'VibeFan', 'p_birthdate': '1990-01-01', 'p_locale': 'fr', 'p_country': 'CM', 'p_competitions': <int>[]});
     ProviderScope.containerOf(t.element(find.byType(PredVibeApp))).invalidate(readProvider);
     await settle(t);
     expect(find.text(vc(10000)), findsOneWidget);
+  });
+
+  testWidgets('ticket à zéro VC, accès gratuit à VibeRank sans débit', (t) async {
+    final api = await boot(t, empty: true);
+    await tomorrow(t);
+    await t.tap(find.byType(OddsTile).first);
+    await settle(t);
+    await t.tap(find.textContaining('Voir mon ticket'));
+    await settle(t);
+    expect(find.text('Jetons manquants'), findsOneWidget);
+    final free = find.text('Jouer gratuitement');
+    await t.ensureVisible(free);
+    await settle(t);
+    await t.tap(free);
+    await settle(t);
+    expect(find.text('Mes scores'), findsOneWidget);
+    expect(api.calls.any((c) => c.$1 == 'place_slip'), isFalse);
   });
 
   testWidgets('ticket : sélection, confirmation, débit, historique', (t) async {
@@ -390,6 +420,18 @@ void main() {
       await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
     }
     handle.dispose();
+  });
+
+  test('les invitations acceptent uniquement le format des codes du serveur', () {
+    expect(invitationCode(Uri.parse('predvibe://invite/abcd2345')), 'ABCD2345');
+    for (final link in [
+      'predvibe://invite/ABCDEFGH?next=/profile', 'predvibe://login/ABCDEFGH',
+      'predvibe://invite/ABCDE%26FG', 'predvibe://invite/ABCD%2F345',
+      'predvibe://invite/A0000000', 'predvibe://invite/ABCD2345/extra',
+      'predvibe://foo@invite/ABCD2345', 'https://invite/ABCD2345',
+    ]) {
+      expect(invitationCode(Uri.parse(link)), isNull);
+    }
   });
 
   test('pays et villes se comparent sans accents', () {

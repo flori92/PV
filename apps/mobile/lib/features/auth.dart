@@ -160,7 +160,7 @@ class OnboardingPage extends ConsumerStatefulWidget {
 class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   final pseudo = TextEditingController(), city = TextEditingController();
   DateTime? birth;
-  String country = 'CM';
+  String? country;
   bool ok = false;
   final comps = <int>{};
 
@@ -200,10 +200,13 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
         borderRadius: BorderRadius.circular(12),
         onTap: () async {
           final c = await pickCountry(context, country);
-          if (c != null) setState(() => country = c);
+          if (mounted && c != null) setState(() => country = c);
         },
         child: InputDecorator(decoration: InputDecoration(labelText: tr('Pays de résidence', 'Country of residence'), suffixIcon: const Icon(Icons.expand_more), helperText: tr('Sert au classement, pas au calendrier des matchs.', 'Used for ranking, not for the match calendar.')),
-            child: Row(children: [Flag(country, size: 20), Expanded(child: Text(countryName(country), style: t.bodyLarge))])),
+            child: Row(children: [
+              if (country != null) Flag(country!, size: 20),
+              Expanded(child: Text(country == null ? tr('Choisir mon pays', 'Choose my country') : countryName(country), style: t.bodyLarge)),
+            ])),
       )),
       const SizedBox(height: 12),
       TextField(controller: city, maxLength: 80, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: tr('Ville (facultatif)', 'City (optional)'), helperText: tr('Utile pour le classement ville et les coupes locales. Elle n’apparaît pas sur ton profil public.', 'Used for the city table and local cups. It does not appear on your public profile.'))),
@@ -219,7 +222,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
         TextButton(onPressed: () => context.push('/legal/privacy'), child: Text(tr('Confidentialité', 'Privacy'))),
       ]),
       const SizedBox(height: 12),
-      AsyncButton(tr('Entrer dans le jeu', 'Start playing'), ok && birth != null && pseudo.text.trim().length >= 3 ? submit : null),
+      AsyncButton(tr('Entrer dans le jeu', 'Start playing'), ok && birth != null && country != null && pseudo.text.trim().length >= 3 ? submit : null),
       TextButton(onPressed: () => guard(context, ref.read(backendProvider).signOut), child: Text(tr('Utiliser un autre compte', 'Use another account'))),
     ]);
   }

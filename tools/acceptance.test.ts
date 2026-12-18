@@ -2,14 +2,18 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
-import { call, pool } from "./db.ts";
+import { localDatabase } from "./local_db.ts";
+import { localBackend } from "./db.ts";
+const { call, pool } = localBackend("pv_test");
 const q = (sql: string, p: unknown[] = []) => pool.query(sql, p).then((r) => r.rows);
-const as = (id: string, aal = "aal1") => ({ sub: id, aal });
+const as = (id: string, aal = "aal1") => ({ sub: id, aal, session_id: id });
 const fails = (p: Promise<unknown>, code: string) => assert.rejects(p, (e: Error) => (assert.equal(e.message, code), true));
 let seq = 0;
 
 async function player(name = `joueur${++seq}`, extra: Record<string, unknown> = {}) {
   const [{ id }] = await q("insert into auth.users (email) values ($1) returning id", [`${name}@example.test`]);
+  // Identifiant de session déterministe et fictif pour cette base jetable.
+  await q("insert into auth.sessions (token, user_id, id, aal) values ($1, $2, $2, 'aal2')", [randomUUID(), id]);
   await call("register", { p_pseudo: name, p_birthdate: "1990-01-01", p_locale: "fr", p_country: "CM", p_rules_version: "1", ...extra }, as(id));
   return id as string;
 }
@@ -55,6 +59,7 @@ test("AC01 inscription : 10 000 VC une seule fois, mineur refusé", async () => 
   assert.equal(again.balance, 10000);
   assert.equal(again.xp, 50);
   const [{ id }] = await q("insert into auth.users (email) values ('mineur@example.test') returning id");
+  await q("insert into auth.sessions (token,user_id,id) values ($1,$2,$2)", [randomUUID(), id]);
   const reg = (p: string, b: string) => call("register", { p_pseudo: p, p_birthdate: b, p_locale: "fr", p_country: "CM", p_rules_version: "1" }, as(id));
   await fails(reg("Mineur", "2015-01-01"), "UNDERAGE");
   await fails(reg("vibefan", "1990-01-01"), "PSEUDO_TAKEN");
@@ -305,6 +310,18 @@ test("fin de saison : archivage et nouvelle saison", async () => {
   assert.deepEqual(s.map((x) => x.closed), [true, false]);
 });
 
+test("catalogue : 20 sports sélectionnables avec au moins un championnat actif", async () => {
+  const u = await player();
+  const sports = await call("list_sports", {}, as(u));
+  assert.equal(sports.length, 20);
+  assert.equal(new Set(sports.map((s: { code: string }) => s.code)).size, 20);
+  assert.ok(sports.every((s: { code: string; fr: string; en: string }) => s.code && s.fr && s.en));
+  const admin = as(await player(), "aal2");
+  await q("insert into app.staff values ($1, 'operator')", [admin.sub]);
+  const catalog = await call("admin_competitions", {}, admin);
+  assert.ok((catalog.sports as { code: string }[]).length >= 20);
+});
+
 test("multisport : marchés selon le sport, probabilités cohérentes, trophée Explorateur", async () => {
   const u = await player();
   for (const [sport, has, not] of [["basketball", "ML:1", "1N2:N"], ["rugby", "1N2:N", "ML:1"]] as const) {
@@ -503,6 +520,7 @@ test("back-office : joueurs et ligues", async () => {
 
 test("résidence : pays ISO, classements, délai, coupes de zone, calendrier identique", async () => {
   const [{ id: bad }] = await q("insert into auth.users (email) values ('zz@example.test') returning id");
+  await q("insert into auth.sessions (token,user_id,id) values ($1,$2,$2)", [randomUUID(), bad]);
   await fails(call("register", { p_pseudo: "SansPays", p_birthdate: "1990-01-01", p_locale: "fr", p_country: "ZZ", p_rules_version: "1" }, as(bad)), "INVALID_COUNTRY");
   await fails(call("register", { p_pseudo: "PaysFaux", p_birthdate: "1990-01-01", p_locale: "fr", p_country: "XX", p_rules_version: "1" }, as(bad)), "INVALID_COUNTRY");
 
@@ -530,6 +548,7 @@ test("résidence : pays ISO, classements, délai, coupes de zone, calendrier ide
   const city = await call("leaderboard", { p_scope: "city" }, as(cm));
   assert.deepEqual(city.rows.map((r: { user: { id: string } }) => r.user.id).sort(), [cm, cm2].sort());
   assert.equal(city.rows.find((r: { me: boolean }) => r.me).city, "Douala");
+  assert.equal(city.rows.find((r: { me: boolean }) => !r.me).city, null);
   const emptyCity = await call("leaderboard", { p_scope: "city" }, as(bare));
   assert.deepEqual([emptyCity.need_city, emptyCity.rows.length], [true, 0]);
   const continent = await call("leaderboard", { p_scope: "continent" }, as(cm));
@@ -709,3 +728,152 @@ test("bandeaux : programmés par un opérateur, visibles pendant leur période s
   assert.deepEqual(await call("list_announcements", {}, as(u)), []);
 });
 
+test("sécurité : PostgreSQL privé, chemins fixes, RPC séparées", async () => {
+  assert.deepEqual(await q(`select proname from pg_proc where pronamespace = 'app'::regnamespace and
+    (not coalesce(proconfig @> array['search_path=app, pg_temp'], false)
+      or has_function_privilege('anon', oid, 'execute') or has_function_privilege('authenticated', oid, 'execute'))`), []);
+  assert.deepEqual(await q(`select relname from pg_class where relnamespace = 'app'::regnamespace and relkind = 'r' and not relrowsecurity`), []);
+  assert.deepEqual(await q(`select proname from pg_proc where pronamespace = 'public'::regnamespace
+    and proconfig @> array['search_path=app, pg_temp'] and (has_function_privilege('anon', oid, 'execute')
+      or (left(proname, 7) = 'worker_' and has_function_privilege('authenticated', oid, 'execute')))`), []);
+});
+
+test("équipe : MFA, expiration, retrait du rôle et conservation des droits attribués", async () => {
+  const boss = as(await player(), "aal2"), other = as(await player(), "aal2");
+  await q("insert into app.staff values ($1, 'superadmin'), ($2, 'superadmin')", [boss.sub, other.sub]);
+  const invite = (email: string, actor = boss) => call("admin_invite_staff", { p_email: email, p_role: "operator" }, actor);
+  await fails(invite("mfa@example.test", as(boss.sub)), "MFA_REQUIRED");
+  for (const kind of ["expired", "assigned", "revoked"]) {
+    const email = kind + "@example.test";
+    assert.equal(await invite(email), "invited");
+    const [{ id }] = await q("insert into auth.users (email,email_confirmed_at) values ($1,null) returning id", [email]);
+    if (kind === "expired") await q("update app.staff_invites set created_at = now() - interval '8 days' where email = $1", [email]);
+    if (kind === "assigned") await q("insert into app.staff values ($1,'support')", [id]);
+    if (kind === "revoked") {
+      await call("admin_set_role", { p_user: boss.sub, p_role: "support" }, other);
+      assert.deepEqual(await q("select role from app.staff_invites where email = $1", [email]), []);
+      await call("admin_set_role", { p_user: boss.sub, p_role: "superadmin" }, other);
+    }
+    await q("update auth.users set email_confirmed_at = now() where id = $1", [id]);
+    assert.deepEqual(await q("select role from app.staff where user_id = $1", [id]), kind === "assigned" ? [{ role: "support" }] : []);
+  }
+});
+
+test("ticket : version du coefficient et clé obligatoires, aucun débit partiel", async () => {
+  const u = await player(), f = await fixture(), g = await fixture();
+  await fails(bet(u, 100, [{ fixture: f.id, key: "1N2:1" }]), "COEFFICIENT_CHANGED");
+  await fails(call("place_ticket", { p_stake: 100, p_selections: [sel(f)], p_idempotency_key: null }, as(u)), "INVALID_INPUT");
+  await fails(call("place_slip", { p_mode: "multiple", p_stake: 100, p_selections: [sel(f), { ...sel(g), odds_id: null }], p_idempotency_key: randomUUID() }, as(u)), "COEFFICIENT_CHANGED");
+  assert.equal(await balance(u), 10000);
+  assert.deepEqual(await q("select id from app.tickets where user_id = $1", [u]), []);
+});
+
+test("zéro VC : VibeRank gratuit, nouveau niveau et reprise à 100 VC", async () => {
+  const u = await player(), f = await fixture(undefined, true);
+  await q("select app.credit($1, -10000, 'manual', null, $2)", [u, "empty:" + u]);
+  await q("select app.give_xp($1, 180, 'trophy', 'test', $2)", [u, "progress:" + u]);
+  await fails(bet(u, 100, [sel(f)]), "INSUFFICIENT_COINS");
+  await call("put_pick", { p_fixture: f.id, p_home: 2, p_away: 0 }, as(u));
+  assert.equal(await balance(u), 0);
+  await finish(f.id, 1, 0);
+  assert.equal(await balance(u), 100);
+  const g = await fixture();
+  await fails(bet(u, 99, [sel(g)]), "INVALID_STAKE");
+  await bet(u, 100, [sel(g)]);
+  assert.equal(await balance(u), 0);
+});
+
+test("recharge du lundi : une fois, plafond et exclusion des nouveaux inscrits", async () => {
+  const u = await player(), capped = await player(), recent = await player();
+  await q("update app.profiles set created_at = app.week_start() - interval '1 day' where id in ($1,$2)", [u, capped]);
+  await q("select app.credit($1, -10000, 'manual', null, $2)", [u, "empty:" + u]);
+  await q("select app.credit($1, 9800, 'manual', null, $2)", [capped, "cap:" + capped]);
+  await q("delete from app.jobs where key = 'weekly:' || to_char(now() at time zone 'utc', 'IYYY-IW')");
+  await q("select app.weekly()");
+  await q("select app.weekly()");
+  assert.deepEqual(await Promise.all([u, capped, recent].map(balance)), [1000, 20000, 10000]);
+});
+
+test("recette : seules les bases locales dédiées sont acceptées", () => {
+  assert.equal(localDatabase("postgres://postgres@localhost:5432/pv_test", "pv_test"), "postgres://postgres@127.0.0.1:5432/pv_test");
+  for (const target of ["db.example.test/pv_test", "127.0.0.1/pv_dev", "localhost/postgres", "localhost/pv_test?host=db.example.test"]) {
+    assert.throws(() => localDatabase("postgres://postgres@" + target, "pv_test"), /Base locale/);
+  }
+});
+
+test("back-office : session active du bon compte, MFA et révocation immédiate", async () => {
+  const boss = as(await player(), "aal2"), other = as(await player(), "aal2");
+  await q("insert into app.staff values ($1, 'superadmin')", [boss.sub]);
+  const staff = (actor: Record<string, unknown>) => call("admin_staff", {}, actor);
+  const banner = (actor: Record<string, unknown>) => call("can_edit_banners", {}, actor);
+  assert.equal((await call("admin_me", {}, boss)).mfa, true);
+  assert.equal((await call("admin_me", {}, as(boss.sub))).mfa, false);
+  assert.equal(await banner(boss), true);
+  await staff(boss);
+  for (const session_id of [other.session_id, undefined, "invalid"]) {
+    const actor = { ...boss, session_id };
+    assert.equal(await call("admin_me", {}, actor), null);
+    await fails(staff(actor), "MFA_REQUIRED");
+    assert.equal(await banner(actor), false);
+  }
+  for (const sql of [
+    "update auth.sessions set aal = 'aal1' where user_id = $1",
+    "update auth.sessions set aal = 'aal2', not_after = now() - interval '1 minute' where user_id = $1",
+    "delete from auth.sessions where user_id = $1",
+  ]) {
+    await q(sql, [boss.sub]);
+    await fails(staff(boss), "MFA_REQUIRED");
+    assert.equal(await banner(boss), false);
+  }
+  assert.equal(await call("admin_me", {}, boss), null);
+});
+
+test("back-office : suspension retire le pouvoir, un signalement n'atteint pas le superadmin", async () => {
+  const mod = as(await player(), "aal2"), boss = as(await player(), "aal2"), op = as(await player(), "aal2");
+  await q("insert into app.staff values ($1, 'moderator'), ($2, 'superadmin'), ($3, 'operator')", [mod.sub, boss.sub, op.sub]);
+  const [rep] = await q(
+    "insert into app.reports (reporter_id, target_type, target_id, reason) values ($1, 'user', $2, 'abus signale') returning id",
+    [mod.sub, boss.sub]);
+  await fails(call("admin_resolve_report", { p_id: rep.id, p_action: "suspend", p_reason: "Via signalement" }, mod), "FORBIDDEN");
+  assert.equal((await call("me", {}, boss)).status, "active");
+  await call("admin_set_user_status", { p_user: op.sub, p_status: "suspended", p_reason: "Compte staff" }, mod);
+  await fails(call("admin_hero", {}, op), "SUSPENDED");
+  assert.equal(await call("admin_me", {}, op), null);
+  assert.equal(await call("can_edit_banners", {}, op), false);
+  await call("admin_set_user_status", { p_user: op.sub, p_status: "active", p_reason: "Leve" }, mod);
+  assert.equal(await call("can_edit_banners", {}, op), true);
+});
+
+test("surface RPC : 87 signatures préservées, schéma interne inaccessible aux clients", async () => {
+  const [{ n }] = await q(`select count(*)::int n from pg_proc where pronamespace='public'::regnamespace
+    and not prosecdef and prosqlbody is not null and has_function_privilege('authenticated',oid,'EXECUTE')
+    and not has_function_privilege('anon',oid,'EXECUTE')`);
+  assert.equal(n, 87);
+  assert.deepEqual(await q(`select proname from pg_proc where pronamespace='public'::regnamespace and prosecdef
+    and (has_function_privilege('authenticated',oid,'EXECUTE') or has_function_privilege('anon',oid,'EXECUTE'))`), []);
+  const c = await pool.connect();
+  try {
+    await c.query("begin");
+    await c.query("set local role authenticated");
+    await assert.rejects(c.query("select predvibe_rpc.me()"), /permission denied for schema/);
+  } finally {
+    await c.query("rollback");
+    c.release();
+  }
+});
+
+test("anti-abus : quota atomique, isolation par joueur, reprise et session révoquée", async () => {
+  const id = await player(), second = await player();
+  const run = (u: string) => call("export_me", {}, as(u));
+  const replies = await Promise.allSettled(Array.from({length: 5}, () => run(id)));
+  assert.equal(replies.filter(r => r.status === "fulfilled").length, 3);
+  for (const r of replies) if (r.status === "rejected") assert.equal(r.reason.message, "RATE_LIMIT");
+  await run(second);
+  await q("update app.rpc_limits set since=now()-interval '61 seconds' where user_id=$1", [id]);
+  await run(id);
+  await q("delete from auth.sessions where user_id=$1", [id]);
+  await fails(run(id), "UNAUTHENTICATED");
+  await fails(call("list_sports", {}, as(id)), "UNAUTHENTICATED");
+  await fails(call("me", {}, {...as(id),session_id:second}), "UNAUTHENTICATED");
+  await call("list_sports", {}, as(second));
+});
