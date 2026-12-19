@@ -167,7 +167,8 @@ class _ScorePickerState extends ConsumerState<ScorePicker> {
 }
 
 class RankPage extends ConsumerStatefulWidget {
-  const RankPage({super.key});
+  const RankPage({super.key, this.standings = false});
+  final bool standings;
   @override
   ConsumerState<RankPage> createState() => _RankPageState();
 }
@@ -179,6 +180,7 @@ class _RankPageState extends ConsumerState<RankPage> {
   @override
   Widget build(BuildContext context) => DefaultTabController(
     length: 2,
+    initialIndex: widget.standings ? 1 : 0,
     child: Scaffold(
       appBar: AppBar(
         title: const Text('VibeRank'),

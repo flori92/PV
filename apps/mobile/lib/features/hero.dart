@@ -62,7 +62,7 @@ class _HeroCarouselState extends ConsumerState<HeroCarousel> {
     if (n == 0) return const SizedBox.shrink();
     return Column(children: [
       SizedBox(
-        height: 216 * scale.clamp(1, 2.2),
+        height: 255 * scale.clamp(1, 2.2),
         // Un doigt posé arrête le défilement ; il reprend après l'interaction.
         child: Listener(
           onPointerDown: (_) => _auto?.cancel(), onPointerUp: (_) => _schedule(), onPointerCancel: (_) => _schedule(),
@@ -102,6 +102,22 @@ class _HeroCard extends ConsumerWidget {
       _ => ('PredVibe', tr('Le sport, entre amis', 'Sport, with friends'), tr('Crée ta ligue et invite avec un simple code.', 'Start a league and invite with one code.'), tr('Créer une ligue', 'Create a league')),
     };
     final live = c['kind'] == 'live';
+    if (c['kind']=='match' && f!=null && f.open && f.oddsId!=null && f.odds.isNotEmpty) {
+      return ClipRRect(borderRadius:BorderRadius.circular(18),child:Material(color:midnight,child:Stack(fit:StackFit.expand,children:[
+        ExcludeSemantics(child:f.sport=='football'?Image.asset('assets/images/hero.webp',fit:BoxFit.cover,alignment:const Alignment(.65,0),errorBuilder:(_,_,_)=>CustomPaint(painter:FieldPainter(f.sport))):CustomPaint(painter:FieldPainter(f.sport))),
+        const DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(colors:[Color(0xf50b1018),Color(0xca0b1018),Color(0x100b1018)],stops:[0,.42,1]))),
+        Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Expanded(child:InkWell(onTap:()=>context.push('/match/${f.id}'),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Row(children:[Icon(sportIcon(f.sport),size:16,color:lime),const SizedBox(width:6), Expanded(child:Text(tag,style:t.labelLarge!.copyWith(color:lime),maxLines:1,overflow:TextOverflow.ellipsis))]),
+            const Spacer(),
+            for(final n in [f.home,'VS',f.away]) Flexible(flex:n=='VS'?2:4,child:Align(alignment:Alignment.centerLeft,child:FractionallySizedBox(widthFactor:.78,child:Text(n,maxLines:1,overflow:TextOverflow.ellipsis,style:n=='VS'?t.labelMedium!.copyWith(color:lime):t.headlineSmall!.copyWith(fontStyle:FontStyle.italic,color:ice))))),
+            const Spacer(),
+            Text(sub,style:t.labelLarge!.copyWith(color:ice),maxLines:1,overflow:TextOverflow.ellipsis),
+          ]))),
+          const SizedBox(height:10),MatchChoices(f,names:true),
+        ])),
+      ])));
+    }
     return Semantics(button: true, child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Material(color: midnight, child: InkWell(onTap: () => context.push(c['route'] as String), child: Stack(fit: StackFit.expand, children: [
       ExcludeSemantics(child: c['image'] is String
           ? CachedNetworkImage(imageUrl: c['image'] as String, fit: BoxFit.cover, errorWidget: (_, _, _) => Image.asset('assets/images/hero.webp', fit: BoxFit.cover))

@@ -44,7 +44,8 @@ String searchKey(String value) {
 }
 
 class MatchesPage extends ConsumerStatefulWidget {
-  const MatchesPage({super.key});
+  const MatchesPage({super.key, this.searchOnOpen = false});
+  final bool searchOnOpen;
   @override
   ConsumerState<MatchesPage> createState() => _MatchesPageState();
 }
@@ -58,7 +59,8 @@ class _MatchesPageState extends ConsumerState<MatchesPage> {
   int? comp;
   String? sport;
   MatchFilter filter = MatchFilter.all;
-  bool favs = false, searching = false;
+  bool favs = false;
+  late bool searching = widget.searchOnOpen;
 
   @override
   void dispose() {

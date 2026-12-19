@@ -130,3 +130,57 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
     ]));
   }
 }
+
+/// The desktop summary opens the same confirmation form as the phone.
+class TicketPanel extends ConsumerWidget {
+  const TicketPanel({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final slip = ref.watch(slipProvider), t=context.text;
+    final multiple = slip.picks.length > SlipNotifier.maxCombo;
+    return ListView(primary:false,padding:const EdgeInsets.fromLTRB(0,12,12,20),children:[
+      Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Row(children:[
+          Icon(Icons.receipt_long_outlined,color:context.pv.accent),const SizedBox(width:8),
+          Expanded(child:Text(tr('Mon ticket','My ticket'),style:t.titleLarge)),
+          Text('${slip.picks.length}',style:t.titleLarge!.copyWith(color:context.pv.accent)),
+        ]),
+        if(slip.picks.isEmpty) ...[
+          const SizedBox(height:32),const Icon(Icons.touch_app_outlined,size:44,color:violet),
+          const SizedBox(height:12),Text(tr('Choisis un multiplicateur sur un match à venir.','Pick a multiplier on an upcoming match.'),textAlign:TextAlign.center,style:t.bodyMedium),
+          const SizedBox(height:24),
+        ] else ...[
+          for(final p in slip.picks) ...[
+            const Divider(height:24),
+            Text('${p.home} – ${p.away}',style:t.bodySmall),
+            Row(children:[
+              Expanded(child:Text(selectionName(p.key,p.home,p.away),style:t.titleSmall)),
+              Text(factor(p.factor),style:t.titleMedium!.copyWith(color:context.pv.accent)),
+              IconButton(tooltip:tr('Retirer','Remove'),onPressed:()=>ref.read(slipProvider.notifier).remove(p.fixture),icon:const Icon(Icons.close,size:18)),
+            ]),
+          ],
+          if(!multiple && slip.picks.length>1) Text(tr('Combiné · ${factor(slip.factor)}','Combo · ${factor(slip.factor)}'),style:t.titleMedium),
+          const SizedBox(height:12),
+          FilledButton(onPressed:()=>showTicket(context),child:Text(tr('Voir mon ticket','View my ticket'))),
+        ],
+      ]))),
+      const SizedBox(height:12),
+      Read(query('my_division'),rows:1,(context,d){
+        if(d==null)return const SizedBox.shrink();
+        final division=d as Json;
+        return Material(color:midnight,borderRadius:BorderRadius.circular(16),child:InkWell(
+          borderRadius:BorderRadius.circular(16),onTap:()=>context.go('/standings'),
+          child:Ink(decoration:BoxDecoration(borderRadius:BorderRadius.circular(16),gradient:const LinearGradient(colors:[Color(0xff29234a),Color(0xff5733ac)])),
+          padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(tr('Ma division','My division'),style:t.titleMedium!.copyWith(color:ice)),
+            const SizedBox(height:10),
+            Text('${division['tier']}',style:t.headlineMedium!.copyWith(color:lime)),
+            if(division['rank']!=null)Text('${ordinal(division['rank'] as int)} · ${division['points']} pts',style:t.titleSmall!.copyWith(color:ice)),
+            const SizedBox(height:12),Text(tr('Voir le classement →','View standings →'),style:t.labelLarge!.copyWith(color:ice)),
+          ])),
+        ));
+      }),
+      TextButton.icon(onPressed:()=>context.push('/rank'),icon:const Icon(Icons.emoji_events_outlined),label:Text(tr('Jouer gratuitement','Play for free'))),
+    ]);
+  }
+}

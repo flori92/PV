@@ -94,7 +94,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [GoRoute(path: '/home', builder: (_, _) => const HomePage())],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: '/matches', builder: (_, _) => const MatchesPage())],
+            routes: [
+              GoRoute(
+                path: '/matches',
+                builder: (_, s) => MatchesPage(key: ValueKey(s.uri.query), searchOnOpen: s.uri.queryParameters['search'] == '1'),
+              ),
+            ],
           ),
           StatefulShellBranch(
             routes: [
@@ -114,6 +119,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           StatefulShellBranch(
             routes: [GoRoute(path: '/profile', builder: (_, _) => const ProfilePage())],
+          ),
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/live', builder: (_, _) => const HomePage(live: true))],
+          ),
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/standings', builder: (_, _) => const RankPage(standings: true))],
           ),
         ],
       ),
@@ -140,7 +151,13 @@ final routerProvider = Provider<GoRouter>((ref) {
     errorBuilder: (context, _) => Scaffold(
       appBar: AppBar(),
       body: Center(
-        child: EmptyState(Icons.explore_off_outlined, tr('Page introuvable', 'Page not found'), tr('Ce lien ne mène nulle part.', 'This link leads nowhere.'), action: tr('Accueil', 'Home'), onAction: () => context.go('/home')),
+        child: EmptyState(
+          Icons.explore_off_outlined,
+          tr('Page introuvable', 'Page not found'),
+          tr('Ce lien ne mène nulle part.', 'This link leads nowhere.'),
+          action: tr('Accueil', 'Home'),
+          onAction: () => context.go('/home'),
+        ),
       ),
     ),
   );
@@ -153,7 +170,18 @@ class PredVibeApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
-    return MaterialApp.router(key: ValueKey(s.lang), title: 'PredVibe', debugShowCheckedModeBanner: false, routerConfig: ref.watch(routerProvider), theme: buildTheme(Brightness.light), darkTheme: buildTheme(Brightness.dark), themeMode: s.theme, locale: Locale(s.lang), supportedLocales: const [Locale('fr'), Locale('en')], localizationsDelegates: GlobalMaterialLocalizations.delegates);
+    return MaterialApp.router(
+      key: ValueKey(s.lang),
+      title: 'PredVibe',
+      debugShowCheckedModeBanner: false,
+      routerConfig: ref.watch(routerProvider),
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      themeMode: s.theme,
+      locale: Locale(s.lang),
+      supportedLocales: const [Locale('fr'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    );
   }
 }
 
@@ -194,47 +222,74 @@ class _ShellState extends ConsumerState<Shell> {
 
   @override
   Widget build(BuildContext context) {
-    final items = [(Icons.home_outlined, Icons.home_rounded, tr('Accueil', 'Home')), (Icons.sports_soccer_outlined, Icons.sports_soccer, tr('Matchs', 'Matches')), (Icons.groups_outlined, Icons.groups, 'Squads'), (Icons.receipt_long_outlined, Icons.receipt_long, tr('Historique', 'History')), (Icons.person_outline, Icons.person, tr('Profil', 'Profile'))];
-    void go(int i) => widget.shell.goBranch(i, initialLocation: i == widget.shell.currentIndex);
-    final wide = MediaQuery.sizeOf(context).width >= 840;
-    final body = SafeArea(
-      bottom: false,
-      child: Column(
-        children: [
-          if (isDemo) const _DemoBanner(),
-          Expanded(child: widget.shell),
-          if (widget.shell.currentIndex < 2) const SlipBar(),
-        ],
-      ),
-    );
-    if (wide) {
-      return Scaffold(
-        body: Row(
+    // Calendar and profile retain their deep links and navigation stacks.
+    final items = [
+      (0, Icons.home_outlined, Icons.home_rounded, tr('Accueil', 'Home')),
+      (5, Icons.sensors_outlined, Icons.sensors, tr('Direct', 'Live')),
+      (3, Icons.receipt_long_outlined, Icons.receipt_long, tr('Pronos', 'Picks')),
+      (2, Icons.groups_outlined, Icons.groups, tr('Ligues', 'Leagues')),
+      (6, Icons.emoji_events_outlined, Icons.emoji_events, tr('Classement', 'Ranks')),
+    ];
+    final current = widget.shell.currentIndex;
+    final active = items.indexWhere((e) => e.$1 == current);
+    void go(int i) {
+      final branch = items[i].$1;
+      widget.shell.goBranch(branch, initialLocation: branch == current);
+    }
+
+    final wide = MediaQuery.sizeOf(context).width >= 1000;
+    final showPicks = current == 0 || current == 5 || current == 1;
+    final columns = wide && (current == 0 || current == 5);
+    return Scaffold(
+      body: SafeArea(
+        bottom: wide,
+        child: Column(
           children: [
-            SafeArea(
-              child: NavigationRail(
-                selectedIndex: widget.shell.currentIndex,
-                onDestinationSelected: go,
-                labelType: NavigationRailLabelType.all,
-                backgroundColor: context.pv.card,
-                indicatorColor: Theme.of(context).colorScheme.primary,
-                selectedIconTheme: IconThemeData(color: Theme.of(context).colorScheme.onPrimary),
-                leading: const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: Logo(wordmark: false, size: 32)),
-                destinations: [for (final (o, s, l) in items) NavigationRailDestination(icon: Icon(o), selectedIcon: Icon(s), label: Text(l))],
+            if (isDemo) const _DemoBanner(),
+            if (wide)
+              Material(
+                color: context.pv.card,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                  child: Row(
+                    children: [
+                      const Logo(size: 28),
+                      const SizedBox(width: 22),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (final (i, item) in items.indexed)
+                                TextButton.icon(
+                                  onPressed: () => go(i),
+                                  icon: Icon(item.$2, size: 19),
+                                  label: Text(item.$4),
+                                  style: TextButton.styleFrom(foregroundColor: i == active ? context.pv.accent : context.pv.muted),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      IconButton(tooltip: tr('Calendrier', 'Calendar'), onPressed: () => context.go('/matches'), icon: const Icon(Icons.sports_soccer_outlined)),
+                      const WalletChip(),
+                      const AccountActions(),
+                    ],
+                  ),
+                ),
               ),
-            ),
-            Expanded(child: body),
+            Expanded(child: widget.shell),
+            if (showPicks && !columns) const SlipBar(),
           ],
         ),
-      );
-    }
-    return Scaffold(
-      body: body,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: widget.shell.currentIndex,
-        onDestinationSelected: go,
-        destinations: [for (final (o, s, l) in items) NavigationDestination(icon: Icon(o), selectedIcon: Icon(s), label: l)],
       ),
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: active < 0 ? 0 : active,
+              onDestinationSelected: go,
+              destinations: [for (final (_, o, s, l) in items) NavigationDestination(icon: Icon(o), selectedIcon: Icon(s), label: l)],
+            ),
     );
   }
 }

@@ -50,7 +50,16 @@ class FlakyBackend extends DemoBackend {
   }
 }
 
-Future<FlakyBackend> boot(WidgetTester t, {bool player = true, bool empty = false, int unread = 0, Size size = const Size(390, 844), double text = 1, String lang = 'fr', String theme = 'dark'}) async {
+Future<FlakyBackend> boot(
+  WidgetTester t, {
+  bool player = true,
+  bool empty = false,
+  int unread = 0,
+  Size size = const Size(390, 844),
+  double text = 1,
+  String lang = 'fr',
+  String theme = 'dark',
+}) async {
   SharedPreferences.setMockInitialValues({'lang': lang, 'theme': theme});
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
@@ -80,7 +89,8 @@ Future<void> nav(WidgetTester t, int i) async {
 
 /// Demain : tous les matchs de démonstration y sont ouverts.
 Future<void> tomorrow(WidgetTester t) async {
-  await nav(t, 1);
+  await t.tap(find.byTooltip('Calendrier'));
+  await settle(t);
   await t.tap(find.text('Demain').first);
   await settle(t);
 }
@@ -90,6 +100,57 @@ void main() {
     expect(authRedirectFor(isWeb: true, baseUri: Uri.parse('https://predvibe-app.pages.dev/signup')), 'https://predvibe-app.pages.dev/');
     expect(authRedirectFor(isWeb: true, baseUri: Uri.parse('http://localhost:54821/signup')), 'http://localhost:54821/');
     expect(authRedirectFor(isWeb: false, baseUri: Uri.parse('https://predvibe-app.pages.dev/signup')), 'predvibe://login');
+  });
+
+  testWidgets('accueil mobile : une sélection survit au direct, qui ne propose aucune mise', (t) async {
+    final api = await boot(t);
+    await t.tap(find.text('Demain').first);
+    await settle(t);
+    final first = find.byType(OddsTile).first;
+    await t.ensureVisible(first);
+    await t.tap(first);
+    await settle(t);
+    expect(find.textContaining('Voir mon ticket'), findsOneWidget);
+    await nav(t, 1);
+    expect(find.text('En direct'), findsOneWidget);
+    expect(find.byType(OddsTile), findsNothing);
+    expect(find.textContaining('Voir mon ticket'), findsOneWidget);
+    await nav(t, 0);
+    expect(find.textContaining('Voir mon ticket'), findsOneWidget);
+    expect(api.calls.any((e) => e.$1 == 'place_slip'), isFalse);
+  });
+
+  testWidgets('classement par pays indépendant des sports', (t) async {
+    final api = await boot(t);
+    await nav(t, 4);
+    await t.tap(find.text('Mon pays'));
+    await settle(t);
+    expect(api.calls.any((e) => e.$1 == 'leaderboard' && e.$2['p_scope'] == 'country'), isTrue);
+    await nav(t, 0);
+    await t.tap(find.text('Basketball').first);
+    await settle(t);
+    expect(api.calls.lastWhere((e) => e.$1 == 'list_fixtures').$2['p_sport'], 'basketball');
+    await t.tap(find.byTooltip('Rechercher'));
+    await settle(t);
+    expect(find.byType(TextField), findsOneWidget);
+  });
+
+  testWidgets('ordinateur : le ticket latéral utilise le même brouillon que le mobile', (t) async {
+    await boot(t, size: const Size(1366, 880));
+    expect(find.text('Mon ticket'), findsOneWidget);
+    await t.tap(find.text('Demain').first);
+    await settle(t);
+    final first = find.byType(OddsTile).first;
+    await t.ensureVisible(first);
+    await t.tap(first);
+    await settle(t);
+    expect(find.text('Voir mon ticket'), findsOneWidget);
+    t.view.physicalSize = const Size(390, 844);
+    await settle(t);
+    expect(find.textContaining('Voir mon ticket (1)'), findsOneWidget);
+    await t.tap(find.textContaining('Voir mon ticket (1)'));
+    await settle(t);
+    expect(find.text('Confirmer le pronostic'), findsOneWidget);
   });
 
   testWidgets('le badge des notifications disparaît après leur lecture', (t) async {
@@ -106,7 +167,8 @@ void main() {
 
   testWidgets('la carte joueur affiche seulement des statistiques partageables', (t) async {
     await boot(t);
-    await nav(t, 4);
+    await t.tap(find.byTooltip('Profil'));
+    await settle(t);
     final link = find.text('Carte joueur partageable');
     await t.ensureVisible(link);
     await t.tap(link);
@@ -144,7 +206,8 @@ void main() {
 
   testWidgets('VibeWrapped utilise les statistiques serveur sur 365 jours', (t) async {
     final api = await boot(t);
-    await nav(t, 4);
+    await t.tap(find.byTooltip('Profil'));
+    await settle(t);
     final link = find.text('VibeWrapped');
     await t.ensureVisible(link);
     await t.tap(link);
@@ -200,7 +263,8 @@ void main() {
   });
 
   test('accueil : favoris prioritaires puis autres matchs ouverts, sans doublons', () {
-    Fixture match(int id, {bool open = true}) => Fixture({'id': '$id', 'competition_id': id, 'favorite': id == 4, 'status': 'scheduled', 'kickoff': DateTime.now().add(Duration(days: id)).toIso8601String(), 'open': open});
+    Fixture match(int id, {bool open = true}) =>
+        Fixture({'id': '$id', 'competition_id': id, 'favorite': id == 4, 'status': 'scheduled', 'kickoff': DateTime.now().add(Duration(days: id)).toIso8601String(), 'open': open});
     final matches = [match(1), match(2, open: false), match(3), match(4), match(5), match(6)];
     expect(upcomingMatches(matches, [2, 3]).map((f) => f.id), ['3', '4', '1', '5']);
     expect(searchKey('  Saint-Étienne  '), 'saint etienne');
@@ -235,7 +299,7 @@ void main() {
 
   testWidgets('sports : la navigation révèle les filtres hors écran', (t) async {
     final api = await boot(t, size: const Size(1600, 900));
-    await t.tap(find.byIcon(Icons.sports_soccer_outlined));
+    await t.tap(find.byTooltip('Calendrier'));
     await settle(t);
     final nextSports = find.byTooltip('Sports suivants');
     expect(nextSports, findsOneWidget);
@@ -249,7 +313,8 @@ void main() {
 
   testWidgets('réglages : le rappel des matchs favoris est désactivable', (t) async {
     final api = await boot(t);
-    await nav(t, 4);
+    await t.tap(find.byTooltip('Profil'));
+    await settle(t);
     await t.tap(find.byTooltip('Réglages'));
     await settle(t);
     final reminder = find.text('Rappel avant les matchs favoris');
@@ -278,7 +343,10 @@ void main() {
     await settle(t);
     expect(find.text('Cameroun'), findsOneWidget);
     final young = DateTime.now().year - 10;
-    await expectLater(api.rpc('register', {'p_pseudo': 'Jeune', 'p_birthdate': '$young-01-01', 'p_locale': 'fr', 'p_country': 'CM', 'p_competitions': <int>[]}), throwsA(isA<ApiError>().having((e) => e.code, 'code', 'UNDERAGE')));
+    await expectLater(
+      api.rpc('register', {'p_pseudo': 'Jeune', 'p_birthdate': '$young-01-01', 'p_locale': 'fr', 'p_country': 'CM', 'p_competitions': <int>[]}),
+      throwsA(isA<ApiError>().having((e) => e.code, 'code', 'UNDERAGE')),
+    );
     await api.rpc('register', {'p_pseudo': 'VibeFan', 'p_birthdate': '1990-01-01', 'p_locale': 'fr', 'p_country': 'CM', 'p_competitions': <int>[]});
     ProviderScope.containerOf(t.element(find.byType(PredVibeApp))).invalidate(readProvider);
     await settle(t);
@@ -417,7 +485,8 @@ void main() {
     final now = DateTime.now();
     final f = fixtures(await api.rpc('list_fixtures', {'p_from': now.toIso8601String(), 'p_to': now.add(const Duration(days: 2)).toIso8601String()})).firstWhere((f) => f.open);
     final pick = {'fixture': f.id, 'key': f.odds.keys.first, 'odds_id': f.oddsId};
-    Future<dynamic> play(String id, {int stake = 100, int count = 1}) => api.rpc('place_ticket', {'p_stake': stake, 'p_idempotency_key': id, 'p_selections': List.filled(count, pick)});
+    Future<dynamic> play(String id, {int stake = 100, int count = 1}) =>
+        api.rpc('place_ticket', {'p_stake': stake, 'p_idempotency_key': id, 'p_selections': List.filled(count, pick)});
     Matcher code(String value) => throwsA(isA<ApiError>().having((e) => e.code, 'code', value));
     await expectLater(play('repeated', count: 2), code('INVALID_SELECTIONS'));
     await expectLater(play('invalid', stake: 99), code('INVALID_STAKE'));
@@ -516,11 +585,26 @@ void main() {
   });
 
   // AC11 : aucun débordement sur petit écran, texte à 200 %, deux thèmes, deux langues.
-  for (final (size, text, lang, theme) in [(const Size(320, 568), 1.0, 'fr', 'dark'), (const Size(360, 740), 2.0, 'fr', 'light'), (const Size(390, 844), 1.3, 'en', 'dark'), (const Size(1100, 800), 1.0, 'en', 'light')]) {
+  for (final (size, text, lang, theme) in [
+    (const Size(320, 568), 1.0, 'fr', 'dark'),
+    (const Size(360, 740), 2.0, 'fr', 'light'),
+    (const Size(390, 844), 1.3, 'en', 'dark'),
+    (const Size(1100, 800), 1.0, 'en', 'light'),
+  ]) {
     testWidgets('AC11 : tous les écrans, ${size.width.round()} px, texte ×$text, $lang, $theme', (t) async {
       final api = await boot(t, size: size, text: text, lang: lang, theme: theme);
-      final s = await api.rpc('create_squad', {'p_kind': 'squad', 'p_name': 'Les collègues du vendredi', 'p_description': 'Test', 'p_visibility': 'private', 'p_capacity': 20, 'p_weeks': 8, 'p_start_now': true, 'p_late_join': true}) as Json;
-      final f = fixtures(await api.rpc('list_fixtures', {'p_from': DateTime.now().toIso8601String(), 'p_to': DateTime.now().add(const Duration(days: 3)).toIso8601String()})).firstWhere((f) => f.open);
+      final s = await api.rpc('create_squad', {
+        'p_kind': 'squad',
+        'p_name': 'Les collègues du vendredi',
+        'p_description': 'Test',
+        'p_visibility': 'private',
+        'p_capacity': 20,
+        'p_weeks': 8,
+        'p_start_now': true,
+        'p_late_join': true,
+      }) as Json;
+      final f = fixtures(await api.rpc('list_fixtures', {'p_from': DateTime.now().toIso8601String(), 'p_to': DateTime.now().add(const Duration(days: 3)).toIso8601String()}))
+          .firstWhere((f) => f.open);
       final full = Fixture(await api.rpc('get_fixture', {'p_id': f.id}) as Json);
       await api.rpc('place_ticket', {
         'p_stake': 100,
@@ -530,7 +614,34 @@ void main() {
         ],
       });
       final container = ProviderScope.containerOf(t.element(find.byType(PredVibeApp)));
-      for (final path in ['/home', '/matches', '/squads', '/history', '/history?tab=2', '/profile', '/match/${f.id}', '/rank', '/division', '/hall-of-fame', '/vibe-ai', '/squad/${s['id']}', '/create-squad', '/stats', '/player-card', '/quiz', '/wrapped', '/cosmetics', '/trends', '/friends', '/notifications', '/settings', '/legal/rules', '/legal/sources']) {
+      for (final path in [
+        '/home',
+        '/live',
+        '/standings',
+        '/matches',
+        '/squads',
+        '/history',
+        '/history?tab=2',
+        '/profile',
+        '/match/${f.id}',
+        '/rank',
+        '/division',
+        '/hall-of-fame',
+        '/vibe-ai',
+        '/squad/${s['id']}',
+        '/create-squad',
+        '/stats',
+        '/player-card',
+        '/quiz',
+        '/wrapped',
+        '/cosmetics',
+        '/trends',
+        '/friends',
+        '/notifications',
+        '/settings',
+        '/legal/rules',
+        '/legal/sources',
+      ]) {
         container.read(routerProvider).go(path);
         await settle(t);
         expect(t.takeException(), isNull, reason: path);
@@ -566,7 +677,7 @@ void main() {
   testWidgets('AC11 : cibles tactiles et libellés', (t) async {
     final handle = t.ensureSemantics();
     await boot(t);
-    for (final i in [0, 1, 2, 4]) {
+    for (final i in [0, 1, 2, 3, 4]) {
       await nav(t, i);
       await expectLater(t, meetsGuideline(androidTapTargetGuideline));
       await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
@@ -576,7 +687,16 @@ void main() {
 
   test('les invitations acceptent uniquement le format des codes du serveur', () {
     expect(invitationCode(Uri.parse('predvibe://invite/abcd2345')), 'ABCD2345');
-    for (final link in ['predvibe://invite/ABCDEFGH?next=/profile', 'predvibe://login/ABCDEFGH', 'predvibe://invite/ABCDE%26FG', 'predvibe://invite/ABCD%2F345', 'predvibe://invite/A0000000', 'predvibe://invite/ABCD2345/extra', 'predvibe://foo@invite/ABCD2345', 'https://invite/ABCD2345']) {
+    for (final link in [
+      'predvibe://invite/ABCDEFGH?next=/profile',
+      'predvibe://login/ABCDEFGH',
+      'predvibe://invite/ABCDE%26FG',
+      'predvibe://invite/ABCD%2F345',
+      'predvibe://invite/A0000000',
+      'predvibe://invite/ABCD2345/extra',
+      'predvibe://foo@invite/ABCD2345',
+      'https://invite/ABCD2345',
+    ]) {
       expect(invitationCode(Uri.parse(link)), isNull);
     }
   });

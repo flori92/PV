@@ -156,7 +156,13 @@ class Crest extends StatelessWidget {
   );
 
   /// Les sources refusent la lecture de leurs images par script : le navigateur doit les afficher lui-même.
-  Widget _web() => Image.network(logo!, fit: BoxFit.contain, webHtmlElementStrategy: WebHtmlElementStrategy.prefer, frameBuilder: (_, child, frame, _) => frame == null ? _generic() : _badge(child), errorBuilder: (_, _, _) => _generic());
+  Widget _web() => Image.network(
+    logo!,
+    fit: BoxFit.contain,
+    webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+    frameBuilder: (_, child, frame, _) => frame == null ? _generic() : _badge(child),
+    errorBuilder: (_, _, _) => _generic(),
+  );
 
   Widget _generic() {
     final h = name.codeUnits.fold(7, (a, b) => (a * 31 + b) & 0xFFFFFF);
@@ -444,10 +450,25 @@ class Read extends ConsumerWidget {
       final l = v.requireValue;
       final child = builder(context, l.data);
       if (!l.offline) return child;
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [NoticeBar(Icons.cloud_off_outlined, tr('Hors ligne. Données de ${hour(l.at)}, ${dayLabel(l.at).toLowerCase()}.', 'Offline. Data from ${hour(l.at)}, ${dayLabel(l.at).toLowerCase()}.')), child]);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          NoticeBar(
+            Icons.cloud_off_outlined,
+            tr('Hors ligne. Données de ${hour(l.at)}, ${dayLabel(l.at).toLowerCase()}.', 'Offline. Data from ${hour(l.at)}, ${dayLabel(l.at).toLowerCase()}.'),
+          ),
+          child,
+        ],
+      );
     }
     if (v.hasError) {
-      return EmptyState(Icons.error_outline, tr('Chargement impossible', 'Could not load'), '${v.error is ApiError ? v.error : const ApiError('OFFLINE')}', action: tr('Réessayer', 'Try again'), onAction: () => ref.invalidate(readProvider(q)));
+      return EmptyState(
+        Icons.error_outline,
+        tr('Chargement impossible', 'Could not load'),
+        '${v.error is ApiError ? v.error : const ApiError('OFFLINE')}',
+        action: tr('Réessayer', 'Try again'),
+        onAction: () => ref.invalidate(readProvider(q)),
+      );
     }
     return Skeleton(rows: rows);
   }
@@ -616,7 +637,15 @@ Future<String?> pickCountry(BuildContext context, String? current) => showModalB
                   child: items.isEmpty
                       ? Center(child: Text(tr('Aucun pays trouvé.', 'No country found.')))
                       : ListView(
-                          children: [for (final e in items) ListTile(leading: Flag(e.key, size: 22), title: Text(countryName(e.key)), trailing: e.key == current ? const Icon(Icons.check) : null, onTap: () => Navigator.pop(sheet, e.key))],
+                          children: [
+                            for (final e in items)
+                              ListTile(
+                                leading: Flag(e.key, size: 22),
+                                title: Text(countryName(e.key)),
+                                trailing: e.key == current ? const Icon(Icons.check) : null,
+                                onTap: () => Navigator.pop(sheet, e.key),
+                              ),
+                          ],
                         ),
                 ),
               ],
@@ -698,7 +727,7 @@ class OddsTile extends ConsumerWidget {
                 ),
                 Text(
                   on ? factor(value!) : '–',
-                  style: context.text.labelLarge!.copyWith(color: fg, fontFeatures: tabular),
+                  style: context.text.titleMedium!.copyWith(color: on && !sel ? context.pv.accent : fg, fontFeatures: tabular),
                 ),
               ],
             ),
@@ -709,13 +738,125 @@ class OddsTile extends ConsumerWidget {
   }
 }
 
-class MatchCard extends ConsumerWidget {
-  const MatchCard(this.f, {super.key, this.showDay = false, this.odds = true, this.league = true});
+/// Reuses the exact selection keys returned by the server for two- and three-way markets.
+class MatchChoices extends StatelessWidget {
+  const MatchChoices(this.f, {super.key, this.names = false});
   final Fixture f;
-  final bool showDay, odds, league;
+  final bool names;
+  @override
+  Widget build(BuildContext context) {
+    final keys = f.odds.keys.any((k) => k.startsWith('ML:')) ? const ['ML:1', 'ML:2'] : const ['1N2:1', '1N2:N', '1N2:2'];
+    return Row(
+      children: [
+        for (final (i, k) in keys.indexed) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: OddsTile(
+              f,
+              k,
+              label: names
+                  ? selectionName(k, f.home, f.away)
+                  : k.endsWith('N')
+                  ? tr('N', 'X')
+                  : k.substring(k.length - 1),
+              value: f.odds[k] as num?,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ArenaMatch extends ConsumerWidget {
+  const _ArenaMatch(this.f, this.odds);
+  final Fixture f;
+  final bool odds;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.text, live = f.status == 'live';
+    Widget team(String name, String? logo) => Expanded(
+      child: Column(
+        children: [
+          Crest(name, size: 36, logo: logo),
+          const SizedBox(height: 6),
+          Text(name, style: t.titleSmall, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ],
+      ),
+    );
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => context.push('/match/${f.id}'),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Icon(sportIcon(f.sport), size: 16, color: context.pv.muted),
+                  const SizedBox(width: 6),
+                  Flag(f.country),
+                  Expanded(
+                    child: Text(f.competition, style: t.labelMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                  if (f.matchday != null) Icon(Icons.emoji_events_outlined, size: 18, color: context.pv.gold, semanticLabel: tr('Match classé', 'Ranked match')),
+                  IconButton(
+                    tooltip: f.favorite ? tr('Ne plus suivre', 'Unfollow') : tr('Suivre ce match', 'Follow this match'),
+                    icon: Icon(f.favorite ? Icons.star_rounded : Icons.star_outline_rounded, color: f.favorite ? context.pv.gold : context.pv.muted),
+                    onPressed: () => guard(context, () => ref.send('toggle_favorite', {'p_fixture': f.id})),
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  team(f.home, f.homeLogo),
+                  Flexible(
+                    child: Center(
+                      child: Column(
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(f.hasScore ? '${f.homeScore} – ${f.awayScore}' : f.statusLabel, style: t.titleLarge!.copyWith(fontFeatures: tabular)),
+                          ),
+                          Text(
+                            live ? f.liveLabel : dayLabel(f.kickoff, short: true),
+                            style: t.bodySmall!.copyWith(color: live && f.fresh ? context.pv.bad : context.pv.muted),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  team(f.away, f.awayLogo),
+                ],
+              ),
+              if (live && f.liveDetail.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text('${f.liveDetail} · ${tr('Score indicatif', 'Indicative score')}', style: t.bodySmall),
+                ),
+              if (odds && f.status == 'scheduled' && f.kickoff.isAfter(DateTime.now())) ...[
+                const SizedBox(height: 14),
+                if (f.odds.isNotEmpty) MatchChoices(f) else Text(tr('Multiplicateurs à venir', 'Multipliers coming soon'), style: t.bodySmall),
+              ],
+              if (f.pick != null) Padding(padding: const EdgeInsets.only(top: 10), child: PickResult(f.pick!)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class MatchCard extends ConsumerWidget {
+  const MatchCard(this.f, {super.key, this.showDay = false, this.odds = true, this.league = true, this.arena = false});
+  final Fixture f;
+  final bool showDay, odds, league, arena;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     f.watchExpiry(ref);
+    if (arena) return _ArenaMatch(f, odds);
     final t = context.text;
     final played = f.hasScore;
     Widget team(String n, String? logo, int? s, bool win) => Row(
@@ -750,7 +891,15 @@ class MatchCard extends ConsumerWidget {
                     ),
                   if (league) Flag(f.country),
                   Expanded(
-                    child: Text([if (league) f.competition else if (f.j['round'] != null) tr('Journée ${f.j['round']}', 'Round ${f.j['round']}') else dayLabel(f.kickoff), if (f.matchday != null) tr('Match classé', 'Ranked match')].join(' · '), style: t.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    child: Text(
+                      [
+                        if (league) f.competition else if (f.j['round'] != null) tr('Journée ${f.j['round']}', 'Round ${f.j['round']}') else dayLabel(f.kickoff),
+                        if (f.matchday != null) tr('Match classé', 'Ranked match'),
+                      ].join(' · '),
+                      style: t.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   if (f.favorite)
                     Padding(
@@ -762,7 +911,10 @@ class MatchCard extends ConsumerWidget {
                       padding: EdgeInsets.only(right: 5),
                       child: Icon(Icons.circle, size: 8, color: Color(0xFFE5483C)),
                     ),
-                  Text(showDay && f.status == 'scheduled' ? '${dayLabel(f.kickoff, short: true)} ${f.statusLabel}' : f.statusLabel, style: t.labelMedium!.copyWith(fontFeatures: tabular)),
+                  Text(
+                    showDay && f.status == 'scheduled' ? '${dayLabel(f.kickoff, short: true)} ${f.statusLabel}' : f.statusLabel,
+                    style: t.labelMedium!.copyWith(fontFeatures: tabular),
+                  ),
                 ],
               ),
               const SizedBox(height: 10),
@@ -771,19 +923,7 @@ class MatchCard extends ConsumerWidget {
               team(f.away, f.awayLogo, f.awayScore, played && f.awayScore! > f.homeScore!),
               if (odds && f.status == 'scheduled' && f.kickoff.isAfter(DateTime.now())) ...[
                 const SizedBox(height: 12),
-                if (f.odds.isEmpty)
-                  Text(tr('Multiplicateurs pas encore publiés', 'Multipliers not published yet'), style: t.bodySmall)
-                else
-                  Row(
-                    children: [
-                      for (final (i, k) in (f.odds.keys.any((k) => k.startsWith('ML')) ? const ['ML:1', 'ML:2'] : const ['1N2:1', '1N2:N', '1N2:2']).indexed) ...[
-                        if (i > 0) const SizedBox(width: 8),
-                        Expanded(
-                          child: OddsTile(f, k, label: k.endsWith('N') ? tr('N', 'X') : k.substring(k.length - 1), value: f.odds[k] as num?),
-                        ),
-                      ],
-                    ],
-                  ),
+                if (f.odds.isEmpty) Text(tr('Multiplicateurs pas encore publiés', 'Multipliers not published yet'), style: t.bodySmall) else MatchChoices(f),
               ],
               if (f.status == 'live' && f.liveDetail.isNotEmpty)
                 Padding(
