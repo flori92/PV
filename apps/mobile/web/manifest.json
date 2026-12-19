@@ -1,7 +1,9 @@
 {
+    "id": "/",
+    "lang": "fr",
     "name": "PredVibe",
     "short_name": "PredVibe",
-    "start_url": ".",
+    "start_url": "/",
     "display": "standalone",
     "background_color": "#0B1018",
     "theme_color": "#0B1018",
@@ -31,5 +33,6 @@
             "type": "image/png",
             "purpose": "maskable"
         }
-    ]
+    ],
+    "scope": "/"
 }
