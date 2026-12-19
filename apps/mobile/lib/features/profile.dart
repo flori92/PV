@@ -291,6 +291,9 @@ class NotificationsPage extends ConsumerWidget {
       'invite' => (Icons.sports_kabaddi, tr('${p['from']} te défie en duel', '${p['from']} challenged you to a duel'), () => joinWithCode(context, ref, p['code'] as String)),
       'friend' => (Icons.person_add_alt, tr('${p['pseudo']} veut t’ajouter en ami', '${p['pseudo']} wants to be friends'), () => context.push('/friends')),
       'kickoff' => (Icons.notifications_active_outlined, tr('${p['home']} – ${p['away']} commence dans moins d’une heure', '${p['home']} – ${p['away']} starts within an hour'), () => context.push('/match/${p['fixture']}')),
+      'challenge' => (Icons.emoji_events_outlined, p['won'] == true ? tr('Tu remportes le défi ${p['name']} !', 'You won the ${p['name']} challenge!') : tr('Le défi ${p['name']} est terminé', 'The ${p['name']} challenge has ended'), () => context.push('/challenge/${p['id']}')),
+      'join_request' => (Icons.how_to_reg_outlined, tr('Nouvelle demande pour rejoindre ${p['squad']}', 'New request to join ${p['squad']}'), () => context.push('/squad/${p['id']}')),
+      'join_decision' => (Icons.groups_outlined, p['accepted'] == true ? tr('Bienvenue dans ${p['squad']}', 'Welcome to ${p['squad']}') : tr('Ta demande pour ${p['squad']} n’a pas été retenue', 'Your request to join ${p['squad']} was declined'), p['accepted'] == true ? () => context.push('/squad/${p['id']}') : null),
       'trophy' => (Icons.emoji_events, tr('Trophée obtenu : ${trophyName(p['code'] as String)}', 'Trophy earned: ${trophyName(p['code'] as String)}'), null),
       'result' => (
         Icons.receipt_long,

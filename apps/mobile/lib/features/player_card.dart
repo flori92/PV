@@ -20,7 +20,7 @@ class PlayerCardPage extends ConsumerStatefulWidget {
 
 class _PlayerCardPageState extends ConsumerState<PlayerCardPage> {
   final _cardKey = GlobalKey();
-  bool _sharing = false;
+  bool _sharing = false, _level = true, _accuracy = true, _trophies = true;
 
   Future<void> _share(Json me) async {
     if (_sharing) return;
@@ -50,8 +50,8 @@ class _PlayerCardPageState extends ConsumerState<PlayerCardPage> {
               ),
             ],
             text: tr(
-              'Mon profil PredVibe : niveau ${me['level']}, ${me['picks_played']} scores joués. Jeu gratuit, sans mise.',
-              'My PredVibe profile: level ${me['level']}, ${me['picks_played']} predictions. Free game, no stakes.',
+              'Mon profil PredVibe${_level ? ' : niveau ${me['level']},' : ' :'} ${me['picks_played']} scores joués. Jeu gratuit, sans mise.',
+              'My PredVibe profile${_level ? ': level ${me['level']},' : ':'} ${me['picks_played']} predictions. Free game, no stakes.',
             ),
             sharePositionOrigin: sharePositionOrigin,
           ),
@@ -171,23 +171,26 @@ class _PlayerCardPageState extends ConsumerState<PlayerCardPage> {
                 const SizedBox(height: 6),
                 Center(child: RankBadge(me['grade'] as String)),
                 const SizedBox(height: 6),
-                Text(
-                  tr('Niveau ${me['level']}', 'Level ${me['level']}'),
-                  textAlign: TextAlign.center,
-                  style: t.titleMedium!.copyWith(color: lime),
-                ),
+                if (_level)
+                  Text(
+                    tr('Niveau ${me['level']}', 'Level ${me['level']}'),
+                    textAlign: TextAlign.center,
+                    style: t.titleMedium!.copyWith(color: lime),
+                  ),
                 const Spacer(),
                 Row(
                   children: [
-                    _Stat(
-                      label: tr('PRÉCISION', 'ACCURACY'),
-                      value: percent(hits, played),
-                    ),
+                    if (_accuracy)
+                      _Stat(
+                        label: tr('PRÉCISION', 'ACCURACY'),
+                        value: percent(hits, played),
+                      ),
                     _Stat(label: tr('SCORES', 'PICKS'), value: num0(played)),
-                    _Stat(
-                      label: tr('TROPHÉES', 'TROPHIES'),
-                      value: num0(trophies),
-                    ),
+                    if (_trophies)
+                      _Stat(
+                        label: tr('TROPHÉES', 'TROPHIES'),
+                        value: num0(trophies),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -266,7 +269,14 @@ class _PlayerCardPageState extends ConsumerState<PlayerCardPage> {
               );
             },
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
+          for (final (label, value, set) in [
+            (tr('Afficher mon niveau', 'Show my level'), _level, (bool v) => _level = v),
+            (tr('Afficher ma précision', 'Show my accuracy'), _accuracy, (bool v) => _accuracy = v),
+            (tr('Afficher mes trophées', 'Show my trophies'), _trophies, (bool v) => _trophies = v),
+          ])
+            SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(label), value: value, onChanged: (v) => setState(() => set(v))),
+          const SizedBox(height: 8),
           Consumer(
             builder: (context, ref, _) {
               final me = ref.watch(profileProvider);

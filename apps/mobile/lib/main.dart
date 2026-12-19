@@ -12,6 +12,7 @@ import 'core/state.dart';
 import 'core/theme.dart';
 import 'core/widgets.dart';
 import 'features/auth.dart';
+import 'features/challenges.dart';
 import 'features/cosmetic_shop.dart';
 import 'features/divisions.dart';
 import 'features/history.dart';
@@ -143,6 +144,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/vibe-ai', builder: (_, _) => const VibeAIPage()),
       GoRoute(path: '/friends', builder: (_, _) => const FriendsPage()),
       GoRoute(path: '/notifications', builder: (_, _) => const NotificationsPage()),
+      GoRoute(path: '/challenges', builder: (_, _) => const ChallengesPage()),
+      GoRoute(path: '/challenge/:id', builder: (_, s) => ChallengePage(s.pathParameters['id']!)),
+      GoRoute(path: '/create-challenge', builder: (_, s) => CreateChallengePage(squad: s.uri.queryParameters['squad'])),
+      GoRoute(path: '/nation', builder: (_, _) => const NationPage()),
+      GoRoute(path: '/awards', builder: (_, _) => const AwardsPage()),
+      GoRoute(path: '/academy', builder: (_, _) => const AcademyPage()),
       GoRoute(
         path: '/settings',
         builder: (_, s) => SettingsPage(password: s.uri.queryParameters['password'] == '1'),

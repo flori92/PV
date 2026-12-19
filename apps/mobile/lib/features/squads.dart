@@ -379,12 +379,12 @@ class SquadPage extends ConsumerWidget {
       );
     }
     final role = s['role'] as String?, boss = role == 'owner' || role == 'admin', cup = s['kind'] == 'cup', member = role != null, live = s['state'] == 'open' || s['state'] == 'active';
-    final tabs = [if (cup) (tr('Tableau', 'Bracket'), _Bracket(s)), (tr('Classement', 'Table'), _Board(s, q)), (tr('Matchs', 'Matches'), _Calendar(s, q)), if (member) (tr('Discussion', 'Chat'), _Chat(id, boss))];
+    final tabs = [if (cup) (tr('Tableau', 'Bracket'), _Bracket(s)), (tr('Classement', 'Table'), _Board(s, q)), (tr('Matchs', 'Matches'), _Calendar(s, q)), if (member) (tr('Discussion', 'Chat'), _Chat(id, boss)), if (s['kind'] == 'squad') (tr('Club', 'Club'), _Club(s))];
     return DefaultTabController(
       length: tabs.length,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(s['name'] as String),
+          title: Row(children: [if (s['kind'] == 'squad') Padding(padding: const EdgeInsets.only(right: 8), child: ClubEmblem(s, size: 26)), Flexible(child: Text(s['name'] as String, overflow: TextOverflow.ellipsis))]),
           actions: [
             if (boss && s['kind'] != 'duel' && (s['state'] == 'open' || s['state'] == 'active' && s['late_join'] == true))
               IconButton(
@@ -421,7 +421,14 @@ class SquadPage extends ConsumerWidget {
           ),
         ),
         body: SafeArea(child: TabBarView(children: [for (final (_, w) in tabs) w])),
-        bottomNavigationBar: !member && live && s['visibility'] == 'public' ? SafeArea(minimum: const EdgeInsets.all(16), child: AsyncButton(tr('Rejoindre', 'Join'), () => ref.send('join_public', {'p_squad': id}))) : null,
+        bottomNavigationBar: !member && live && s['visibility'] == 'public'
+            ? SafeArea(
+                minimum: const EdgeInsets.all(16),
+                child: s['requested'] == true
+                    ? Text(tr('Demande envoyée. Un responsable du club va répondre.', 'Request sent. A club manager will reply.'), textAlign: TextAlign.center)
+                    : AsyncButton(s['join_policy'] == 'approval' ? tr('Demander à rejoindre', 'Ask to join') : tr('Rejoindre', 'Join'), () => ref.send('join_public', {'p_squad': id})),
+              )
+            : null,
       ),
     );
   }
@@ -645,5 +652,115 @@ class _Bubble extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+const _emblems = {
+  'shield': Icons.shield,
+  'lion': Icons.pets,
+  'eagle': Icons.flight,
+  'star': Icons.star,
+  'crown': Icons.workspace_premium,
+  'flame': Icons.local_fire_department,
+  'bolt': Icons.bolt,
+  'ball': Icons.sports_soccer,
+};
+const _colors = ['#7955FF', '#C2FF38', '#FF4D6D', '#2EC4B6', '#FFB703', '#3A86FF', '#F72585', '#FFFFFF'];
+
+Color _hex(String? h) => Color(int.parse('FF${(h ?? '#7955FF').substring(1)}', radix: 16));
+
+class ClubEmblem extends StatelessWidget {
+  const ClubEmblem(this.s, {super.key, this.size = 40});
+  final Json s;
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    final c = _hex(s['color'] as String?);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: c.withValues(alpha: .18), shape: BoxShape.circle, border: Border.all(color: c, width: 1.5)),
+      child: Icon(_emblems[s['emblem']] ?? Icons.shield, size: size * .58, color: c),
+    );
+  }
+}
+
+class _Club extends ConsumerWidget {
+  const _Club(this.s);
+  final Json s;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final id = s['id'] as String, boss = s['role'] == 'owner' || s['role'] == 'admin', t = context.text;
+    Future<void> save({String? emblem, String? color, String? policy}) =>
+        guard(context, () => ref.send('update_squad_identity', {'p_squad': id, 'p_emblem': emblem, 'p_color': color, 'p_join_policy': policy}));
+    return PageList(children: [
+      Center(child: ClubEmblem(s, size: 84)),
+      const SizedBox(height: 8),
+      Text(s['name'] as String, style: t.titleLarge, textAlign: TextAlign.center),
+      Text(s['join_policy'] == 'approval' ? tr('Admission sur demande', 'Join on request') : tr('Ouvert à tous', 'Open to all'), style: t.bodySmall, textAlign: TextAlign.center),
+      if (boss) ...[
+        SectionTitle(tr('Emblème', 'Emblem')),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final e in _emblems.entries)
+            ChoiceChip(label: Icon(e.value, size: 20), selected: s['emblem'] == e.key, onSelected: (_) => save(emblem: e.key), tooltip: e.key),
+        ]),
+        SectionTitle(tr('Couleur', 'Colour')),
+        Wrap(spacing: 10, runSpacing: 10, children: [
+          for (final c in _colors)
+            Semantics(
+              button: true,
+              selected: (s['color'] as String?)?.toUpperCase() == c,
+              label: c,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => save(color: c),
+                child: Container(width: 36, height: 36, decoration: BoxDecoration(color: _hex(c), shape: BoxShape.circle, border: Border.all(color: (s['color'] as String?)?.toUpperCase() == c ? context.pv.accent : Colors.transparent, width: 3))),
+              ),
+            ),
+        ]),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('Admission sur demande', 'Join on request')),
+          subtitle: Text(tr('Les nouveaux membres d’un club public attendent ta validation.', 'New members of a public club wait for your approval.')),
+          value: s['join_policy'] == 'approval',
+          onChanged: (v) => save(policy: v ? 'approval' : 'open'),
+        ),
+        Read(query('squad_requests', {'p_squad': id}), (context, d) {
+          final list = (d as List).cast<Json>();
+          if (list.isEmpty) return const SizedBox.shrink();
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SectionTitle(tr('Demandes en attente', 'Pending requests')),
+            Card(child: Column(children: [
+              for (final r in list)
+                ListTile(
+                  title: Text(userName(r['user'] as Json)),
+                  subtitle: Text(ago(localDate(r['at'] as String))),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(tooltip: tr('Refuser', 'Decline'), icon: const Icon(Icons.close), onPressed: () => guard(context, () => ref.send('decide_join', {'p_squad': id, 'p_user': r['id'], 'p_accept': false}))),
+                    IconButton(tooltip: tr('Accepter', 'Accept'), icon: Icon(Icons.check, color: context.pv.good), onPressed: () => guard(context, () => ref.send('decide_join', {'p_squad': id, 'p_user': r['id'], 'p_accept': true}))),
+                  ]),
+                ),
+            ])),
+          ]);
+        }),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(onPressed: () => context.push('/create-challenge?squad=$id'), icon: const Icon(Icons.groups_2_outlined), label: Text(tr('Défier un autre club', 'Challenge another club'))),
+      ],
+      SectionTitle(tr('Palmarès', 'Honours')),
+      Read(query('squad_honours', {'p_squad': id}), (context, d) {
+        final h = d as Json, battles = (h['battles'] as List).cast<Json>();
+        if (battles.isEmpty) return Text(tr('Aucun duel de clubs terminé pour l’instant.', 'No finished club battle yet.'), style: t.bodySmall);
+        return Card(child: Column(children: [
+          ListTile(leading: Icon(Icons.emoji_events, color: context.pv.gold), title: Text(tr('${h['titles']} victoire${(h['titles'] as int) > 1 ? 's' : ''}', '${h['titles']} win${(h['titles'] as int) > 1 ? 's' : ''}'))),
+          for (final b in battles)
+            ListTile(
+              dense: true,
+              title: Text(b['name'] as String),
+              trailing: Text(b['draw'] == true ? tr('nul', 'draw') : b['won'] == true ? tr('victoire', 'win') : tr('défaite', 'loss')),
+              onTap: () => context.push('/challenge/${b['id']}'),
+            ),
+        ]));
+      }),
+    ]);
   }
 }

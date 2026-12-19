@@ -204,6 +204,20 @@ void main() {
     expect((await api.rpc('vibe_quiz', {}) as Json)['submitted'], isTrue);
   });
 
+  testWidgets('défis : le hub mène à VibeAcademy, sans jeton engagé', (t) async {
+    final api = await boot(t);
+    await t.ensureVisible(find.text('Défis'));
+    await t.tap(find.text('Défis'));
+    await settle(t);
+    expect(api.calls.any((call) => call.$1 == 'list_challenges'), isTrue);
+    expect(find.text('Aucun défi pour l’instant'), findsOneWidget);
+    await t.tap(find.text('VibeAcademy'));
+    await settle(t);
+    await t.tap(find.text('Lire un multiplicateur'));
+    await settle(t);
+    expect(find.textContaining('210 VC pour 100 VC'), findsOneWidget);
+  });
+
   testWidgets('VibeWrapped utilise les statistiques serveur sur 365 jours', (t) async {
     final api = await boot(t);
     await t.tap(find.byTooltip('Profil'));
@@ -638,6 +652,11 @@ void main() {
         '/trends',
         '/friends',
         '/notifications',
+        '/challenges',
+        '/create-challenge',
+        '/nation',
+        '/awards',
+        '/academy',
         '/settings',
         '/legal/rules',
         '/legal/sources',

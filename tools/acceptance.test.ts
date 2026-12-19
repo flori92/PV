@@ -1083,7 +1083,7 @@ test("surface RPC : signatures préservées, schéma interne inaccessible aux cl
   const [{ n }] = await q(`select count(*)::int n from pg_proc where pronamespace='public'::regnamespace
     and not prosecdef and prosqlbody is not null and has_function_privilege('authenticated',oid,'EXECUTE')
     and not has_function_privilege('anon',oid,'EXECUTE')`);
-  assert.equal(n, 97);
+  assert.equal(n, 118);
   assert.deepEqual(await q(`select proname from pg_proc where pronamespace='public'::regnamespace and prosecdef
     and (has_function_privilege('authenticated',oid,'EXECUTE') or has_function_privilege('anon',oid,'EXECUTE'))`), []);
   const c = await pool.connect();
@@ -1111,4 +1111,104 @@ test("anti-abus : quota atomique, isolation par joueur, reprise et session révo
   await fails(call("list_sports", {}, as(id)), "UNAUTHENTICATED");
   await fails(call("me", {}, {...as(id),session_id:second}), "UNAUTHENTICATED");
   await call("list_sports", {}, as(second));
+});
+
+// ---------------------------------------------------------------- V2 : défis, salon de match, clubs
+const code = async (id: string) => (await q("select code from app.challenges where id = $1", [id]))[0].code as string;
+
+test("Perfect Score et événement : points au score exact, règlement automatique", async () => {
+  const a = await player(), b = await player();
+  const c = await call("create_challenge", { p_kind: "perfect", p_name: "Scores parfaits", p_description: "", p_visibility: "private", p_sports: [], p_competitions: [], p_weeks: 2 }, as(a));
+  await call("join_challenge", { p_code: await code(c.id) }, as(b));
+  const f = await fixture(undefined, false, "2 days");
+  await call("challenge_pick", { p_challenge: c.id, p_fixture: f.id, p_home: 2, p_away: 1 }, as(a));
+  await call("challenge_pick", { p_challenge: c.id, p_fixture: f.id, p_home: 1, p_away: 0 }, as(b));
+  await fails(call("challenge_pick", { p_challenge: c.id, p_fixture: f.id, p_home: -1, p_away: 0 }, as(b)), "INVALID_INPUT");
+  await finish(f.id, 2, 1);
+  const got = await call("get_challenge", { p_id: c.id }, as(a));
+  assert.deepEqual(got.board.map((r: { points: number; me: boolean }) => [r.me, r.points]), [[true, 1], [false, 0]]);
+  assert.equal(got.my_picks[0].outcome, "win");
+});
+
+test("Last Man Standing : une équipe une seule fois, l'erreur élimine, journée future fermée", async () => {
+  const a = await player(), b = await player();
+  const c = await call("create_challenge", { p_kind: "lms", p_name: "Dernier debout", p_description: "", p_visibility: "public", p_sports: [], p_competitions: [], p_weeks: 3 }, as(a));
+  await call("join_challenge", { p_id: c.id }, as(b));
+  const f = await fixture(undefined, false, "2 days"), later = await fixture(undefined, false, "9 days");
+  // Le défi commence demain ; on l'avance pour jouer la première journée tout de suite.
+  await q("update app.challenges set starts_at = now() - interval '1 hour' where id = $1", [c.id]);
+  await call("challenge_pick", { p_challenge: c.id, p_fixture: f.id, p_side: "home" }, as(a));
+  await call("challenge_pick", { p_challenge: c.id, p_fixture: f.id, p_side: "away" }, as(b));
+  await fails(call("challenge_pick", { p_challenge: c.id, p_fixture: f.id, p_side: "draw" }, as(a)), "INVALID_INPUT");
+  await fails(call("challenge_pick", { p_challenge: c.id, p_fixture: later.id, p_side: "home" }, as(a)), "ROUND_LOCKED");
+  await finish(f.id, 3, 0);
+  const got = await call("get_challenge", { p_id: c.id }, as(a));
+  assert.equal(got.board.find((r: { me: boolean }) => !r.me).eliminated_round, 1);
+  assert.equal(got.me.eliminated_round, null);
+  assert.equal(got.me.used_teams.length, 1);
+});
+
+test("MultiSport et duel d'équipe : choix sans nul en basket, équipes limitées", async () => {
+  const a = await player(), b = await player(), c3 = await player();
+  const m = await call("create_challenge", { p_kind: "multisport", p_name: "Multi", p_description: "", p_visibility: "public", p_sports: ["football", "basketball"], p_competitions: [], p_weeks: 1 }, as(a));
+  const f = await fixture(undefined, false, "2 days");
+  await call("challenge_pick", { p_challenge: m.id, p_fixture: f.id, p_side: "draw" }, as(a));
+  await finish(f.id, 1, 1);
+  assert.equal((await call("get_challenge", { p_id: m.id }, as(a))).me.points, 3 + 5);
+  const d = await call("create_challenge", { p_kind: "battle", p_name: "Un contre un", p_description: "", p_visibility: "public", p_sports: [], p_competitions: [], p_weeks: 1, p_rules: { team_size: 1 } }, as(a));
+  await call("join_challenge", { p_id: d.id, p_team: 2 }, as(b));
+  await fails(call("join_challenge", { p_id: d.id, p_team: 2 }, as(c3)), "SQUAD_FULL");
+  const teams = (await call("get_challenge", { p_id: d.id }, as(a))).teams;
+  assert.deepEqual(teams.map((t: { players: number }) => t.players), [1, 1]);
+});
+
+test("VibePredict : question officielle, réponse, résolution à la clôture", async () => {
+  const op = await player(), u = await player();
+  await q("insert into app.staff values ($1, 'operator')", [op]);
+  const ch = await call("admin_create_challenge", { p_kind: "predict", p_name: "Champion d'Europe", p_description: "", p_sports: ["football"], p_competitions: [],
+    p_starts: new Date().toISOString(), p_ends: new Date(Date.now() + 30 * 864e5).toISOString(), p_reason: "Saison européenne" }, as(op, "aal2"));
+  const qid = await call("admin_add_question", { p_challenge: ch.id, p_fr: "Qui gagnera la finale ?", p_en: "Who wins the final?", p_options: ["Real", "City", "Bayern"],
+    p_closes: new Date(Date.now() + 3600e3).toISOString(), p_points: 10 }, as(op, "aal2"));
+  await call("join_challenge", { p_id: ch.id }, as(u));
+  await call("predict_answer", { p_question: qid, p_choice: 1 }, as(u));
+  await fails(call("predict_answer", { p_question: qid, p_choice: 7 }, as(u)), "INVALID_INPUT");
+  await fails(call("admin_resolve_question", { p_question: qid, p_answer: 1, p_reason: "Résultat officiel" }, as(op, "aal2")), "MARKET_CLOSED");
+  await q("update app.predict_questions set closes_at = now() - interval '1 minute' where id = $1", [qid]);
+  await call("admin_resolve_question", { p_question: qid, p_answer: 1, p_reason: "Résultat officiel" }, as(op, "aal2"));
+  await q("select app.settle_challenges()");
+  const got = await call("get_challenge", { p_id: ch.id }, as(u));
+  assert.equal(got.me.points, 10);
+  assert.equal(got.questions[0].earned, 10);
+});
+
+test("VibeLive : salon de match, réactions, suppression de son message", async () => {
+  const a = await player(), b = await player();
+  const f = await fixture(undefined, false, "3 hours");
+  await call("post_match_message", { p_fixture: f.id, p_body: "Allez les Lions !" }, as(a));
+  await call("react_match", { p_fixture: f.id, p_emoji: "fire" }, as(a));
+  await call("react_match", { p_fixture: f.id, p_emoji: "fire" }, as(b));
+  await fails(call("react_match", { p_fixture: f.id, p_emoji: "poop" }, as(b)), "INVALID_INPUT");
+  const room = await call("match_room", { p_fixture: f.id }, as(b));
+  assert.equal(room.messages.length, 1);
+  assert.equal(room.reactions.fire, 2);
+  await fails(call("delete_match_message", { p_id: room.messages[0].id }, as(b)), "FORBIDDEN");
+  await call("delete_match_message", { p_id: room.messages[0].id }, as(a));
+  assert.equal((await call("match_room", { p_fixture: f.id }, as(b))).messages.length, 0);
+});
+
+test("VibeClubs : identité, admission sur demande, palmarès", async () => {
+  const owner = await player(), fan = await player();
+  const s = await call("create_squad", { p_kind: "squad", p_name: "Les Lions du Vibe", p_description: "", p_visibility: "public", p_capacity: 20, p_weeks: 4, p_start_now: true }, as(owner));
+  await call("update_squad_identity", { p_squad: s.id, p_emblem: "lion", p_color: "#c2ff38", p_join_policy: "approval" }, as(owner));
+  await fails(call("update_squad_identity", { p_squad: s.id, p_emblem: "lion", p_color: "rouge", p_join_policy: "approval" }, as(owner)), "INVALID_INPUT");
+  const r = await call("join_public", { p_squad: s.id }, as(fan));
+  assert.equal(r.requested, true);
+  assert.equal((await q("select count(*)::int n from app.members where squad_id = $1 and user_id = $2", [s.id, fan]))[0].n, 0);
+  await fails(call("squad_requests", { p_squad: s.id }, as(fan)), "FORBIDDEN");
+  assert.equal((await call("squad_requests", { p_squad: s.id }, as(owner))).length, 1);
+  await call("decide_join", { p_squad: s.id, p_user: fan, p_accept: true }, as(owner));
+  assert.equal((await q("select count(*)::int n from app.members where squad_id = $1 and user_id = $2", [s.id, fan]))[0].n, 1);
+  assert.equal((await call("squad_honours", { p_squad: s.id }, as(fan))).titles, 0);
+  assert.ok(Array.isArray(await call("nation_leaderboard", {}, as(fan))));
+  assert.equal((await call("vibe_awards", {}, as(fan))).awards.length, 5);
 });

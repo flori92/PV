@@ -142,6 +142,7 @@ class _AdminState extends State<_Admin> {
       if (any(const ['support', 'operator', 'validator'])) (Icons.sports_soccer, 'Matchs', _Fixtures(r)),
       if (any(const ['support', 'operator'])) (Icons.view_carousel_outlined, 'À la une', _HeroAdmin(r)),
       if (any(const ['support', 'operator'])) (Icons.campaign_outlined, 'Communication', _Announcements(r)),
+      if (any(const ['support', 'operator'])) (Icons.emoji_events, 'Défis', _ChallengesAdmin(r)),
       if (any(const ['support', 'operator', 'validator'])) (Icons.hub_outlined, 'Sources', _Sources(r)),
       if (any(const ['support', 'moderator', 'operator'])) (Icons.people_outline, 'Joueurs', _Players(r)),
       if (any(const ['support', 'moderator', 'operator'])) (Icons.groups_outlined, 'Ligues', _Squads(r)),
@@ -644,7 +645,7 @@ class _SquadsState extends ConsumerState<_Squads> {
 
 // ---------------------------------------------------------------- communication
 const _tones = {'info': 'Information', 'event': 'Événement', 'alert': 'Alerte'};
-const _routes = {'': 'Rien', '/matches': 'Les matchs', '/rank': 'VibeRank', '/squads': 'Les ligues', '/create-squad': 'La création de ligue', '/profile': 'Le profil', '/notifications': 'Les notifications'};
+const _routes = {'': 'Rien', '/matches': 'Les matchs', '/rank': 'VibeRank', '/squads': 'Les ligues', '/challenges': 'Les défis', '/create-squad': 'La création de ligue', '/profile': 'Le profil', '/notifications': 'Les notifications'};
 
 class _Announcements extends ConsumerWidget {
   const _Announcements(this.role);
@@ -707,6 +708,105 @@ class _Announcements extends ConsumerWidget {
           ]),
         )])),
       ]);
+    }),
+  ]);
+}
+
+// ---------------------------------------------------------------- défis officiels et VibePredict
+const _officialKinds = {'event': 'Événement (score de chaque match)', 'predict': 'VibePredict (questions)', 'lms': 'Last Man Standing', 'perfect': 'Perfect Score', 'multisport': 'MultiSport Challenge'};
+
+class _ChallengesAdmin extends ConsumerWidget {
+  const _ChallengesAdmin(this.role);
+  final String role;
+
+  Future<DateTime?> _pick(BuildContext c, DateTime v) async {
+    final d = await showDatePicker(context: c, initialDate: v, firstDate: DateTime.now().subtract(const Duration(days: 1)), lastDate: DateTime.now().add(const Duration(days: 400)));
+    if (d == null || !c.mounted) return null;
+    final h = await showTimePicker(context: c, initialTime: TimeOfDay.fromDateTime(v));
+    return h == null ? null : DateTime(d.year, d.month, d.day, h.hour, h.minute);
+  }
+
+  Future<void> _create(BuildContext context, WidgetRef ref) async {
+    final name = TextEditingController(), about = TextEditingController(), why = TextEditingController(), comps = TextEditingController();
+    var kind = 'event';
+    var start = DateTime.now(), end = DateTime.now().add(const Duration(days: 30));
+    final ok = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c, set) => AlertDialog(
+      title: const Text('Nouveau défi officiel'),
+      content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        DropdownButtonFormField<String>(initialValue: kind, decoration: const InputDecoration(labelText: 'Mode'), items: [for (final e in _officialKinds.entries) DropdownMenuItem(value: e.key, child: Text(e.value))], onChanged: (v) => set(() => kind = v!)),
+        TextField(controller: name, maxLength: 60, decoration: const InputDecoration(labelText: 'Nom (ex. World Cup Challenge)')),
+        TextField(controller: about, maxLength: 280, maxLines: 2, decoration: const InputDecoration(labelText: 'Description')),
+        if (kind != 'predict') TextField(controller: comps, decoration: const InputDecoration(labelText: 'Identifiants des championnats, séparés par des virgules (vide = tous)', helperText: 'Visibles dans l’onglet Championnats.')),
+        ListTile(contentPadding: EdgeInsets.zero, title: const Text('Début'), subtitle: Text(dateTime(start)), trailing: const Icon(Icons.edit_calendar_outlined), onTap: () async { final v = await _pick(c, start); if (v != null) set(() => start = v); }),
+        ListTile(contentPadding: EdgeInsets.zero, title: const Text('Fin'), subtitle: Text(dateTime(end)), trailing: const Icon(Icons.edit_calendar_outlined), onTap: () async { final v = await _pick(c, end); if (v != null) set(() => end = v); }),
+        TextField(controller: why, decoration: const InputDecoration(labelText: 'Motif (audit)')),
+      ]))),
+      actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Retour')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Créer'))])));
+    if (ok != true || !context.mounted) return;
+    if (!end.isAfter(start)) return toast(context, 'La fin doit suivre le début.');
+    final ids = [for (final s in comps.text.split(',')) ?int.tryParse(s.trim())];
+    await guard(context, () => ref.send('admin_create_challenge', {'p_kind': kind, 'p_name': name.text.trim(), 'p_description': about.text.trim(), 'p_sports': <String>[], 'p_competitions': ids,
+      'p_starts': start.toUtc().toIso8601String(), 'p_ends': end.toUtc().toIso8601String(), 'p_reason': why.text.trim()}));
+  }
+
+  Future<void> _question(BuildContext context, WidgetRef ref, Json c) async {
+    final fr = TextEditingController(), en = TextEditingController(), opts = TextEditingController(), pts = TextEditingController(text: '10');
+    var closes = DateTime.now().add(const Duration(days: 7));
+    final ok = await showDialog<bool>(context: context, builder: (d) => StatefulBuilder(builder: (d, set) => AlertDialog(
+      title: Text('Question · ${c['name']}'),
+      content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: fr, maxLength: 140, decoration: const InputDecoration(labelText: 'Question en français')),
+        TextField(controller: en, maxLength: 140, decoration: const InputDecoration(labelText: 'Question en anglais')),
+        TextField(controller: opts, decoration: const InputDecoration(labelText: 'Réponses possibles, séparées par des virgules (2 à 24)')),
+        TextField(controller: pts, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Points pour une bonne réponse (1 à 100)')),
+        ListTile(contentPadding: EdgeInsets.zero, title: const Text('Clôture des réponses'), subtitle: Text(dateTime(closes)), trailing: const Icon(Icons.edit_calendar_outlined), onTap: () async { final v = await _pick(d, closes); if (v != null) set(() => closes = v); }),
+      ]))),
+      actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Retour')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Publier'))])));
+    if (ok != true || !context.mounted) return;
+    final options = [for (final o in opts.text.split(',')) if (o.trim().isNotEmpty) o.trim()];
+    await guard(context, () => ref.send('admin_add_question', {'p_challenge': c['id'], 'p_fr': fr.text.trim(), 'p_en': en.text.trim(), 'p_options': options,
+      'p_closes': closes.toUtc().toIso8601String(), 'p_points': int.tryParse(pts.text) ?? 10}));
+  }
+
+  Future<void> _resolve(BuildContext context, WidgetRef ref, Json q) async {
+    final options = (q['options'] as List).cast<String>();
+    final pick = await showDialog<int>(context: context, builder: (c) => SimpleDialog(title: Text(q['question'] as String), children: [
+      for (final (i, o) in options.indexed) SimpleDialogOption(onPressed: () => Navigator.pop(c, i), child: Text(o)),
+    ]));
+    if (pick == null || !context.mounted) return;
+    final why = await askText(context, 'Source de la réponse officielle', ok: 'Valider');
+    if (why != null && context.mounted) await guard(context, () => ref.send('admin_resolve_question', {'p_question': q['id'], 'p_answer': pick, 'p_reason': why}));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => _Page('Défis', [
+    Row(children: [
+      const Expanded(child: Text('Défis officiels visibles par tous les joueurs : événements saisonniers (Coupe du monde, CAN, finales), VibePredict et modes spéciaux. Aucun jeton n’est engagé. Les joueurs créent eux-mêmes leurs défis privés.')),
+      const SizedBox(width: 16),
+      if (can(role, 'operator')) FilledButton.icon(onPressed: () => _create(context, ref), icon: const Icon(Icons.add), label: const Text('Défi officiel')),
+    ]),
+    const SizedBox(height: 16),
+    Read(query('admin_challenges'), (context, d) {
+      final l = (d as List).cast<Json>();
+      if (l.isEmpty) return const EmptyState(Icons.emoji_events_outlined, 'Aucun défi officiel', 'Crée le premier événement de la saison.');
+      return Column(children: [for (final c in l) Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(c['name'] as String),
+          subtitle: Text('${_officialKinds[c['kind']] ?? c['kind']} · ${c['players']} joueurs · du ${dateTime(localDate(c['starts_at'] as String))} au ${dateTime(localDate(c['ends_at'] as String))}${c['closed'] == true ? ' · terminé' : ''}'),
+          trailing: c['kind'] == 'predict' && c['closed'] != true && can(role, 'operator') ? OutlinedButton.icon(onPressed: () => _question(context, ref, c), icon: const Icon(Icons.add), label: const Text('Question')) : null,
+        ),
+        for (final q in (c['questions'] as List).cast<Json>())
+          ListTile(
+            dense: true,
+            leading: Icon(q['answer'] == null ? Icons.help_outline : Icons.check_circle, color: q['answer'] == null ? null : context.pv.good),
+            title: Text(q['question'] as String),
+            subtitle: Text('${(q['options'] as List).join(' / ')} · ${q['answers']} réponses · clôture ${dateTime(localDate(q['closes_at'] as String))}${q['answer'] == null ? '' : ' · réponse : ${(q['options'] as List)[q['answer'] as int]}'}'),
+            trailing: q['answer'] == null && can(role, 'operator') && localDate(q['closes_at'] as String).isBefore(DateTime.now())
+                ? FilledButton.tonal(onPressed: () => _resolve(context, ref, q), child: const Text('Donner la réponse'))
+                : null,
+          ),
+      ])))]);
     }),
   ]);
 }

@@ -284,6 +284,9 @@ class _HomePageState extends ConsumerState<HomePage> {
                     Expanded(
                       child: TextButton.icon(onPressed: () => context.push('/trends'), icon: const Icon(Icons.trending_up), label: Text(tr('Tendances', 'Trends'))),
                     ),
+                    Expanded(
+                      child: TextButton.icon(onPressed: () => context.push('/challenges'), icon: const Icon(Icons.emoji_events_outlined), label: Text(tr('Défis', 'Challenges'))),
+                    ),
                   ],
                 ),
               Read(q, (context, d) {

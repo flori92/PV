@@ -7,6 +7,7 @@ import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
+import 'challenges.dart';
 import 'home.dart';
 import 'rank.dart';
 import 'ticket.dart';
@@ -211,7 +212,7 @@ class MatchPage extends ConsumerWidget {
     final q = query('get_fixture', {'p_id': id});
     final data = ref.watch(readProvider(q)).value?.data as Json?;
     final f = data == null ? null : Fixture(data);
-    return DefaultTabController(length: 3, child: Scaffold(
+    return DefaultTabController(length: 4, child: Scaffold(
       appBar: AppBar(title: Text(f?.competition ?? ''), actions: [
         if (f != null) IconButton(tooltip: f.favorite ? tr('Ne plus suivre', 'Unfollow') : tr('Suivre ce match', 'Follow this match'), icon: Icon(f.favorite ? Icons.star_rounded : Icons.star_outline_rounded, color: f.favorite ? context.pv.gold : null),
             onPressed: () => guard(context, () => ref.send('toggle_favorite', {'p_fixture': id}))),
@@ -220,8 +221,8 @@ class MatchPage extends ConsumerWidget {
           ? PageList(children: [Read(q, (_, _) => const SizedBox())])
           : Column(children: [
               _Header(f),
-              TabBar(tabs: [Tab(text: tr('Pronostics', 'Picks')), Tab(text: 'Stats'), Tab(text: tr('Infos', 'Info'))]),
-              Expanded(child: TabBarView(children: [_Markets(q), _Stats(q), _Info(q)])),
+              TabBar(tabs: [Tab(text: tr('Pronostics', 'Picks')), Tab(text: 'Stats'), Tab(text: tr('Infos', 'Info')), Tab(text: tr('Salon', 'Room'))]),
+              Expanded(child: TabBarView(children: [_Markets(q), _Stats(q), _Info(q), MatchRoom(id)])),
               const SlipBar(),
             ])),
     ));

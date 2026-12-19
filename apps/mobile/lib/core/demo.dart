@@ -794,6 +794,15 @@ class DemoBackend extends Backend {
         }
         await _settle();
         return null;
+      // Modes V2 : vides en démo, sans serveur.
+      case 'list_challenges' || 'nation_leaderboard' || 'squad_requests':
+        return <dynamic>[];
+      case 'match_room':
+        return {'messages': <dynamic>[], 'reactions': <String, dynamic>{}, 'mine': null};
+      case 'vibe_awards':
+        return {'year': now.year, 'awards': <dynamic>[]};
+      case 'squad_honours':
+        return {'battles': <dynamic>[], 'titles': 0};
       default:
         throw const ApiError('DEMO_ONLY');
     }
