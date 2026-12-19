@@ -1,0 +1,16 @@
+# Journal
+
+## [2026-12-19] ingestion | Amorçage du wiki depuis le dépôt et les sessions du 17 au 19 décembre
+Pages créées : projet, glossaire, cinq sujets, quatre décisions. Sources : README, docs/*.md, historique git jusqu'à c717e43.
+
+## [2026-12-19] livraison | V2 : défis, salon de match, clubs, VibeNation, VibeAwards, VibeAcademy
+Migration 20261219120000 appliquée en production, commit b313f6f. Voir [modes-de-jeu](sujets/modes-de-jeu.md).
+
+## [2026-12-19] livraison | PWA installable et préparation du domaine
+Bouton « Installer l'app », adresses predvibe.eu.org rattachées aux sites (commit afa3a64). Voir [hebergement-domaine](sujets/hebergement-domaine.md).
+
+## [2026-12-19] livraison | Clé de publication Android et fichiers signés
+Clé créée par l'utilisateur hors du dépôt ; APK, AAB et démo signés (commit c717e43). Voir [livraison-android](sujets/livraison-android.md).
+
+## [2026-12-19] décision | Google Play reporté, la PWA suffit
+Voir [la décision](decisions/2026-12-19-pwa-avant-stores.md).
