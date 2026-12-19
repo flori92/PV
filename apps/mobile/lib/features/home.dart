@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/install.dart' as install;
 import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
@@ -33,6 +34,35 @@ class MobileAccountActions extends StatelessWidget {
   Widget build(BuildContext context) => MediaQuery.sizeOf(context).width >= 1000 ? const SizedBox.shrink() : const AccountActions();
 }
 
+/// Pose l'app web sur l'écran d'accueil : invitation du navigateur, sinon les gestes à faire.
+Future<void> installApp(BuildContext context) async {
+  if (install.canPrompt) {
+    if (await install.promptInstall() && context.mounted) toast(context, tr('PredVibe est sur ton écran d’accueil.', 'PredVibe is on your home screen.'));
+    return;
+  }
+  final steps = install.isIOS
+      ? [
+          (Icons.ios_share, tr('Touche le bouton Partager de Safari, en bas de l’écran.', 'Tap Safari’s Share button at the bottom of the screen.')),
+          (Icons.add_box_outlined, tr('Choisis « Sur l’écran d’accueil », puis « Ajouter ».', 'Choose “Add to Home Screen”, then “Add”.')),
+        ]
+      : [
+          (Icons.more_vert, tr('Ouvre le menu du navigateur (les trois points).', 'Open the browser menu (three dots).')),
+          (Icons.install_mobile, tr('Choisis « Installer l’application » ou « Ajouter à l’écran d’accueil ».', 'Choose “Install app” or “Add to Home screen”.')),
+        ];
+  await showDialog<void>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(tr('Installer PredVibe', 'Install PredVibe')),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final (i, (icon, text)) in steps.indexed) ListTile(contentPadding: EdgeInsets.zero, leading: CircleAvatar(child: Text('${i + 1}')), title: Text(text), trailing: Icon(icon)),
+        const SizedBox(height: 8),
+        Text(tr('L’app s’ouvre ensuite en plein écran, comme une app du store.', 'The app then opens full screen, like a store app.'), style: c.text.bodySmall),
+      ]),
+      actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('Compris', 'Got it')))],
+    ),
+  );
+}
+
 class AccountActions extends ConsumerWidget {
   const AccountActions({super.key});
   @override
@@ -51,6 +81,7 @@ class AccountActions extends ConsumerWidget {
             child: const Icon(Icons.notifications_outlined),
           ),
         ),
+        if (install.installable) IconButton(tooltip: tr('Installer l’app sur l’écran d’accueil', 'Install the app on your home screen'), icon: const Icon(Icons.install_mobile), onPressed: () => installApp(context)),
         IconButton(tooltip: tr('Profil', 'Profile'), icon: const Icon(Icons.account_circle_outlined), onPressed: () => context.go('/profile')),
       ],
     );

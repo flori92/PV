@@ -3,11 +3,13 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/install.dart' as install;
 import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
 import '../core/trophy.dart';
 import '../core/widgets.dart';
+import 'home.dart';
 import 'squads.dart';
 
 class ProfilePage extends ConsumerWidget {
@@ -82,6 +84,7 @@ class ProfilePage extends ConsumerWidget {
           child: Column(
             children: [
               for (final (icon, label, path) in [(Icons.badge_outlined, tr('Carte joueur partageable', 'Shareable player card'), '/player-card'), (Icons.auto_awesome, tr('Boutique cosmétique', 'Cosmetic shop'), '/cosmetics'), (Icons.auto_awesome_outlined, 'VibeWrapped', '/wrapped'), (Icons.trending_up, tr('Tendances VibeRank', 'VibeRank trends'), '/trends'), (Icons.shield_outlined, tr('Ma division', 'My division'), '/division'), (Icons.emoji_events_outlined, 'Hall of Fame', '/hall-of-fame'), (Icons.auto_awesome, 'VibeAI', '/vibe-ai'), (Icons.leaderboard_outlined, tr('Classement VibeRank', 'VibeRank table'), '/rank'), (Icons.insights_outlined, tr('Mes statistiques', 'My statistics'), '/stats'), (Icons.group_outlined, tr('Mes amis', 'My friends'), '/friends'), (Icons.settings_outlined, tr('Réglages', 'Settings'), '/settings'), (Icons.help_outline, tr('Règles et aide', 'Rules and help'), '/legal/rules')]) ListTile(leading: Icon(icon), title: Text(label), trailing: const Icon(Icons.chevron_right), onTap: () => context.push(path)),
+              if (install.installable) ListTile(leading: const Icon(Icons.install_mobile), title: Text(tr('Installer l’app sur l’écran d’accueil', 'Install the app on your home screen')), trailing: const Icon(Icons.chevron_right), onTap: () => installApp(context)),
             ],
           ),
         ),
