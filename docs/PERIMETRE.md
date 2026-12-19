@@ -4,7 +4,7 @@
 
 P0 : inscription adulte, FR/EN, profil, portefeuille, calendrier, pronostics simples, règlement, historique, XP, VibeRank, ligues privées, invitations, amis, blocage, administration, modération, réglages, export et suppression du compte.
 
-P1 : combinés, tickets simples groupés (un par match), duels, coupes à élimination, ligues publiques, trophées, fil social avec réactions, statistiques, notifications dans l'app (dont rappel des favoris jusqu'à une heure avant le match). Multisport (P2) : 20 sports sélectionnables (football inclus), calendriers TheSportsDB, VibeRank jusqu’à 5 matchs par journée tous sports confondus.
+P1 : combinés, tickets simples groupés (un par match), duels, coupes à élimination, ligues publiques, trophées, fil social avec réactions, statistiques, notifications dans l'app (dont rappel des favoris jusqu'à une heure avant le match). Multisport (P2) : 17 disciplines ciblées dont 5 agendas informatifs, calendriers TheSportsDB, VibeRank jusqu’à 5 matchs par journée tous sports confondus.
 
 Annexe data V1.1 : sources à statut et quotas, direct en lecture seule, rapprochement et conflits, carrousel d'accueil classé par le serveur (pondérations 35/25/20/10/10), épinglage et retrait avec motif, expiration et journal. Discussion de ligue (P2 en V1.0, demandée par l'écran 07 de la V1.1).
 

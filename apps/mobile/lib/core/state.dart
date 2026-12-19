@@ -142,20 +142,44 @@ extension type Fixture(Json j) {
 
 List<Fixture> fixtures(dynamic list) => [for (final f in list as List) Fixture(f as Json)];
 
+// Same display order in the mobile and desktop filters. Only existing market
+// codes go to the predictions RPC. Additional calendars open a read-only page.
+Map<String, String> sportNames() => {
+  'football': 'Football',
+  'basketball': 'Basketball',
+  'tennis': 'Tennis',
+  'cricket': 'Cricket',
+  'motorsport': tr('F1 et sports mécaniques', 'F1 & motorsport'),
+  'fighting': 'MMA / UFC',
+  'boxing': tr('Boxe', 'Boxing'),
+  'rugby': 'Rugby',
+  'nfl': tr('Football américain (NFL)', 'American football (NFL)'),
+  'baseball': 'Baseball',
+  'athletics': tr('Athlétisme', 'Athletics'),
+  'cycling': tr('Cyclisme', 'Cycling'),
+  'handball': 'Handball',
+  'volleyball': 'Volleyball',
+  'hockey': tr('Hockey sur glace', 'Ice hockey'),
+  'golf': 'Golf',
+  'esports': 'E-sport',
+};
+
 IconData sportIcon(String code) => switch (code) {
   'basketball' => Icons.sports_basketball,
   'rugby' => Icons.sports_rugby,
   'handball' => Icons.sports_handball,
-  'hockey' || 'field_hockey' => Icons.sports_hockey,
+  'hockey' => Icons.sports_hockey,
   'volleyball' => Icons.sports_volleyball,
-  'nfl' || 'afl' => Icons.sports_football,
+  'nfl' => Icons.sports_football,
   'baseball' => Icons.sports_baseball,
   'cricket' => Icons.sports_cricket,
-  'tennis' || 'table_tennis' || 'badminton' => Icons.sports_tennis,
-  'fighting' => Icons.sports_mma,
+  'tennis' => Icons.sports_tennis,
+  'fighting' || 'boxing' => Icons.sports_mma,
   'esports' => Icons.sports_esports,
-  'netball' || 'lacrosse' => Icons.sports_handball,
-  'snooker' || 'darts' => Icons.sports,
+  'motorsport' => Icons.sports_motorsports,
+  'cycling' => Icons.directions_bike,
+  'athletics' => Icons.directions_run,
+  'golf' => Icons.golf_course,
   _ => Icons.sports_soccer,
 };
 

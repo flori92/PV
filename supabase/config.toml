@@ -70,3 +70,8 @@ verify_enabled = true
 [functions.sync]
 # Appelée par pg_cron ; l'accès est contrôlé par l'en-tête x-sync-secret.
 verify_jwt = false
+
+[functions.vibe-desk]
+# Public access limited to published editions and normalized sports data.
+# Writes require worker_authorize and x-sync-secret.
+verify_jwt = false

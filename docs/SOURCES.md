@@ -2,7 +2,7 @@
 
 Essais réalisés les 17 et 18 décembre 2026 par appels directs.
 
-Budget : 0 FCFA de données. Chaque source a un statut, modifiable par le superadmin avec motif journalisé.
+Budget initial gratuit. Voir le [plan à 100 € par mois](JOURNAL-17.md) pour les options de production. Chaque source a un statut, modifiable par le superadmin avec motif journalisé.
 
 | Source | Statut | Clé | Rôle | Vérification |
 | --- | --- | --- | --- | --- |

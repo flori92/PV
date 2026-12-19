@@ -9,6 +9,7 @@ import '../core/state.dart';
 import '../core/theme.dart';
 import '../core/trophy.dart';
 import '../core/widgets.dart';
+import 'journal.dart';
 import 'hero.dart';
 import 'ticket.dart';
 
@@ -106,10 +107,13 @@ class _HomePageState extends ConsumerState<HomePage> {
     change();
     limit = 10;
   });
-  void chooseSport(String? code) => apply(() {
-    sport = code;
-    competition = null;
-  });
+  void chooseSport(String? code) {
+    if (openAgenda(context, code)) return;
+    apply(() {
+      sport = code;
+      competition = null;
+    });
+  }
   void chooseLeague(int? id) => apply(() => competition = id);
 
   Widget leagues(BuildContext context, {bool sheet = false}) => Read(query('list_competitions'), (context, d) {
@@ -142,7 +146,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   );
 
   Widget sports(bool wide) => Read(query('list_sports'), rows: 0, (context, d) {
-    final all = [(null, tr('Tous', 'All')), for (final s in (d as List).cast<Json>()) (s['code'] as String, s[appLang] as String)];
+    final all = [(null, tr('Tous', 'All')), for (final s in sportNames().entries) (s.key, s.value)];
     if (wide) {
       return Column(
         children: [
@@ -320,6 +324,8 @@ class _HomePageState extends ConsumerState<HomePage> {
                     ),
                   ],
                 ),
+              if (featured) const JournalTile(),
+              if (sport != null && competition == null) AgendaLink(sport),
               Read(q, (context, d) {
                 final all = fixtures(d);
                 final shown = live
