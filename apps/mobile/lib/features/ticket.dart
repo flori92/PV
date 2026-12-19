@@ -92,13 +92,25 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
       ], selected: {kind}, onSelectionChanged: (v) => setState(() => mode = v.first))),
       if (kind == 'multiple') Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Un ticket par match, avec les mêmes jetons. Un échec ne fait pas perdre les autres. Le bulletin compte pour un ticket dans ta limite du jour${s.picks.length > SlipNotifier.maxCombo ? ' ; le combiné va jusqu’à 5 matchs' : ''}.', 'One ticket per match, with the same tokens. One miss does not lose the others. The slip counts as one ticket in your daily limit${s.picks.length > SlipNotifier.maxCombo ? '; combos go up to 5 matches' : ''}.'), style: t.bodySmall))
       else if (kind == 'combo') Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Un seul ticket. Les multiplicateurs se multiplient entre eux. Un match raté fait perdre le combiné.', 'One ticket. Multipliers are multiplied together. One missed match loses the combo.'), style: t.bodySmall)),
-      for (final p in s.picks) Row(children: [
-        Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${marketName(p.key)} : ${selectionName(p.key, p.home, p.away)}', style: t.titleSmall), Text('${p.home} – ${p.away}, ${dayLabel(p.kickoff, short: true)} ${hour(p.kickoff)}', style: t.bodySmall)]))),
-        Text(factor(p.factor), style: t.titleSmall!.copyWith(fontFeatures: tabular)),
-        IconButton(icon: const Icon(Icons.close, size: 20), tooltip: tr('Retirer', 'Remove'), onPressed: () => ref.read(slipProvider.notifier).remove(p.fixture)),
-      ]),
-      const Divider(height: 20),
+      Text(plural(s.picks.length, 'sélection', 'sélections', 'selection', 'selections'), style: t.titleMedium), const SizedBox(height: 8),
+      // Une carte par sélection, multiplicateur en pastille, comme sur la maquette mobile.
+      for (final p in s.picks) Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.fromLTRB(12, 8, 0, 8),
+        decoration: BoxDecoration(color: context.pv.raised, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.pv.line)),
+        child: Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${p.home} – ${p.away} · ${dayLabel(p.kickoff, short: true)} ${hour(p.kickoff)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodySmall),
+            Text(selectionName(p.key, p.home, p.away), maxLines: 1, overflow: TextOverflow.ellipsis, style: t.titleMedium!.copyWith(fontStyle: FontStyle.italic, fontWeight: FontWeight.w700)),
+            if (marketName(p.key).isNotEmpty) Text(marketName(p.key), style: t.bodySmall),
+          ])),
+          const SizedBox(width: 8),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: lime, borderRadius: BorderRadius.circular(8)),
+            child: Text(factor(p.factor), style: t.titleSmall!.copyWith(color: midnight, fontWeight: FontWeight.w800, fontFeatures: tabular))),
+          IconButton(icon: const Icon(Icons.close, size: 20), tooltip: tr('Retirer', 'Remove'), onPressed: () => ref.read(slipProvider.notifier).remove(p.fixture)),
+        ]),
+      ),
+      const SizedBox(height: 12),
       Text(kind == 'multiple' ? tr('Jetons par ticket', 'Tokens per ticket') : tr('Jetons engagés', 'Tokens to play'), style: t.titleSmall), const SizedBox(height: 8),
       Row(children: [
         IconButton.outlined(icon: const Icon(Icons.remove), tooltip: tr('Retirer 50 jetons', 'Remove 50 tokens'), onPressed: s.stake <= 100 ? null : () => ref.read(slipProvider.notifier).stake(s.stake - 50)),
@@ -107,14 +119,20 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
       ]),
       const SizedBox(height: 8),
       Row(children: [for (final (i, v) in const [100, 250, 500, 1000].indexed) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: ChoiceChip(label: SizedBox(width: double.infinity, child: Text(num0(v), textAlign: TextAlign.center)), selected: s.stake == v, onSelected: (_) => ref.read(slipProvider.notifier).stake(v)))]]),
-      const Divider(height: 24),
+      const SizedBox(height: 16),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: context.pv.line)),
+        child: Column(children: [
       if (kind == 'combo') line(tr('Multiplicateur total', 'Total multiplier'), factor(s.factor)),
       if (kind == 'multiple') line(tr('Total engagé', 'Total tokens'), vc(total)),
       line(tr('Retour potentiel', 'Potential return'), vc(potential), strong: true),
       line(tr('dont bénéfice', 'of which profit'), signedVc(potential - total)),
       if (balance >= total) line(tr('Solde après', 'Balance after'), vc(balance - total))
       else line(tr('Jetons manquants', 'Tokens needed'), vc(total - balance)),
-      const SizedBox(height: 10),
+        ]),
+      ),
+      const SizedBox(height: 12),
       if (error ?? why case final e?) NoticeBar(Icons.info_outline, e.code == 'INSUFFICIENT_COINS' ? '${e.toString()} ${topUpHint(me)}' : '$e'),
       if (me != null && balance < 100 && !paused) ...[
         Text(tr('Minimum de 100 VC par ticket. Joue gratuitement sur VibeRank. Chaque nouveau niveau de 250 XP rapporte 100 VC, dans la limite de 500 VC par semaine.',

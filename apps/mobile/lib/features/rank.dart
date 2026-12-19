@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/api.dart';
+import '../core/countries.dart';
 import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
+import 'home.dart';
 
 /// Score prévu pour un match classé : gratuit, modifiable jusqu'au coup d'envoi.
 class ScorePicker extends ConsumerStatefulWidget {
@@ -184,6 +186,7 @@ class _RankPageState extends ConsumerState<RankPage> {
     child: Scaffold(
       appBar: AppBar(
         title: const Text('VibeRank'),
+        actions: const [MobileAccountActions()],
         bottom: TabBar(
           tabs: [
             Tab(text: tr('Mes scores', 'My scores')),
@@ -196,9 +199,11 @@ class _RankPageState extends ConsumerState<RankPage> {
           children: [
             PageList(
               children: [
-                Read(query('my_division'), (context, data) {
-                  if (data == null) return const SizedBox.shrink();
-                  final division = data as Json;
+                // Bloc secondaire : silencieux en cas d'erreur ou de quota atteint.
+                Consumer(builder: (context, ref, _) {
+                  final data = ref.watch(readProvider(query('my_division'))).value?.data;
+                  if (data is! Json) return const SizedBox.shrink();
+                  final division = data;
                   return Card(
                     child: ListTile(
                       leading: const Icon(Icons.shield_outlined),
@@ -267,7 +272,7 @@ class _RankPageState extends ConsumerState<RankPage> {
                   spacing: 8,
                   runSpacing: 4,
                   children: [
-                    for (final (k, l) in [('global', tr('Général', 'Global')), ('friends', tr('Amis', 'Friends')), ('country', tr('Mon pays', 'My country')), ('city', tr('Ma ville', 'My city')), ('continent', tr('Continent', 'Continent'))]) ChoiceChip(label: Text(l), selected: scope == k, onSelected: (_) => setState(() => scope = k)),
+                    for (final (k, l) in _zones(ref.watch(profileProvider))) ChoiceChip(showCheckmark: false, label: Text(l), selected: scope == k, onSelected: (_) => setState(() => scope = k)),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -300,11 +305,12 @@ class _RankPageState extends ConsumerState<RankPage> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (me != null) ...[_Pinned(me, board['players'] as int, scope), const SizedBox(height: 12)],
-                        Card(
+                        if (me != null) ...[_Pinned(me, board['players'] as int, scope, _zones(ref.watch(profileProvider)).firstWhere((z) => z.$1 == scope).$2), const SizedBox(height: 20)],
+                        _Podium(rows.where((r) => (r['rank'] as int) <= 3).take(3).toList(), period == 'week'),
+                        if (rows.any((r) => (r['rank'] as int) > 3)) Card(
                           child: Column(
                             children: [
-                              for (final r in rows) _Row(r['rank'] as int, r['user'] as Json, '${r['points']} pts', [if (scope == 'city' && r['city'] != null) r['city'] as String, tr('${r['exacts']} exacts', '${r['exacts']} exact'), percent(r['hits'] as int, r['played'] as int), if (r['eligible'] != true) tr('provisoire', 'provisional')].join(' · '), r['me'] == true),
+                              for (final r in rows.where((r) => (r['rank'] as int) > 3)) _Row(r['rank'] as int, r['user'] as Json, '${r['points']} pts', [if (scope == 'city' && r['city'] != null) r['city'] as String, tr('${r['exacts']} exacts', '${r['exacts']} exact'), percent(r['hits'] as int, r['played'] as int), if (r['eligible'] != true) tr('provisoire', 'provisional')].join(' · '), r['me'] == true),
                             ],
                           ),
                         ),
@@ -322,23 +328,72 @@ class _RankPageState extends ConsumerState<RankPage> {
   );
 }
 
-class _Pinned extends StatelessWidget {
-  const _Pinned(this.r, this.players, this.scope);
+/// Zones du classement, nommées d'après la résidence déclarée.
+List<(String, String)> _zones(Json? me) {
+  final continent = continents[continentOf(me?['country'] as String?)];
+  return [
+    ('city', (me?['city'] as String?) ?? tr('Ma ville', 'My city')),
+    ('country', me?['country'] == null ? tr('Mon pays', 'My country') : countryName(me!['country'] as String)),
+    ('continent', continent == null ? tr('Continent', 'Continent') : tr(continent.$1, continent.$2)),
+    ('global', tr('Monde', 'World')),
+    ('friends', tr('Amis', 'Friends')),
+  ];
+}
+
+String _tierName(String tier) => switch (tier) {
+  'Bronze' => 'Bronze',
+  'Silver' => tr('Argent', 'Silver'),
+  'Gold' => tr('Or', 'Gold'),
+  'Platinum' => tr('Platine', 'Platinum'),
+  'Diamond' => tr('Diamant', 'Diamond'),
+  'Master' => tr('Maître', 'Master'),
+  'Legend' => tr('Légende', 'Legend'),
+  _ => 'Rookie',
+};
+
+class _Pinned extends ConsumerWidget {
+  const _Pinned(this.r, this.players, this.scope, this.zone);
   final Json r;
   final int players;
-  final String scope;
+  final String scope, zone;
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-    decoration: BoxDecoration(color: violet, borderRadius: BorderRadius.circular(12)),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.text;
+    // Division : bloc secondaire, absent en cas d'erreur plutôt que de masquer la carte.
+    final div = ref.watch(readProvider(query('my_division'))).value?.data;
+    final division = div is Json ? div : null;
+    final dRank = division?['rank'] as int?, dPlayers = division?['players'] as int? ?? 0;
+    return Container(
+    padding: const EdgeInsets.fromLTRB(20, 16, 8, 20),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(20),
+      gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xff29234a), Color(0xff5733ac)]),
+    ),
     child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tr('Ma place', 'My position'), style: context.text.bodyMedium!.copyWith(color: Colors.white)),
-              Text(tr('${ordinal(r['rank'] as int)} sur $players, ${r['points']} points', '${ordinal(r['rank'] as int)} of $players, ${r['points']} points'), style: context.text.titleLarge!.copyWith(color: Colors.white)),
+              Text(tr('MA POSITION · ${zone.toUpperCase()}', 'MY POSITION · ${zone.toUpperCase()}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: t.labelLarge!.copyWith(color: ice, letterSpacing: 1)),
+              const SizedBox(height: 8),
+              Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 16, runSpacing: 4, children: [
+                Text(ordinal(r['rank'] as int), style: t.displaySmall!.copyWith(color: Colors.white, fontStyle: FontStyle.italic, fontWeight: FontWeight.w800)),
+                Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('${num0(r['points'] as int)} pts', style: t.headlineSmall!.copyWith(color: Colors.white))),
+              ]),
+              Text(tr('sur $players joueurs', 'of $players players'), style: t.bodyMedium!.copyWith(color: const Color(0xFFD9D2FF))),
+              if (division != null) ...[
+                const SizedBox(height: 12),
+                Text(tr('Division ${_tierName(division['tier'] as String)}', '${_tierName(division['tier'] as String)} division'), style: t.titleMedium!.copyWith(color: goldColor, fontStyle: FontStyle.italic)),
+                if (dRank != null && dPlayers > 0) ...[
+                  const SizedBox(height: 8),
+                  Semantics(
+                    label: tr('${ordinal(dRank)} sur $dPlayers dans la division', '${ordinal(dRank)} of $dPlayers in the division'),
+                    child: ExcludeSemantics(child: ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(minHeight: 8, value: (dPlayers - dRank + 1) / dPlayers, color: const Color(0xFF9C84FF), backgroundColor: const Color(0x33FFFFFF)))),
+                  ),
+                ],
+              ],
             ],
           ),
         ),
@@ -370,6 +425,50 @@ class _Pinned extends StatelessWidget {
       ],
     ),
   );
+  }
+}
+
+/// Les trois premiers, en cartes à médaille ; la suite reste en liste.
+class _Podium extends StatelessWidget {
+  const _Podium(this.top, this.week);
+  final List<Json> top;
+  final bool week;
+  @override
+  Widget build(BuildContext context) {
+    if (top.isEmpty) return const SizedBox.shrink();
+    final medals = [context.pv.gold, gradeColor(context, 'Silver'), gradeColor(context, 'Bronze')];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Icon(Icons.emoji_events_outlined, color: context.pv.gold),
+        const SizedBox(width: 8),
+        Expanded(child: Semantics(header: true, child: Text(week ? tr('Podium de la semaine', 'This week’s podium') : tr('Podium de la saison', 'Season podium'), style: context.text.titleLarge))),
+      ]),
+      const SizedBox(height: 10),
+      for (final r in top) Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Material(
+          color: r['me'] == true ? context.pv.raised : context.pv.card,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(children: [
+              Container(
+                width: 40, height: 40, alignment: Alignment.center,
+                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: medals[(r['rank'] as int) - 1], width: 2)),
+                child: Text('${r['rank']}', semanticsLabel: ordinal(r['rank'] as int), style: context.text.titleMedium!.copyWith(color: medals[(r['rank'] as int) - 1], fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(width: 12),
+              Avatar((r['user'] as Json)['pseudo'] as String?, size: 40, cosmetic: (r['user'] as Json)['cosmetic'] as String?),
+              const SizedBox(width: 12),
+              Expanded(child: Text(r['me'] == true ? tr('${userName(r['user'] as Json)} (moi)', '${userName(r['user'] as Json)} (me)') : userName(r['user'] as Json), maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.titleMedium)),
+              Text('${num0(r['points'] as int)} pts', style: context.text.titleMedium!.copyWith(fontFeatures: tabular)),
+            ]),
+          ),
+        ),
+      ),
+      const SizedBox(height: 6),
+    ]);
+  }
 }
 
 class _Row extends StatelessWidget {

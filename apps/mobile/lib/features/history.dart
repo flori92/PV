@@ -8,6 +8,7 @@ import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
+import 'home.dart';
 
 /// Prochaine échéance de recharge, heure locale. Le serveur verse le lundi 0 h UTC.
 String topUpHint(Json? me) {
@@ -33,7 +34,7 @@ class HistoryPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(profileProvider);
     return DefaultTabController(length: 3, initialIndex: tab.clamp(0, 2), child: Column(children: [
-      Padding(padding: const EdgeInsets.fromLTRB(16, 8, 12, 0), child: Row(children: [Expanded(child: Semantics(header: true, child: Text(tr('Historique', 'History'), style: context.text.headlineMedium))), const WalletChip()])),
+      Padding(padding: const EdgeInsets.fromLTRB(16, 8, 12, 0), child: Row(children: [Expanded(child: Semantics(header: true, child: Text(tr('Historique', 'History'), style: context.text.headlineMedium))), const Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: WalletChip())), const MobileAccountActions()])),
       TabBar(tabs: [Tab(text: tr('En cours', 'Open')), Tab(text: tr('Terminés', 'Settled')), Tab(text: tr('Portefeuille', 'Wallet'))]),
       Expanded(child: TabBarView(children: [
         _Paged('my_tickets', {'p_open': true}, (t) => TicketCard(t), cursor: 'created_at',

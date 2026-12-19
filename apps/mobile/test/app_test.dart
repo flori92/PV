@@ -123,7 +123,7 @@ void main() {
   testWidgets('classement par pays indépendant des sports', (t) async {
     final api = await boot(t);
     await nav(t, 4);
-    await t.tap(find.text('Mon pays'));
+    await t.tap(find.text('Cameroun'));
     await settle(t);
     expect(api.calls.any((e) => e.$1 == 'leaderboard' && e.$2['p_scope'] == 'country'), isTrue);
     await nav(t, 0);

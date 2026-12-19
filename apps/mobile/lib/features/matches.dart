@@ -88,7 +88,7 @@ class _MatchesPageState extends ConsumerState<MatchesPage> {
     return Column(children: [
       Padding(padding: const EdgeInsets.fromLTRB(16, 8, 4, 0), child: Row(children: [
         if (searching) Expanded(child: TextField(controller: search, autofocus: true, onChanged: (_) => setState(() {}), decoration: InputDecoration(hintText: tr('Club ou compétition', 'Club or competition'), isDense: true)))
-        else ...[Expanded(child: Semantics(header: true, child: Text(tr('Matchs', 'Matches'), style: context.text.headlineMedium))), const WalletChip()],
+        else ...[Expanded(child: Semantics(header: true, child: Text(tr('Matchs', 'Matches'), style: context.text.headlineMedium))), const Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: WalletChip())), const MobileAccountActions()],
         PopupMenuButton<MatchFilter>(
           tooltip: tr('Filtrer par statut', 'Filter by status'),
           initialValue: filter,

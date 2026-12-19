@@ -26,6 +26,13 @@ List<Fixture> upcomingMatches(Iterable<Fixture> matches, Iterable<Object?> compe
   return [...priority, ...other.take(4 - priority.length)];
 }
 
+/// Sur téléphone, chaque onglet garde l'accès aux notifications et au profil ; sur ordinateur, la barre du haut s'en charge.
+class MobileAccountActions extends StatelessWidget {
+  const MobileAccountActions({super.key});
+  @override
+  Widget build(BuildContext context) => MediaQuery.sizeOf(context).width >= 1000 ? const SizedBox.shrink() : const AccountActions();
+}
+
 class AccountActions extends ConsumerWidget {
   const AccountActions({super.key});
   @override

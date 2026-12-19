@@ -10,6 +10,7 @@ import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
+import 'home.dart';
 import 'rank.dart';
 
 String _state(String s) => switch (s) {
@@ -108,9 +109,10 @@ class _SquadsPageState extends ConsumerState<SquadsPage> {
           child: Row(
             children: [
               Expanded(
-                child: Semantics(header: true, child: Text('Squads', style: context.text.headlineMedium)),
+                child: Semantics(header: true, child: Text(tr('Ligues', 'Leagues'), style: context.text.headlineMedium)),
               ),
               IconButton(tooltip: tr('Mes amis', 'My friends'), icon: const Icon(Icons.person_search_outlined), onPressed: () => context.push('/friends')),
+              const MobileAccountActions(),
             ],
           ),
         ),

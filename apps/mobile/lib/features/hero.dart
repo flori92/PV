@@ -108,11 +108,12 @@ class _HeroCard extends ConsumerWidget {
         const DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(colors:[Color(0xf50b1018),Color(0xca0b1018),Color(0x100b1018)],stops:[0,.42,1]))),
         Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Expanded(child:InkWell(onTap:()=>context.push('/match/${f.id}'),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Row(children:[Icon(sportIcon(f.sport),size:16,color:lime),const SizedBox(width:6), Expanded(child:Text(tag,style:t.labelLarge!.copyWith(color:lime),maxLines:1,overflow:TextOverflow.ellipsis))]),
+            Align(alignment:Alignment.centerLeft,child:Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:4),decoration:BoxDecoration(color:const Color(0x33C2FF38),borderRadius:BorderRadius.circular(8),border:Border.all(color:lime)),
+              child:Text(tr('AFFICHE DU JOUR','MATCH OF THE DAY'),style:t.labelMedium!.copyWith(color:lime,fontWeight:FontWeight.w800,letterSpacing:.8)))),
             const Spacer(),
             for(final n in [f.home,'VS',f.away]) Flexible(flex:n=='VS'?2:4,child:Align(alignment:Alignment.centerLeft,child:FractionallySizedBox(widthFactor:.78,child:Text(n,maxLines:1,overflow:TextOverflow.ellipsis,style:n=='VS'?t.labelMedium!.copyWith(color:lime):t.headlineSmall!.copyWith(fontStyle:FontStyle.italic,color:ice))))),
             const Spacer(),
-            Text(sub,style:t.labelLarge!.copyWith(color:ice),maxLines:1,overflow:TextOverflow.ellipsis),
+            Text('${f.competition} · ${dayLabel(f.kickoff)} ${hour(f.kickoff)}',style:t.labelLarge!.copyWith(color:ice,fontStyle:FontStyle.italic),maxLines:1,overflow:TextOverflow.ellipsis),
           ]))),
           const SizedBox(height:10),MatchChoices(f,names:true),
         ])),
