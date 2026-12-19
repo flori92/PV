@@ -165,9 +165,11 @@ class TicketPanel extends ConsumerWidget {
         ],
       ]))),
       const SizedBox(height:12),
-      Read(query('my_division'),rows:1,(context,d){
-        if(d==null)return const SizedBox.shrink();
-        final division=d as Json;
+      // Bloc secondaire : une erreur ou un quota atteint ne doit jamais masquer le ticket.
+      Consumer(builder:(context,ref,_){
+        final d=ref.watch(readProvider(query('my_division'))).value?.data;
+        if(d is! Json)return const SizedBox.shrink();
+        final division=d;
         return Material(color:midnight,borderRadius:BorderRadius.circular(16),child:InkWell(
           borderRadius:BorderRadius.circular(16),onTap:()=>context.go('/standings'),
           child:Ink(decoration:BoxDecoration(borderRadius:BorderRadius.circular(16),gradient:const LinearGradient(colors:[Color(0xff29234a),Color(0xff5733ac)])),
