@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
-import { research, type Shot, type Team, videos } from "./lib.ts";
+import { type Match, research, type Shot, type Team, videos } from "./lib.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false, autoRefreshToken: false } });
@@ -44,8 +44,16 @@ async function team(t: Team) {
 Deno.serve(async (req) => {
   const token = req.headers.get("x-sync-secret") ?? "";
   if (req.method !== "POST" || token.length < 32 || await rpc("worker_authorize", { p_secret: token }).catch(() => false) !== true) return new Response("Forbidden", { status: 403 });
-  const plan = await rpc("worker_media_plan", { p_teams: 2 }) as { teams: Team[]; channels: string[] };
-  const feeds = await Promise.all(plan.channels.map((c) => load("https://www.youtube.com/feeds/videos.xml?channel_id=" + c).then((r) => r.text()).then((x) => videos(x, c)).catch(() => [])));
+  const plan = await rpc("worker_media_plan", { p_teams: 2 }) as { teams: Team[]; channels: { id: string; sport: string }[]; matches: Match[] };
+  // Un flux ne donne que 15 titres : la liste « UULF » écarte les Shorts, qui sinon chassent les résumés.
+  const read = async (c: { id: string; sport: string }) => {
+    for (const q of ["playlist_id=UULF" + c.id.slice(2), "channel_id=" + c.id]) {
+      const list = await load("https://www.youtube.com/feeds/videos.xml?" + q).then((r) => r.text()).then((x) => videos(x, c.id, c.sport, plan.matches)).catch(() => []);
+      if (list.length) return list;
+    }
+    return [];
+  };
+  const feeds = await Promise.all(plan.channels.map(read));
   const seen = feeds.flat().length ? await rpc("worker_media_videos", { p: feeds.flat() }) : 0;
   const teams: Record<string, string> = {};
   for (const t of plan.teams) teams[t.name] = await team(t); // une à la fois : Wikimedia limite les appels groupés

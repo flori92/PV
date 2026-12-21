@@ -30,6 +30,7 @@ import 'features/squads.dart';
 import 'features/team_alerts.dart';
 import 'features/ticket.dart';
 import 'features/trends.dart';
+import 'features/videos.dart';
 import 'features/vibe_ai.dart';
 import 'features/vibe_quiz.dart';
 import 'features/vibe_wrapped.dart';
@@ -166,6 +167,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/teams', builder: (_, _) => const TeamsPage()),
       GoRoute(path: '/notifications', builder: (_, _) => const NotificationsPage()),
       GoRoute(path: '/discover', builder: (_, _) => const DiscoverPage()),
+      GoRoute(path: '/videos', builder: (_, _) => const VideosPage()),
       GoRoute(path: '/challenges', builder: (_, _) => const ChallengesPage()),
       GoRoute(path: '/challenge/:id', builder: (_, s) => ChallengePage(s.pathParameters['id']!)),
       GoRoute(path: '/create-challenge', builder: (_, s) => CreateChallengePage(squad: s.uri.queryParameters['squad'])),

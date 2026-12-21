@@ -8,6 +8,15 @@ Mis à jour le 21/12/2026.
 - **Piège, erreur 153** : YouTube refuse un lecteur dont la page ne s'identifie pas. Notre site envoie `no-referrer` ; le cadre porte donc sa propre règle `strict-origin-when-cross-origin`. Les apps Android et iOS passent par `lecteur.html`, qui doit rester en ligne.
 - La règle de sécurité du site (CSP, `tools/deploy_web.sh`) n'autorise que `www.youtube-nocookie.com` et Turnstile.
 
+## Vidéos du jour (automatiques)
+L'accueil et la page « Vidéos du jour » (`/videos`) montrent trois rubriques : **Résumés**, **Buts et actions**, **Émissions**. Le jour le plus récent passe d'abord, puis les équipes suivies, les vidéos reliées à un match, et celles lisibles dans l'app. Rien n'est choisi à la main.
+
+- **Relevé** : les flux publics des ligues et des diffuseurs (beIN France, CANAL+ Sport, L'Équipe, Sky, TNT, CBS Golazo, ESPN…) toutes les 20 minutes environ, ceux des clubs toutes les 45 minutes autour de leurs matchs. L'app se recharge toutes les 10 minutes.
+- **Classement** : `kindOf` lit le titre en six langues. Jeunes, archives, rediffusions intégrales et titres de paris restent hors rubrique.
+- **Lien avec le match** : `matchOf` compare les noms des clubs aux matchs des cinq jours précédents. Au moindre doute, aucun lien. La vidéo apparaît alors aussi sur la page du match, avec un bouton « Voir le match » dans le lecteur.
+- **Limites** : un flux ne donne que 15 titres ; la liste `UULF…` écarte les Shorts (non documentée par YouTube, repli automatique sur le flux normal). Une chaîne ne remplit jamais plus de 4 places par jour.
+- Ajouter une chaîne : vérifier d'abord ses titres et la lecture dans un vrai lecteur. Un nom proche peut cacher autre chose (une chaîne d'église pour « caftv »).
+
 ## Émissions PredVibe
 Back-office, onglet « Émissions » : titre, lien du direct, début, durée. La carte apparaît seule en tête de l'accueil 24 h avant, passe « EN DIRECT » à l'heure dite, se lit sur place, disparaît à la fin. « Terminer » la retire tout de suite.
 

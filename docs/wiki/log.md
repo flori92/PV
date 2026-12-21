@@ -62,3 +62,6 @@ Les vidéos se lisent dans PredVibe. Une émission YouTube ou TikTok se programm
 
 ## [2026-12-21] bug | Carrousels bloqués à la souris
 Flutter web n'accepte par défaut que le doigt pour faire glisser une liste. `DragScroll` (`core/widgets.dart`) l'ouvre à la souris dans toute l'app ; flèches ajoutées au rail de vidéos sur grand écran.
+
+## [2026-12-21] livraison | Vidéos du jour : résumés, buts, émissions
+Rubriques automatiques renouvelées toute la journée, 22 chaînes ajoutées, vidéos reliées à leur match. Voir [videos-et-emissions](sujets/videos-et-emissions.md).

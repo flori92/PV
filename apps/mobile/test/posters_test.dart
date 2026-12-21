@@ -3,15 +3,18 @@ import 'dart:convert';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:predvibe/core/api.dart';
 import 'package:predvibe/core/media.dart';
 import 'package:predvibe/core/photo_catalog.dart';
 import 'package:predvibe/core/posters.dart';
 import 'package:predvibe/core/state.dart';
 import 'package:predvibe/core/theme.dart';
 import 'package:predvibe/core/widgets.dart';
+import 'package:predvibe/features/videos.dart';
 
 void main() {
   Fixture game(String sport, String home, String away) => Fixture({
@@ -106,6 +109,24 @@ void main() {
       }
       expect(at(), greaterThan(100), reason: '$kind $width');
     }
+  });
+
+  testWidgets('Vidéos du jour : une rubrique à la fois, rubrique vide masquée', (t) async {
+    await initializeDateFormatting();
+    Map<String, dynamic> v(String title) => {'id': 'abcdefghijk', 'title': title, 'channel': 'C', 'embed': true, 'at': '2026-12-21T10:00:00Z', 'fixture': null};
+    await t.pumpWidget(ProviderScope(
+      overrides: [readProvider(query('video_feed', {'p_sport': null})).overrideWith((ref) async => Loaded({'resume': [v('Lens – Lille, le résumé')], 'buts': [v('Les buts du soir')], 'emission': <dynamic>[]}, DateTime.now()))],
+      child: MaterialApp(theme: buildTheme(Brightness.dark), home: Scaffold(body: ListView(children: const [VideoHub()]))),
+    ));
+    await t.pump();
+    await t.pump();
+    expect(find.text('Lens – Lille, le résumé'), findsOneWidget);
+    expect(find.text('Émissions'), findsNothing);
+    await t.tap(find.text('Buts et actions'));
+    await t.pump();
+    expect(find.text('Les buts du soir'), findsOneWidget);
+    expect(find.text('Lens – Lille, le résumé'), findsNothing);
+    await t.pumpWidget(const SizedBox());
   });
 
   test('Couverture hors ligne, noms des clubs et crédits', () {

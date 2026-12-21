@@ -104,10 +104,54 @@ export async function research(get: Get, t: Team) {
 
 const text = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").trim();
 // Règle du produit : aucun contenu de pari, même sponsorisé.
-export const betting = (s: string) => /\b(bet|bets|betting|bookmaker|casino|parlay|gambl\w*|wager\w*|sportsbook|odds|paris? sportifs?|cotes?|fanduel|draftkings|betmgm|betclic|unibet|bwin|1xbet|apuestas?|scommesse|wetten?)\b/i.test(s);
-export function videos(xml: string, channel: string) {
+export const betting = (s: string) => /\b(bet|bets|betting|bookmaker|casino|parlay|gambl\w*|wager\w*|sportsbook|odds|paris? sportifs?|cotes?|fanduel|draftkings|betmgm|betclic|betway|betano|stoiximan|unibet|bwin|1xbet|apuestas?|scommesse|wetten?)\b/i.test(s);
+// ---------------------------------------------------------------- rubriques du jour
+export type Kind = "resume" | "buts" | "emission" | "autre";
+export type Match = { id: string; sport: string; home: string; away: string; at: string };
+const OFF = /\bu ?\d\d\b|\bsub ?\d\d\b|next gen|cantera|premier league 2\b|retro|rewind|re watch|classic match|throwback|\bfull (basketball |women s |men s )?(match|fight|game|\dkm)\b(?! highlights)|in review|nominees|fantasy|livestream/;
+const TALK = /podcast|full show|press conference|conference de presse|rueda de prensa|conferencia de imprensa|conferenza stampa|interview|post ?match|pos jogo|antevisao|media availability|postgame|basin toplantisi/;
+const RECAP = /\b(highlights?|resumen|resumes?|resumo|sintesi|samenvatting|zusammenfassung|ozet|recap)\b/;
+const GOALS = /\b(goals|buts|goles|golazos?|gols|tore|essais|tries|saves|plays|dunks|touchdowns|knockouts|top ?\d+|zap)\b/;
+const MANY = /\b(every|all|best|top|tous|toutes|beaux|meilleurs?|greatest|nightly|collection|weekend s)\b/;
+const SHOW = /\b(show|inside|episode|debrief|reacts?|reaction|preview|vlog|documentary|breakdown|first take|on a suivi|rembobine|analysis|tactical|talk|discusses|speaks|weekly|huddle|dans la methode|histoire)\b/;
+
+/** Rubrique d'après le titre, en six langues. Jeunes, archives et rediffusions intégrales restent hors rubrique. */
+export function kindOf(title: string, at: string): Kind {
+  const s = fold(title).replace(/\btop 14\b/g, ""), year = Number(at.slice(0, 4));
+  const years = [...s.matchAll(/\b(19|20)\d\d\b/g)].map((m) => Number(m[0]));
+  if (OFF.test(s) || (years.length && Math.max(...years) < year)) return "autre";
+  if (TALK.test(s)) return "emission";
+  if (GOALS.test(s) && MANY.test(s)) return "buts";
+  if (RECAP.test(s) || title.includes("ملخص")) return "resume";
+  if (GOALS.test(s)) return "buts";
+  return SHOW.test(s) ? "emission" : "autre";
+}
+
+// Ces mots seuls ne désignent aucun club : « Real » pourrait être le Betis comme Madrid.
+const VAGUE = new Set("real united city club sport sporting athletic atletico county town deportivo racing stade olympique saint los angeles new york san state university".split(" "));
+/** Relie une vidéo au match joué dans les cinq jours précédents. Doute ou égalité : aucun lien. */
+export function matchOf(title: string, sport: string, at: string, matches: Match[]): string | null {
+  const words = new Set(fold(title).split(" ")), end = Date.parse(at);
+  const share = (name: string) => {
+    const all = core(name), hit = all.filter((w) => words.has(w));
+    return { part: all.length ? hit.length / all.length : 0, sure: hit.some((w) => w.length > 3 && !VAGUE.has(w)) };
+  };
+  let best: string | null = null, top = 0;
+  for (const m of matches) {
+    const k = Date.parse(m.at);
+    if ((sport !== "multi" && m.sport !== sport) || k > end || k < end - 5 * 864e5) continue;
+    const h = share(m.home), a = share(m.away), sum = h.part + a.part;
+    // Un nom vague (« Deportivo ») suffit seulement si l'autre club est cité sans ambiguïté.
+    const score = h.part && a.part && (h.sure && a.sure || (h.sure || a.sure) && sum > 1) ? sum : 0;
+    if (score > top) { top = score; best = m.id; } else if (score && score === top) best = null;
+  }
+  return best;
+}
+
+export function videos(xml: string, channel: string, sport = "multi", matches: Match[] = []) {
   return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(([, e]) => ({
     id: e.match(/<yt:videoId>([\w-]{11})</)?.[1] ?? "", channel, title: text(e.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? "").slice(0, 200),
     at: e.match(/<published>([^<]+)</)?.[1] ?? "", short: /\/shorts\//.test(e),
-  })).filter((v) => v.id && v.title && v.at && !betting(v.title));
+  })).filter((v) => v.id && v.title && v.at && !betting(v.title))
+    .map((v) => { const kind = kindOf(v.title, v.at); return { ...v, kind, fixture: kind === "autre" ? null : matchOf(v.title, sport, v.at, matches) }; });
 }

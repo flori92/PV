@@ -1083,7 +1083,7 @@ test("surface RPC : signatures préservées, schéma interne inaccessible aux cl
   const [{ n }] = await q(`select count(*)::int n from pg_proc where pronamespace='public'::regnamespace
     and not prosecdef and prosqlbody is not null and has_function_privilege('authenticated',oid,'EXECUTE')
     and not has_function_privilege('anon',oid,'EXECUTE')`);
-  assert.equal(n, 145);
+  assert.equal(n, 146);
   assert.deepEqual(await q(`select proname from pg_proc where pronamespace='public'::regnamespace and prosecdef
     and (has_function_privilege('authenticated',oid,'EXECUTE') or has_function_privilege('anon',oid,'EXECUTE'))`), []);
   const c = await pool.connect();
@@ -1330,9 +1330,12 @@ test("médias automatiques : plan, photos remplacées, vidéos, joueurs jamais p
   await q("insert into app.card_photos (team_id, kind, url, caption, credit) values ($1, 'stadium', '/stades/q2.webp', 'Stade', 'Auteur')", [h]);
   assert.equal((await send([star("b"), star("c")]))[0].gone[0], img("a"));
   assert.equal((await media()).home_star.url, img("main")); // la photo envoyée à la main reste et passe devant
-  await q("select public.worker_media_videos($1::jsonb)", [JSON.stringify([{ id: "abcdefghijk", channel: "UCabcdefghijklmnopqrstuv", title: "Résumé", at: new Date().toISOString() }, { id: "abcdefghijl", channel: "UCinconnue000000000000000", title: "x", at: new Date().toISOString() }])]);
+  await q("select public.worker_media_videos($1::jsonb)", [JSON.stringify([{ id: "abcdefghijk", channel: "UCabcdefghijklmnopqrstuv", title: "Résumé", at: new Date().toISOString(), kind: "resume", fixture: f.id }, { id: "abcdefghijl", channel: "UCinconnue000000000000000", title: "x", at: new Date().toISOString() }])]);
   assert.equal((await media()).videos.length, 1);
   assert.equal((await media()).videos[0].embed, true);
+  const feed = await call("video_feed", {}, as(u));
+  assert.deepEqual([feed.resume[0].id, feed.resume[0].fixture, feed.buts, feed.emission], ["abcdefghijk", f.id, [], []]);
+  assert.deepEqual((await call("video_feed", { p_sport: "tennis" }, as(u))).resume, []);
   assert.ok((await call("list_videos", {}, as(u))).some((v: { id: string }) => v.id === "abcdefghijk"));
   await call("admin_set_channel", { p_id: "UCabcdefghijklmnopqrstuv", p_active: false }, as(op, "aal2"));
   assert.equal((await media()).videos.length, 0);

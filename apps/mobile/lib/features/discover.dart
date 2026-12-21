@@ -4,8 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
-import '../core/api.dart';
-import '../core/media.dart';
 import '../core/widgets.dart';
 
 typedef _Entry = (IconData icon, String name, String help, String path);
@@ -19,6 +17,7 @@ class DiscoverStrip extends StatelessWidget {
     child: Row(children: [
       for (final (icon, label, path) in [
         (Icons.explore_outlined, tr('Tout découvrir', 'Discover all'), '/discover'),
+        (Icons.ondemand_video, tr('Vidéos', 'Videos'), '/videos'),
         (Icons.storefront_outlined, tr('Boutique', 'Shop'), '/cosmetics'),
         (Icons.emoji_events_outlined, tr('Défis', 'Challenges'), '/challenges'),
         (Icons.quiz_outlined, 'VibeQuiz', '/quiz'),
@@ -57,6 +56,7 @@ class DiscoverPage extends StatelessWidget {
       (Icons.military_tech_outlined, 'VibeAwards', tr('Les prix de l’année', 'Awards of the year'), '/awards'),
     ]),
     (tr('Comprendre', 'Learn'), [
+      (Icons.ondemand_video, tr('Vidéos du jour', 'Today’s videos'), tr('Résumés, buts et émissions', 'Highlights, goals and shows'), '/videos'),
       if (deskEnabled) (Icons.newspaper_outlined, tr('Journal', 'News'), tr('Deux éditions par jour', 'Two editions a day'), '/journal'),
       (Icons.trending_up, tr('Tendances', 'Trends'), tr('Ce que la communauté a joué', 'What the community picked'), '/trends'),
       (Icons.insights_outlined, tr('Mes statistiques', 'My statistics'), tr('Tes résultats en détail', 'Your results in detail'), '/stats'),
@@ -82,7 +82,6 @@ class DiscoverPage extends StatelessWidget {
             ),
         ])),
       ],
-      Read(query('list_videos', const {'p_sport': null}), rows: 0, (context, d) => VideoRail((d as List? ?? const []).cast<Json>())),
     ])),
   );
 }

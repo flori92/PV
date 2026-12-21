@@ -16,6 +16,7 @@ import 'journal.dart';
 import 'discover.dart';
 import 'hero.dart';
 import 'ticket.dart';
+import 'videos.dart';
 
 String utcDay(DateTime local) => DateTime(local.year, local.month, local.day).toUtc().toIso8601String();
 
@@ -343,7 +344,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                         padding: const EdgeInsets.only(bottom: 12),
                         child: MatchCard(f, showDay: !live, odds: !live, arena: true),
                       ),
-                      if (!live && i == min(shown.length, 3) - 1) Read(query('list_videos', {'p_sport': sport}), rows: 0, (context, d) => VideoRail((d as List? ?? const []).cast<Json>())),
+                      if (!live && i == min(shown.length, 3) - 1) VideoHub(sport: sport, key: ValueKey('videos$sport')),
                     ],
                     if (shown.length > limit) OutlinedButton(onPressed: () => setState(() => limit += 10), child: Text(tr('Afficher plus', 'Show more'))),
                   ],

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -125,7 +126,7 @@ Future<void> openLink(BuildContext context, String url) async {
 }
 
 /// Vidéo lue dans PredVibe. Certaines chaînes interdisent la lecture hors de YouTube : le bouton reste toujours là.
-Future<void> playVideo(BuildContext context, String id, String title) => showDialog<void>(
+Future<void> playVideo(BuildContext context, String id, String title, {String? fixture}) => showDialog<void>(
   context: context,
   builder: (c) => Dialog(
     insetPadding: const EdgeInsets.all(12),
@@ -136,6 +137,7 @@ Future<void> playVideo(BuildContext context, String id, String title) => showDia
         AspectRatio(aspectRatio: 16 / 9, child: YouTubeFrame(id)),
         Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: c.text.titleSmall)),
         Padding(padding: const EdgeInsets.all(8), child: OverflowBar(alignment: MainAxisAlignment.end, children: [
+          if (fixture != null) TextButton.icon(onPressed: () { Navigator.pop(c); context.push('/match/$fixture'); }, icon: const Icon(Icons.scoreboard_outlined, size: 16), label: Text(tr('Voir le match', 'See the match'))),
           TextButton.icon(onPressed: () => openLink(c, 'https://www.youtube.com/watch?v=$id'), icon: const Icon(Icons.open_in_new, size: 16), label: Text(tr('Ouvrir dans YouTube', 'Open in YouTube'))),
           TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Fermer', 'Close'))),
         ])),
@@ -214,8 +216,11 @@ class _LiveStageState extends State<LiveStage> {
 
 /// Vidéos des chaînes officielles. Rien si le serveur n'en a pas.
 class VideoRail extends StatefulWidget {
-  const VideoRail(this.videos, {super.key});
+  const VideoRail(this.videos, {super.key, this.title = ''});
   final List<Json> videos;
+
+  /// Vide : titre par défaut. Null : aucun titre, la rubrique est déjà nommée au-dessus.
+  final String? title;
   @override
   State<VideoRail> createState() => _VideoRailState();
 }
@@ -238,10 +243,11 @@ class _VideoRailState extends State<VideoRail> {
   Widget build(BuildContext context) {
     final videos = widget.videos;
     if (videos.isEmpty) return const SizedBox.shrink();
+    final wide = MediaQuery.sizeOf(context).width >= 700;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        Expanded(child: SectionTitle(tr('Vidéos officielles', 'Official videos'))),
-        if (MediaQuery.sizeOf(context).width >= 700) ...[
+      if (widget.title != null || wide) Row(children: [
+        Expanded(child: widget.title == null ? const SizedBox() : SectionTitle(widget.title!.isEmpty ? tr('Vidéos officielles', 'Official videos') : widget.title!)),
+        if (wide) ...[
           IconButton(tooltip: tr('Vidéos précédentes', 'Previous videos'), onPressed: () => _move(-1), icon: const Icon(Icons.chevron_left)),
           IconButton(tooltip: tr('Vidéos suivantes', 'More videos'), onPressed: () => _move(1), icon: const Icon(Icons.chevron_right)),
         ],
@@ -264,7 +270,7 @@ class _VideoRailState extends State<VideoRail> {
                   clipBehavior: Clip.antiAlias,
                   margin: EdgeInsets.zero,
                   child: InkWell(
-                    onTap: () => v['embed'] == false ? openLink(context, 'https://www.youtube.com/watch?v=${v['id']}') : playVideo(context, v['id'] as String, v['title'] as String),
+                    onTap: () => v['embed'] == false ? openLink(context, 'https://www.youtube.com/watch?v=${v['id']}') : playVideo(context, v['id'] as String, v['title'] as String, fixture: v['fixture'] as String?),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       SizedBox(height: 126, width: 226, child: Stack(fit: StackFit.expand, children: [
                         CachedNetworkImage(imageUrl: 'https://i.ytimg.com/vi/${v['id']}/mqdefault.jpg', fit: BoxFit.cover, errorWidget: (_, _, _) => const ColoredBox(color: midnight)),

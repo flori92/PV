@@ -821,6 +821,8 @@ class DemoBackend extends Backend {
       // Modes V2 : vides en démo, sans serveur.
       case 'match_media':
         return {'photos': <dynamic>[], 'home_star': null, 'away_star': null, 'videos': <dynamic>[]};
+      case 'video_feed':
+        return {'resume': <dynamic>[], 'buts': <dynamic>[], 'emission': <dynamic>[]};
       case 'pick_ad':
         return null;
       case 'live_shows' || 'list_videos' || 'photo_credits' || 'list_challenges' || 'nation_leaderboard' || 'squad_requests':
