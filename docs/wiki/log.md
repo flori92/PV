@@ -41,3 +41,6 @@ Captcha intégré, pas encore exigé par Supabase. Pare-feu et limite de débit 
 
 ## [2026-12-21] livraison | Page « Découvrir » et raccourcis sur l'accueil
 La boutique et une dizaine de pages étaient introuvables. Voir [modes-de-jeu](sujets/modes-de-jeu.md).
+
+## [2026-12-21] décision | Sources API-Sports mises en pause
+Compte suspendu par le fournisseur depuis le 19/12. Voir [sources-donnees](sujets/sources-donnees.md).
