@@ -50,3 +50,6 @@ Fusion des avatars et alertes d'équipes, migration NCAA oubliée appliquée (83
 
 ## [2026-12-21] livraison | Relais de données et de direct sans API-Sports
 TheSportsDB livescore, SportsDataverse NBA/NHL et nflverse branchés en production. NBA 257 → 367 matchs, NHL 287 → 386, résultats de la nuit NBA clos. Handball et Süper Lig restent sans score chez la source. Voir [sources-donnees](sujets/sources-donnees.md).
+
+## [2026-12-21] livraison | Vraies photos sur les cartes de match
+Stades et salles réels derrière les affiches, écussons face à face, dernier duel. Le back-office reçoit les photos de joueurs et de confrontations fournies par l'utilisateur, qui déclare en détenir les droits. Voir [photos-cartes](sujets/photos-cartes.md).

@@ -1083,7 +1083,7 @@ test("surface RPC : signatures préservées, schéma interne inaccessible aux cl
   const [{ n }] = await q(`select count(*)::int n from pg_proc where pronamespace='public'::regnamespace
     and not prosecdef and prosqlbody is not null and has_function_privilege('authenticated',oid,'EXECUTE')
     and not has_function_privilege('anon',oid,'EXECUTE')`);
-  assert.equal(n, 124);
+  assert.equal(n, 128);
   assert.deepEqual(await q(`select proname from pg_proc where pronamespace='public'::regnamespace and prosecdef
     and (has_function_privilege('authenticated',oid,'EXECUTE') or has_function_privilege('anon',oid,'EXECUTE'))`), []);
   const c = await pool.connect();
@@ -1284,4 +1284,28 @@ test("suivi des 17 sports, quotas, temporisation et arrêt administratif",async(
   assert.equal(await take("read"),false);
   await q("select app.sample_coverage()");
   assert.equal((await q("select jsonb_array_length(report) as n from app.coverage_history order by sample desc limit 1"))[0].n,17);
+});
+
+test("photos des cartes : duel prioritaire dans les deux sens, droits attestés, audit", async () => {
+  const op = await player(), u = await player();
+  await q("insert into app.staff values ($1, 'operator')", [op]);
+  const f = await fixture(undefined, false, "2 days");
+  const [{ home_id: h, away_id: a }] = await q("select home_id, away_id from app.fixtures where id = $1", [f.id]);
+  const photo = async () => (await call("get_fixture", { p_id: f.id }, as(u))).photo;
+  assert.equal(await photo(), null);
+  await q("insert into app.card_photos (team_id, kind, url, caption, credit) values ($1, 'stadium', '/stades/q1.webp', 'Stade', 'Auteur · CC BY 4.0')", [h]);
+  assert.equal((await photo()).kind, "stadium");
+  const base = "https://abc.supabase.co/storage/v1/object/public/banners/hero/";
+  const add = (x: object, who = as(op, "aal2")) => call("admin_save_card_photo", { p_team: a, p_versus: h, p_kind: "match", p_url: base + "1.jpg", p_caption: "", p_credit: "Agence X", p_rights: true, ...x }, who);
+  await fails(add({}, as(u, "aal2")), "FORBIDDEN");
+  await fails(add({ p_rights: false }), "INVALID_INPUT");
+  await fails(add({ p_credit: "" }), "INVALID_INPUT");
+  await fails(add({ p_url: "https://ailleurs.example/x.jpg" }), "INVALID_INPUT");
+  const id = await add({});
+  assert.equal((await photo()).kind, "match"); // enregistré depuis l'autre club, valable aussi ici
+  assert.equal((await call("admin_card_photos", { p_team: h, p_versus: a }, as(op, "aal2"))).length, 1);
+  await call("admin_delete_card_photo", { p_id: id }, as(op, "aal2"));
+  assert.equal((await photo()).kind, "stadium");
+  assert.equal((await q("select count(*)::int n from app.audit where action like 'card_photo.%' and actor = $1", [op]))[0].n, 2);
+  assert.equal((await call("photo_credits", {}, as(u))).length, 1);
 });

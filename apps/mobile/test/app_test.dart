@@ -13,6 +13,7 @@ import 'package:predvibe/core/l10n.dart';
 import 'package:predvibe/core/state.dart';
 import 'package:predvibe/core/theme.dart';
 import 'package:predvibe/core/widgets.dart';
+import 'package:predvibe/features/hero_kit.dart';
 import 'package:predvibe/features/home.dart';
 import 'package:predvibe/features/matches.dart';
 import 'package:predvibe/main.dart';
@@ -563,6 +564,20 @@ void main() {
     await play('third');
     await expectLater(play('fourth'), code('LIMIT_REACHED'));
     expect((await api.rpc('me', {}) as Json)['balance'], 9700);
+  });
+
+  test('couleurs de l’affiche : clubs connus distincts, repli stable', () {
+    expect(kitFor('Cleveland Cavaliers').primary, isNot(kitFor('New York Knicks').primary));
+    expect(kitFor('Équipe inconnue XYZ').primary, kitFor('Équipe inconnue XYZ').primary);
+    expect(kitFor('Brooklyn Nets').primary.computeLuminance(), greaterThan(.08));
+  });
+
+  testWidgets('affiche du jour : écussons face à face, lisible sur petit écran', (t) async {
+    await boot(t, size: const Size(320, 568));
+    expect(find.text('AFFICHE DU JOUR'), findsWidgets);
+    expect(find.byType(HeroDuel), findsWidgets);
+    expect(find.text('VS'), findsWidgets);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('carrousel : balayage, arrêt si animations réduites, route', (t) async {

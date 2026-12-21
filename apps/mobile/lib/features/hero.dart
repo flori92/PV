@@ -12,9 +12,10 @@ import '../core/state.dart';
 import '../core/posters.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
+import 'hero_kit.dart';
 
 /// Carrousel éditorial de l'accueil, 1 à 5 cartes choisies par le serveur.
-/// Affiches par sport ou photo d’archive attribuée au club recevant.
+/// L'affiche du jour oppose les deux écussons devant une vraie photo du stade qui reçoit.
 class HeroCarousel extends ConsumerStatefulWidget {
   const HeroCarousel(this.cards, {super.key});
   final List<Json> cards;
@@ -63,7 +64,7 @@ class _HeroCarouselState extends ConsumerState<HeroCarousel> {
     if (n == 0) return const SizedBox.shrink();
     return Column(children: [
       SizedBox(
-        height: 255 * scale.clamp(1, 2.2),
+        height: 262 * scale.clamp(1, 2.2),
         // Un doigt posé arrête le défilement ; il reprend après l'interaction.
         child: Listener(
           onPointerDown: (_) => _auto?.cancel(), onPointerUp: (_) => _schedule(), onPointerCancel: (_) => _schedule(),
@@ -103,20 +104,23 @@ class _HeroCard extends ConsumerWidget {
       _ => ('PredVibe', tr('Le sport, entre amis', 'Sport, with friends'), tr('Crée ta ligue et invite avec un simple code.', 'Start a league and invite with one code.'), tr('Créer une ligue', 'Create a league')),
     };
     final live = c['kind'] == 'live';
-    if (c['kind']=='match' && f!=null && f.open && f.oddsId!=null && f.odds.isNotEmpty) {
-      return ClipRRect(borderRadius:BorderRadius.circular(18),child:Material(color:midnight,child:Stack(fit:StackFit.expand,children:[
-        MatchPoster(f),
-        const DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(colors:[Color(0xf50b1018),Color(0xca0b1018),Color(0x100b1018)],stops:[0,.42,1]))),
-        Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          Expanded(child:InkWell(onTap:()=>context.push('/match/${f.id}'),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Align(alignment:Alignment.centerLeft,child:Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:4),decoration:BoxDecoration(color:const Color(0x33C2FF38),borderRadius:BorderRadius.circular(8),border:Border.all(color:lime)),
-              child:Text(tr('AFFICHE DU JOUR','MATCH OF THE DAY'),style:t.labelMedium!.copyWith(color:lime,fontWeight:FontWeight.w800,letterSpacing:.8)))),
-            const Spacer(),
-            for(final n in [f.home,'VS',f.away]) Flexible(flex:n=='VS'?2:4,child:Align(alignment:Alignment.centerLeft,child:FractionallySizedBox(widthFactor:.78,child:Text(n,maxLines:1,overflow:TextOverflow.ellipsis,style:n=='VS'?t.labelMedium!.copyWith(color:lime):t.headlineSmall!.copyWith(fontStyle:FontStyle.italic,color:ice))))),
-            const Spacer(),
-            Text('${f.competition} · ${dayLabel(f.kickoff)} ${hour(f.kickoff)}',style:t.labelLarge!.copyWith(color:ice,fontStyle:FontStyle.italic),maxLines:1,overflow:TextOverflow.ellipsis),
+    if (c['kind'] == 'match' && f != null && f.open && f.oddsId != null && f.odds.isNotEmpty) {
+      final home = kitFor(f.home).primary, away = kitFor(f.away).primary;
+      return ClipRRect(borderRadius: BorderRadius.circular(18), child: Material(color: midnight, child: Stack(fit: StackFit.expand, children: [
+        // Les couleurs des deux clubs gagnent les bords ; le stade reste visible au centre.
+        MatchPoster(f, drift: true, veils: [
+          LinearGradient(colors: [home.withValues(alpha: .5), home.withValues(alpha: 0), away.withValues(alpha: 0), away.withValues(alpha: .5)], stops: const [0, .4, .6, 1]),
+          const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x4D0B1018), Color(0x1A0B1018), Color(0x990B1018), Color(0xE60B1018)], stops: [0, .28, .6, 1]),
+        ]),
+        Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(child: InkWell(onTap: () => context.push('/match/${f.id}'), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Align(alignment: Alignment.centerLeft, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: const Color(0xB30B1018), borderRadius: BorderRadius.circular(8), border: Border.all(color: lime)),
+              child: Text(tr('AFFICHE DU JOUR', 'MATCH OF THE DAY'), style: t.labelMedium!.copyWith(color: lime, fontWeight: FontWeight.w800, letterSpacing: .8)))),
+            Expanded(child: HeroDuel(home: f.home, away: f.away, homeLogo: f.homeLogo, awayLogo: f.awayLogo)),
+            Text('${f.competition} · ${dayLabel(f.kickoff)} ${hour(f.kickoff)}', textAlign: TextAlign.center, style: t.labelLarge!.copyWith(color: ice, fontStyle: FontStyle.italic), maxLines: 1, overflow: TextOverflow.ellipsis),
+            _LastMeeting(f.id),
           ]))),
-          const SizedBox(height:10),MatchChoices(f,names:true),
+          const SizedBox(height: 8), MatchChoices(f, names: true),
         ])),
       ])));
     }
@@ -141,6 +145,23 @@ class _HeroCard extends ConsumerWidget {
         ExcludeSemantics(child: Container(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9), decoration: BoxDecoration(color: lime, borderRadius: BorderRadius.circular(10)), child: Text(cta, style: t.labelLarge!.copyWith(color: midnight)))),
       ])),
     ])))));
+  }
+}
+
+/// Dernière confrontation de la saison, lue avec la fiche du match. Rien si elles ne se sont pas encore affrontées.
+class _LastMeeting extends ConsumerWidget {
+  const _LastMeeting(this.id);
+  final String id;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = ref.watch(readProvider(query('get_fixture', {'p_id': id}))).value?.data;
+    final last = d is Json ? (d['h2h'] as List?)?.cast<Json>().firstOrNull : null;
+    if (last == null) return const SizedBox.shrink();
+    return Text(
+      '${tr('Dernier duel', 'Last meeting')} : ${last['home']} ${last['home_score']}–${last['away_score']} ${last['away']}',
+      textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
+      style: context.text.labelMedium!.copyWith(color: const Color(0xFFD5DCE6), fontFeatures: tabular),
+    );
   }
 }
 

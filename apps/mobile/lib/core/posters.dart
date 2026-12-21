@@ -1,5 +1,8 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
+import 'api.dart' show Json;
 import 'state.dart';
 import 'photo_catalog.dart';
 
@@ -79,54 +82,85 @@ Color competitionAccent(Fixture f) {
   );
 }
 
+/// Photo choisie par le serveur : un duel passé, un joueur ou le stade qui reçoit.
+/// Nos fichiers sont servis par notre site : même origine sur le web, adresse publique dans les apps.
+String photoUrl(String url) {
+  const site = String.fromEnvironment('PV_APP_URL', defaultValue: 'https://app.predvibe.app');
+  if (!url.startsWith('/')) return url;
+  return kIsWeb ? Uri.base.resolve(url).toString() : '$site$url';
+}
+
 class MatchPoster extends StatelessWidget {
-  const MatchPoster(this.fixture, {super.key});
+  const MatchPoster(this.fixture, {super.key, this.drift = false, this.veils = const []});
   final Fixture fixture;
+
+  /// Voiles posés sur la photo mais sous la légende, qui reste nette.
+  final List<Gradient> veils;
+
+  /// Lent travelling avant, pour l'affiche du jour. Coupé si les animations sont réduites.
+  final bool drift;
+
   @override
   Widget build(BuildContext context) {
-    final name = posterName(fixture);
+    final name = posterName(fixture), photo = fixture.j['photo'] as Json?;
+    final caption = photo == null ? clubPlaces[name] : photo['caption'] as String?;
+    final icon = switch (photo?['kind']) { 'match' => Icons.history, 'player' => Icons.person_outline, _ => Icons.stadium_outlined };
+    Widget drawn() => Image.asset(
+      'assets/images/poster-$name.webp',
+      fit: BoxFit.cover,
+      alignment: Alignment.topCenter,
+      gaplessPlayback: false,
+      errorBuilder: (_, _, _) => ColoredBox(color: Color.alphaBlend(competitionAccent(fixture).withValues(alpha: .28), const Color(0xff08101b))),
+    );
+    // Hors ligne ou en attendant la photo : l'affiche embarquée du sport.
+    Widget image = photo == null
+        ? drawn()
+        : CachedNetworkImage(imageUrl: photoUrl(photo['url'] as String), fit: BoxFit.cover, alignment: photo['kind'] == 'player' ? const Alignment(0, -.5) : Alignment.center, placeholder: (_, _) => drawn(), errorWidget: (_, _, _) => drawn());
+    if (drift && !MediaQuery.disableAnimationsOf(context)) {
+      image = TweenAnimationBuilder<double>(
+        tween: Tween(begin: 1, end: 1.12),
+        duration: const Duration(seconds: 14),
+        curve: Curves.easeInOut,
+        builder: (_, zoom, child) => Transform.scale(scale: zoom, child: child),
+        child: image,
+      );
+    }
     return ExcludeSemantics(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.asset(
-            'assets/images/poster-$name.webp',
-            fit: BoxFit.cover,
-            alignment: Alignment.topCenter,
-            gaplessPlayback: false,
-            errorBuilder: (_, _, _) => ColoredBox(
-              color: Color.alphaBlend(
-                competitionAccent(fixture).withValues(alpha: .28),
-                const Color(0xff08101b),
-              ),
+      child: ClipRect(child: Stack(fit: StackFit.expand, children: [
+        image,
+        for (final g in veils) DecoratedBox(decoration: BoxDecoration(gradient: g)),
+        if (caption != null && caption.isNotEmpty)
+          Positioned(
+            top: 8,
+            right: 8,
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 170),
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), color: const Color(0xB30B1018)),
+              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 7),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, size: 12, color: Colors.white),
+                const SizedBox(width: 4),
+                Flexible(child: Text(caption, textScaler: TextScaler.noScaling, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600))),
+              ]),
             ),
           ),
-          if (clubPhotos.containsValue(name))
-            Positioned(
-              top: 8,
-              right: 8,
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(5),
-                  color: Colors.black87,
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 6),
-                child: const Text(
-                  'ARCHIVE',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    letterSpacing: 1,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
+      ])),
     );
   }
 }
+
+const clubPlaces = {
+  'stamford-3': 'Stamford Bridge',
+  'emirates-6': 'Emirates Stadium',
+  'estadio-1': 'Estádio da Luz',
+  'san-6': 'San Mamés',
+  'anfield-4': 'Anfield',
+  'santiago-1': 'Santiago-Bernabéu',
+  'paris-4': 'Parc des Princes',
+  'old-0': 'Old Trafford',
+  'fc-5': 'Estádio do Dragão',
+};
 
 // Simplified club colours. No sponsor, badge or claim about the kit worn today.
 const shirtColours = <String, (int, int)>{

@@ -15,6 +15,7 @@ import 'package:web/web.dart' as web;
 import '../core/api.dart';
 import '../core/countries.dart';
 import '../core/l10n.dart';
+import '../core/posters.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
 import '../core/trophy.dart';
@@ -304,6 +305,7 @@ class _TeamsState extends ConsumerState<_Teams> {
       leading: Crest((e['label'] ?? e['name']) as String, logo: e['logo'] as String?), title: Text((e['label'] ?? e['name']) as String), subtitle: Text('${e['matches']} matchs${e['label'] == null ? '' : ' · source : ${e['name']}'}'),
       trailing: !can(widget.role, 'operator') ? null : Row(mainAxisSize: MainAxisSize.min, children: [
         if (e['label'] != null) TextButton(onPressed: () => guard(context, () => ref.send('admin_rename_team', {'p_id': e['id'], 'p_label': null})), child: const Text('Nom d’origine')),
+        TextButton(onPressed: () => cardPhotos(context, team: e['id'] as int, name: (e['label'] ?? e['name']) as String), child: const Text('Photos')),
         TextButton(onPressed: () async {
           final n = await askText(context, 'Renommer ${e['name']}', label: 'Nom affiché', ok: 'Enregistrer', max: 40);
           if (n != null && context.mounted) await guard(context, () => ref.send('admin_rename_team', {'p_id': e['id'], 'p_label': n}));
@@ -350,9 +352,10 @@ class _FixturesState extends ConsumerState<_Fixtures> {
     Read(query('admin_fixtures', {'p_filter': filter, 'p_search': search}), (context, d) => (d as List).isEmpty ? const EmptyState(Icons.check, 'Rien à traiter', 'Aucun match dans cette vue.') : Card(child: Column(children: [for (final f in fixtures(d)) ListTile(
       title: Text('${f.home} – ${f.away}${f.homeScore == null ? '' : '  ${f.homeScore} – ${f.awayScore}'}'),
       subtitle: Text('${f.competition} · ${dateTime(f.kickoff)} · ${f.statusLabel} · ${f.j['tickets']} ticket(s)${f.matchday == null ? '' : ' · classé, journée ${f.matchday}'}${f.j['hidden'] == true ? ' · masqué' : ''}${f.j['review'] == null ? '' : '\n${f.j['review']}'}'),
-      trailing: !can(widget.role, 'operator') ? null : PopupMenuButton<String>(onSelected: (v) => switch (v) { 'pin' => _feature(f, 'pin'), 'unfeature' => _feature(f, 'hide'), 'rank' => guard(context, () => ref.send('admin_rank_fixture', {'p_fixture': f.id, 'p_on': f.matchday == null})), 'suspend' => _visibility(f, f.j['suspended'] != true, f.j['hidden'] == true), 'hide' => _visibility(f, f.j['suspended'] == true, f.j['hidden'] != true), _ => _request(f, v) }, itemBuilder: (_) => [
+      trailing: !can(widget.role, 'operator') ? null : PopupMenuButton<String>(onSelected: (v) => switch (v) { 'photo' => cardPhotos(context, team: f.j['home_id'] as int, name: f.home, versus: f.j['away_id'] as int, versusName: f.away), 'pin' => _feature(f, 'pin'), 'unfeature' => _feature(f, 'hide'), 'rank' => guard(context, () => ref.send('admin_rank_fixture', {'p_fixture': f.id, 'p_on': f.matchday == null})), 'suspend' => _visibility(f, f.j['suspended'] != true, f.j['hidden'] == true), 'hide' => _visibility(f, f.j['suspended'] == true, f.j['hidden'] != true), _ => _request(f, v) }, itemBuilder: (_) => [
         PopupMenuItem(value: 'suspend', child: Text(f.j['suspended'] == true ? 'Rouvrir le marché' : 'Suspendre le marché')), PopupMenuItem(value: 'hide', child: Text(f.j['hidden'] == true ? 'Afficher' : 'Masquer')),
         if (f.sport == 'football' && f.status == 'scheduled') PopupMenuItem(value: 'rank', child: Text(f.matchday == null ? 'Ajouter aux matchs classés' : 'Retirer des matchs classés')),
+        const PopupMenuItem(value: 'photo', child: Text('Photos de ce duel')),
         if (f.status == 'scheduled' || f.status == 'live') ...const [PopupMenuItem(value: 'pin', child: Text('Épingler à la une')), PopupMenuItem(value: 'unfeature', child: Text('Retirer de la une'))],
         const PopupMenuItem(value: 'result', child: Text('Corriger le résultat')), const PopupMenuItem(value: 'cancel', child: Text('Annuler le match'))]))]))),
   ]);
@@ -461,6 +464,77 @@ Future<String?> _uploadBanner(BuildContext context) async {
     if (context.mounted) toast(context, 'Envoi refusé : ${e.message}');
     return null;
   }
+}
+
+const _photoKinds = {'match': 'Confrontation passée', 'player': 'Joueur', 'stadium': 'Stade ou salle'};
+
+/// Photos des cartes d'un club, ou d'un duel précis (valable à l'aller comme au retour).
+Future<void> cardPhotos(BuildContext context, {required int team, required String name, int? versus, String? versusName}) =>
+    showDialog<void>(context: context, builder: (_) => _CardPhotos(team, versusName == null ? name : '$name – $versusName', versus));
+
+class _CardPhotos extends ConsumerStatefulWidget {
+  const _CardPhotos(this.team, this.title, this.versus);
+  final int team;
+  final String title;
+  final int? versus;
+  @override
+  ConsumerState<_CardPhotos> createState() => _CardPhotosState();
+}
+
+class _CardPhotosState extends ConsumerState<_CardPhotos> {
+  final caption = TextEditingController(), credit = TextEditingController();
+  late String kind = widget.versus == null ? 'player' : 'match';
+  String? url;
+  bool rights = false;
+
+  @override
+  void dispose() {
+    caption.dispose();
+    credit.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final sent = await guard(context, () => ref.send('admin_save_card_photo', {'p_team': widget.team, 'p_versus': widget.versus, 'p_kind': kind, 'p_url': url, 'p_caption': caption.text.trim(), 'p_credit': credit.text.trim(), 'p_rights': rights}));
+    if (!sent || !mounted) return;
+    setState(() { url = null; rights = false; caption.clear(); });
+    toast(context, 'Photo en ligne sur les cartes.');
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Photos · ${widget.title}'),
+    content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Read(query('admin_card_photos', {'p_team': widget.team, 'p_versus': widget.versus}), rows: 1, (context, d) => Column(children: [
+        if ((d as List).isEmpty) Text('Aucune photo : l’affiche du sport est utilisée.', style: context.text.bodySmall),
+        for (final p in d.cast<Json>()) ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.network(photoUrl(p['url'] as String), width: 84, height: 48, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(width: 84, child: Icon(Icons.broken_image_outlined)))),
+          title: Text(_photoKinds[p['kind']]!), subtitle: Text([if (p['caption'] != '') p['caption'], p['credit']].join(' · ')),
+          trailing: IconButton(tooltip: 'Supprimer', icon: const Icon(Icons.delete_outline), onPressed: () async {
+            if (await confirm(context, 'Supprimer cette photo ?', 'Elle disparaît des cartes de match.', 'Supprimer') && context.mounted) await guard(context, () => ref.send('admin_delete_card_photo', {'p_id': p['id']}));
+          }),
+        ),
+      ])),
+      const Divider(height: 28),
+      DropdownButtonFormField<String>(initialValue: kind, decoration: const InputDecoration(labelText: 'Ce que montre la photo'), items: [for (final e in _photoKinds.entries) DropdownMenuItem(value: e.key, child: Text(e.value))], onChanged: (v) => setState(() => kind = v!)),
+      TextField(controller: caption, maxLength: 80, decoration: const InputDecoration(labelText: 'Légende affichée (facultatif)', hintText: 'Finale 2024')),
+      TextField(controller: credit, maxLength: 200, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Crédit : photographe, agence')),
+      Row(children: [
+        Expanded(child: Text(url == null ? 'WebP, PNG ou JPEG, 2 Mo au plus. Format conseillé : 1200 × 600.' : 'Photo envoyée.', style: context.text.bodySmall)),
+        OutlinedButton.icon(icon: const Icon(Icons.upload_outlined), label: const Text('Choisir la photo'), onPressed: () async {
+          final u = await _uploadBanner(context);
+          if (u != null && mounted) setState(() => url = u);
+        }),
+      ]),
+      CheckboxListTile(contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading, value: rights, onChanged: (v) => setState(() => rights = v!),
+        title: const Text('Je détiens les droits de diffusion de cette photo dans PredVibe.')),
+    ]))),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fermer')),
+      FilledButton(onPressed: url != null && rights && credit.text.trim().length >= 3 ? _save : null, child: const Text('Mettre en ligne')),
+    ],
+  );
 }
 
 class _HeroAdmin extends ConsumerWidget {
