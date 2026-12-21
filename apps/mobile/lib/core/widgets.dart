@@ -119,11 +119,12 @@ class Flag extends StatelessWidget {
 
 /// Logo du club, ou écusson générique à ses initiales.
 class Crest extends StatelessWidget {
-  const Crest(this.name, {super.key, this.size = 28, this.logo});
+  const Crest(this.name, {super.key, this.size = 28, this.logo, this.round = false});
   final String name;
 
   /// Logo fourni par la source ; absent, coupé ou illisible, l'écusson générique prend le relais.
   final String? logo;
+  final bool round;
   final double size;
   static const _hues = [Color(0xFF7A1F2B), Color(0xFF1F4E7A), Color(0xFF1E6B4B), Color(0xFF6A4BC4), Color(0xFF8A5A14), Color(0xFF2B3F8C), Color(0xFF7A2E66), Color(0xFF19636B)];
   @override
@@ -135,7 +136,7 @@ class Crest extends StatelessWidget {
               : CachedNetworkImage(
                   imageUrl: logo!,
                   width: size,
-                  height: size * 1.12,
+                  height: round ? size : size * 1.12,
                   memCacheWidth: (size * 3).round(),
                   fadeInDuration: const Duration(milliseconds: 150),
                   imageBuilder: (_, img) => _badge(Image(image: img, fit: BoxFit.contain)),
@@ -146,13 +147,13 @@ class Crest extends StatelessWidget {
 
   Widget _badge(Widget image) => SizedBox(
     width: size,
-    height: size * 1.12,
+    height: round ? size : size * 1.12,
     child: Center(
       child: Container(
         width: size,
         height: size,
-        padding: EdgeInsets.all(size * .1),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(size * .24)),
+        padding: EdgeInsets.all(size * (round ? .12 : .1)),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(size * (round ? .5 : .24))),
         child: image,
       ),
     ),
@@ -172,6 +173,19 @@ class Crest extends StatelessWidget {
     final words = name.split(RegExp(r'[\s\-/]+')).where((w) => w.length > 2).toList();
     final w = words.isEmpty ? [name] : words;
     final initials = w.length > 1 ? w[0][0] + w[1][0] : w[0].substring(0, min(2, w[0].length));
+    if (round) {
+      return ExcludeSemantics(
+        child: Container(
+          width: size, height: size, alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle, color: _hues[h % 8],
+            border: Border.all(color: Colors.white38, width: 1.3),
+          ),
+          child: Text(initials.toUpperCase(), textScaler: TextScaler.noScaling,
+            style: TextStyle(fontFamily: 'Montserrat', fontSize: size * .37, fontWeight: FontWeight.w800, color: Colors.white, height: 1)),
+        ),
+      );
+    }
     return ExcludeSemantics(
       child: SizedBox(
         width: size,
@@ -867,29 +881,77 @@ class _ArenaMatch extends ConsumerWidget {
   }
 }
 
-class MatchCard extends ConsumerWidget {
-  const MatchCard(this.f, {super.key, this.showDay = false, this.odds = true, this.league = true, this.arena = false});
+/// Keep the badges level, even if only one club name wraps.
+class _CalendarFaceOff extends StatelessWidget {
+  const _CalendarFaceOff(this.f, this.centerLabel);
   final Fixture f;
-  final bool showDay, odds, league, arena;
+  final String centerLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.text;
+    Widget side(String name, String? logo, bool ahead) => Expanded(
+      flex: 5,
+      child: Column(children: [
+        Crest(name, size: 36, logo: logo),
+        const SizedBox(height: 6),
+        Text(name, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
+          style: t.titleSmall!.copyWith(fontWeight: ahead ? FontWeight.w800 : FontWeight.w600)),
+      ]),
+    );
+    final score = f.hasScore;
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      side(f.home, f.homeLogo, score && f.homeScore! > f.awayScore!),
+      Expanded(flex: 4, child: Padding(
+        padding: const EdgeInsets.fromLTRB(3, 6, 3, 0),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(centerLabel, style: t.titleLarge!.copyWith(
+            fontFeatures: tabular, fontWeight: FontWeight.w800,
+            color: centerLabel == 'VS' ? context.pv.muted : null,
+          )),
+        ),
+      )),
+      side(f.away, f.awayLogo, score && f.awayScore! > f.homeScore!),
+    ]);
+  }
+}
+
+class MatchCard extends ConsumerWidget {
+  const MatchCard(this.f, {super.key, this.showDay = false, this.odds = true, this.league = true, this.arena = false, this.calendar = false});
+  final Fixture f;
+  final bool showDay, odds, league, arena, calendar;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     f.watchExpiry(ref);
     if (arena) return _ArenaMatch(f, odds);
     final t = context.text;
     final played = f.hasScore;
+    final faceOff = calendar && const {'football', 'rugby', 'nfl'}.contains(f.sport);
+    final basketball = calendar && f.sport == 'basketball';
+    final centerTime = faceOff && !played && f.status == 'scheduled' && f.j['suspended'] != true && !f.kickoff.isBefore(DateTime.now());
+    final needsDay = showDay && (league || f.j['round'] != null);
+    final status = [
+      if (needsDay && f.status == 'scheduled') dayLabel(f.kickoff, short: true),
+      if (!centerTime) f.statusLabel,
+    ].join(' ');
     Widget team(String n, String? logo, int? s, bool win) => Row(
       children: [
-        Crest(n, size: 26, logo: logo),
+        Crest(n, size: basketball ? 34 : 26, logo: logo, round: basketball),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
             n,
             style: t.titleSmall!.copyWith(fontSize: 15, fontWeight: win ? FontWeight.w700 : FontWeight.w500),
-            maxLines: 1,
+            maxLines: basketball ? 2 : 1,
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        if (s != null) Text('$s', style: t.titleLarge!.copyWith(fontFeatures: tabular)),
+        if (s != null) Padding(
+          padding: const EdgeInsets.only(left: 8),
+          child: Text('$s', style: t.titleLarge!.copyWith(fontFeatures: tabular,
+            color: basketball && win ? context.pv.accent : null)),
+        ),
       ],
     );
     return Card(
@@ -929,16 +991,24 @@ class MatchCard extends ConsumerWidget {
                       padding: EdgeInsets.only(right: 5),
                       child: Icon(Icons.circle, size: 8, color: Color(0xFFE5483C)),
                     ),
-                  Text(
-                    showDay && f.status == 'scheduled' ? '${dayLabel(f.kickoff, short: true)} ${f.statusLabel}' : f.statusLabel,
-                    style: t.labelMedium!.copyWith(fontFeatures: tabular),
-                  ),
+                  if (status.isNotEmpty)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .48),
+                      child: Text(status, textAlign: TextAlign.end, style: t.labelMedium!.copyWith(fontFeatures: tabular)),
+                    ),
                 ],
               ),
               const SizedBox(height: 10),
-              team(f.home, f.homeLogo, f.homeScore, played && f.homeScore! > f.awayScore!),
-              const SizedBox(height: 8),
-              team(f.away, f.awayLogo, f.awayScore, played && f.awayScore! > f.homeScore!),
+              if (faceOff)
+                _CalendarFaceOff(f, played ? '${f.homeScore} – ${f.awayScore}' : centerTime ? hour(f.kickoff) : 'VS')
+              else ...[
+                team(f.home, f.homeLogo, f.homeScore, played && f.homeScore! > f.awayScore!),
+                if (basketball)
+                  Divider(height: 13, indent: 44, color: context.pv.line)
+                else
+                  const SizedBox(height: 8),
+                team(f.away, f.awayLogo, f.awayScore, played && f.awayScore! > f.homeScore!),
+              ],
               if (odds && f.status == 'scheduled' && f.kickoff.isAfter(DateTime.now())) ...[
                 const SizedBox(height: 12),
                 if (f.odds.isEmpty) Text(tr('Multiplicateurs pas encore publiés', 'Multipliers not published yet'), style: t.bodySmall) else MatchChoices(f),
