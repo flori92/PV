@@ -4,7 +4,7 @@ sources: [docs/JOURNAL-17.md, supabase/functions/vibe-desk, commit 4a48836]
 ---
 # Journal PredVibe AI et agendas des 17 disciplines
 
-Fusionné le 21/12 depuis la branche de Codex, **inactif en production**.
+Fusionné le 21/12 depuis la branche de Codex. La fonction `vibe-desk` (v1), le bucket privé et la tâche de 5 minutes sont déjà en production, **à vide** : le journal est coupé, aucun flux activé. Secrets existants au 21/12 : seulement API_FOOTBALL_KEY et FOOTBALL_DATA_KEY.
 
 - **Journal** : deux éditions par jour (7 h et 18 h, heure de Douala). Le service cherche les nouvelles sur dix médias choisis (via Perplexity), puis Gemini rédige une synthèse en français et un second passage la relit. Des garde-fous refusent l'édition si un chiffre n'est pas dans les sources, si un texte est copié, ou s'il manque des médias ou des sports différents. Arrêt immédiat : `PV_NEWS=off`.
 - **Agendas** : F1 et sports mécaniques, boxe, athlétisme, cyclisme et golf en consultation seule ; aucun marché ni règlement n'en découle.

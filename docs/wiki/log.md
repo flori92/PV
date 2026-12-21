@@ -20,3 +20,9 @@ Deux tests corrigés. Le journal et les agendas sont masqués tant que PV_DESK n
 
 ## [2026-12-21] livraison | Catalogue aligné et web republié
 Les huit sports retirés n'avaient déjà plus de compétition active en production, donc aucun changement en base. Web republié depuis main (4a48836 et suivants).
+
+## [2026-12-21] revue | Audit de sécurité et durcissement du web
+Supabase sain. HSTS et CSP stricte ajoutés, testés sur une prévisualisation puis mis en ligne (commit 1c163d9). Voir [securite](sujets/securite.md).
+
+## [2026-12-21] question | Domaine à moins de 10 € chez Cloudflare
+Disponibles au 21/12 (1re année / renouvellement, USD) : predvibe.app 8,20/14,20 · predvibe.dev 8,20/12,20 · predvibe.org 8,50/11,20 · predvibe.com 11,17/11,17 · .online/.site/.fun 4,99 puis 27,70 à 30,20. Achat à faire par l'utilisateur (coordonnées du titulaire), puis `bash tools/domain_activate.sh <réception> <domaine>`.
