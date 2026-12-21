@@ -13,6 +13,8 @@ Jeu social gratuit de pronostics sportifs, réservé aux 18 ans et plus. Jetons 
 - Fichiers Android signés dans `livrables/` (hors dépôt).
 - Le dossier est partagé avec un second agent (Grok, dans Cursor) qui modifie aussi le code : relire son travail avant de l'appliquer en production.
 
+- **Mise en production complète le 21/12** : photo et avatars, cadres illustrés, suivi des équipes, alertes de match (guide : [AVATARS-ALERTES](../AVATARS-ALERTES.md)). La démo n'est plus distribuée.
+
 ## Prochaines étapes
 1. Authentifier predvibe.app chez Brevo pour envoyer depuis noreply@predvibe.app ([détails](sujets/hebergement-domaine.md)).
 2. Choisir les abonnements de données pour le journal et les agendas ([détails](sujets/journal-agendas.md)).

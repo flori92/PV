@@ -44,3 +44,6 @@ La boutique et une dizaine de pages étaient introuvables. Voir [modes-de-jeu](s
 
 ## [2026-12-21] décision | Sources API-Sports mises en pause
 Compte suspendu par le fournisseur depuis le 19/12. Voir [sources-donnees](sujets/sources-donnees.md).
+
+## [2026-12-21] livraison | Tout passe en production, fin de la démo
+Fusion des avatars et alertes d'équipes, migration NCAA oubliée appliquée (833 matchs), fonction `sync` redéployée, sites et fichiers Android refaits. 80 tests serveur et 43 tests d'interface. Voir [architecture](sujets/architecture.md).

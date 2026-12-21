@@ -4,9 +4,11 @@ Jeu social gratuit de pronostics sportifs, réservé aux adultes. Jetons virtuel
 
 [Guide des portraits, de la boutique et des alertes équipes](docs/AVATARS-ALERTES.md)
 
-## Essayer tout de suite
+## Utiliser
 
-`livrables/PredVibe-demo.apk` s'installe sur un téléphone Android et fonctionne sans serveur, avec des clubs et des résultats fictifs. Le bouton « Simuler les résultats » (onglet Historique) règle les tickets sans attendre les matchs.
+App en production : https://app.predvibe.app. Back-office : https://admin.predvibe.app. APK relié au serveur : `livrables/PredVibe.apk` (hors dépôt).
+
+Sans les réglages de `config/production.json`, l'app se compile en mode démonstration, avec des clubs fictifs et sans serveur. Ce mode sert aux tests automatiques et n'est plus distribué.
 
 ## Contenu
 
