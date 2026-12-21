@@ -11,11 +11,17 @@ if [[ ! "$APP_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._/-]*)?$
 fi
 OUT="$(mktemp -d)"
 HEADERS="/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Cross-Origin-Opener-Policy: same-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   Content-Security-Policy: base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
+SUPA=$(python -c "import json;print(json.load(open('apps/mobile/config/production.json'))['SUPABASE_URL'])")
+# Flutter web : scripts locaux seulement (aucun script en ligne), WebAssembly autorisé ;
+# images et polices de secours externes permises, connexions limitées à HTTPS.
+FLUTTER_CSP="; default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https: ${SUPA/https/wss}; manifest-src 'self'; frame-src 'none'"
 
 (cd apps/mobile
  flutter build web --no-web-resources-cdn --dart-define-from-file=config/production.json -o "$OUT/app"
@@ -23,13 +29,13 @@ HEADERS="/*
 cp -r apps/site "$OUT/site"
 grep -rl '%APP_URL%' "$OUT/site" | xargs sed -i "s#%APP_URL%#$APP_URL#g"
 
-printf '%s\n' "$HEADERS" > "$OUT/app/_headers"
+printf '%s%s\n' "$HEADERS" "$FLUTTER_CSP" > "$OUT/app/_headers"
 printf "%s; default-src 'self'; script-src 'none'; frame-src 'none'; connect-src 'none'\n" "$HEADERS" > "$OUT/site/_headers"
-printf '%s\n  X-Robots-Tag: noindex, nofollow\n' "$HEADERS" > "$OUT/admin/_headers"
+printf '%s%s\n  X-Robots-Tag: noindex, nofollow\n' "$HEADERS" "$FLUTTER_CSP" > "$OUT/admin/_headers"
 printf 'User-agent: *\nDisallow: /\n' > "$OUT/admin/robots.txt"
 
 export WRANGLER_HIDE_BANNER=true
 for pair in predvibe:site predvibe-app:app predvibe-admin:admin; do
-  npx -y wrangler@4 pages deploy "$OUT/${pair#*:}" --project-name "${pair%%:*}" --branch main --commit-dirty=true
+  npx -y wrangler@4 pages deploy "$OUT/${pair#*:}" --project-name "${pair%%:*}" --branch "${PV_BRANCH:-main}" --commit-dirty=true
 done
 rm -rf "$OUT"
