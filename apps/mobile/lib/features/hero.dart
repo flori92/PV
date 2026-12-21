@@ -9,11 +9,12 @@ import 'package:material_ui/material_ui.dart';
 import '../core/api.dart';
 import '../core/l10n.dart';
 import '../core/state.dart';
+import '../core/posters.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
 
 /// Carrousel éditorial de l'accueil, 1 à 5 cartes choisies par le serveur.
-/// Visuels PredVibe uniquement : photo générée pour le football, terrains dessinés pour les autres sports.
+/// Affiches par sport ou photo d’archive attribuée au club recevant.
 class HeroCarousel extends ConsumerStatefulWidget {
   const HeroCarousel(this.cards, {super.key});
   final List<Json> cards;
@@ -104,7 +105,7 @@ class _HeroCard extends ConsumerWidget {
     final live = c['kind'] == 'live';
     if (c['kind']=='match' && f!=null && f.open && f.oddsId!=null && f.odds.isNotEmpty) {
       return ClipRRect(borderRadius:BorderRadius.circular(18),child:Material(color:midnight,child:Stack(fit:StackFit.expand,children:[
-        ExcludeSemantics(child:f.sport=='football'?Image.asset('assets/images/hero.webp',fit:BoxFit.cover,alignment:const Alignment(.65,0),errorBuilder:(_,_,_)=>CustomPaint(painter:FieldPainter(f.sport))):CustomPaint(painter:FieldPainter(f.sport))),
+        MatchPoster(f),
         const DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(colors:[Color(0xf50b1018),Color(0xca0b1018),Color(0x100b1018)],stops:[0,.42,1]))),
         Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Expanded(child:InkWell(onTap:()=>context.push('/match/${f.id}'),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -122,6 +123,7 @@ class _HeroCard extends ConsumerWidget {
     return Semantics(button: true, child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Material(color: midnight, child: InkWell(onTap: () => context.push(c['route'] as String), child: Stack(fit: StackFit.expand, children: [
       ExcludeSemantics(child: c['image'] is String
           ? CachedNetworkImage(imageUrl: c['image'] as String, fit: BoxFit.cover, errorWidget: (_, _, _) => Image.asset('assets/images/hero.webp', fit: BoxFit.cover))
+          : f != null ? MatchPoster(f)
           : c['asset'] == 'football' || c['asset'] == 'brand'
           ? Image.asset('assets/images/hero.webp', fit: BoxFit.cover, alignment: const Alignment(1, -.3), errorBuilder: (_, _, _) => const CustomPaint(painter: FieldPainter('football')))
           : CustomPaint(painter: FieldPainter(c['asset'] as String))),

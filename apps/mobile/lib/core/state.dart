@@ -167,6 +167,7 @@ Map<String, String> sportNames() => {
 /// Journal et agendas informatifs : visibles seulement une fois la fonction vibe-desk
 /// déployée et activée (compiler avec --dart-define=PV_DESK=true).
 const deskEnabled = bool.fromEnvironment('PV_DESK');
+const agendaEnabled=deskEnabled || bool.fromEnvironment('PV_AGENDA',defaultValue:true);
 const calendarOnlySports = {'motorsport', 'boxing', 'athletics', 'cycling', 'golf'};
 
 /// Sports du sélecteur : l'ordre ci-dessus, limité à ce que le serveur propose,
@@ -176,7 +177,7 @@ List<(String, String)> sportChoices(List<dynamic> server) {
   final offered = {for (final s in server.cast<Json>()) s['code'] as String: (s[appLang] ?? s['code']) as String};
   return [
     for (final e in names.entries)
-      if (offered.containsKey(e.key) || (deskEnabled && calendarOnlySports.contains(e.key))) (e.key, e.value),
+      if (offered.containsKey(e.key) || (agendaEnabled && calendarOnlySports.contains(e.key))) (e.key, e.value),
     for (final e in offered.entries)
       if (!names.containsKey(e.key)) (e.key, e.value),
   ];

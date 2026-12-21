@@ -403,6 +403,15 @@ class _Sources extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => _Page('Sources de données', [Read(query('admin_sources'), (context, d) {
     final j = d as Json, test = j['allow_test'] == true;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (j['coverage'] is List) Card(child: ExpansionTile(
+        title: const Text('Couverture des sports'),
+        subtitle: const Text('Résultats des 7 derniers jours et calendrier sur 30 jours'),
+        children: [for (final row in (j['coverage'] as List).cast<Json>()) ListTile(
+          leading: Icon(switch(row['state']){'available'=> Icons.check_circle_outline,'empty'=>Icons.event_busy_outlined,_=>Icons.warning_amber_rounded}),
+          title: Text(sportNames()[row['sport']] ?? row['sport'] as String),
+          subtitle: Text('${row['finals']} terminés · ${row['overdue']} sans résultat après 6 h · ${row['review']} en revue · ${row['coming']} à venir · ${row['agenda']} au programme complémentaire'),
+        )],
+      )),
       Card(child: SwitchListTile(title: const Text('Autoriser les sources en test'), subtitle: Text(test ? 'Mode pilote. À couper avant l’ouverture au public.' : 'Mode public : seules les sources approuvées alimentent l’app.'), value: test,
         onChanged: role != 'superadmin' ? null : (v) async { if (v || await confirm(context, 'Passer en mode public ?', 'Les championnats qui dépendent d’une source en test ne seront plus mis à jour et leurs marchés se fermeront.', 'Confirmer') && context.mounted) { if (context.mounted) await guard(context, () => ref.send('admin_allow_test_sources', {'p_on': v})); } })),
       const SizedBox(height: 12),

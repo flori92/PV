@@ -1,3 +1,4 @@
+import { calendarLeagues, type Calendar, schedule } from "./agenda.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
 import { type Article, compose, publish, validSlug } from "./engine.ts";
 import { collect, due, feeds, leagues } from "./sports.ts";
@@ -52,6 +53,44 @@ async function refresh(feed: Feed, now: Date) {
     return "failed";
   }
 }
+async function basic(feed:Calendar,now:Date){
+  const claim=await db.rpc("worker_agenda",{p_feed:feed,p_mode:"reserve"});
+  if(claim.error || claim.data!==true)return "idle";
+  try{
+    const data=await schedule(feed,now,env("SPORTSDB_KEY")||"123");
+    if(data.events.length){
+      await write("calendar/"+feed,data,true);
+    }
+    const last=data.events.at(-1)?.start;
+    const result=await db.rpc("worker_agenda",{p_feed:feed,p_mode:"ok",p_events:data.events.length,
+      p_horizon:last?(last.length===10?last+"T23:59:59Z":last):null});
+    if(result.error)throw Error("metrics");
+    return data.events.length;
+  }catch{
+    await db.rpc("worker_agenda",{p_feed:feed,p_mode:"failed"});
+    return "failed";
+  }
+}
+async function refreshCalendars(now:Date){
+  const result:Record<string,string|number>={};
+  let used=0;
+  for(const f of Object.keys(calendarLeagues) as Calendar[]){
+    const status=await basic(f,now);
+    if(status!=="idle") {
+      result[f]=status;
+      if(++used===2)break;
+    }
+  }
+  return result;
+}
+async function readCalendar(feed: Calendar){
+  const allow=await db.rpc("worker_agenda",{p_feed:feed,p_mode:"read"});
+  if(allow.error||allow.data!==true)return undefined;
+  const data=await read<Awaited<ReturnType<typeof schedule>>>("calendar/"+feed);
+  if(!data||Date.now()-Date.parse(data.updatedAt)>48*3600000)return undefined;
+  return data;
+}
+
 async function newsroom(now: Date) {
   const search = env("PERPLEXITY_API_KEY"), model = env("GEMINI_API_KEY");
   if (!search || !model || env("PV_NEWS") !== "on") return "off";
@@ -78,12 +117,16 @@ Deno.serve(async req => {
       return article ? json(article) : json({}, 404);
     }
     if (args?.action === "sport" && feeds.includes(args.feed)) {
-      if (!enabled(args.feed)) return json({ events: [], disabled: true });
-      const data = await read("sports/" + args.feed);
-      return json(data ?? { events: [] });
+      const feed=args.feed as Feed;
+      if(enabled(feed) && !["mma","formula1"].includes(feed)){
+        const pro=await read<{updatedAt:string; events:unknown[]}>("sports/"+feed);
+        if(pro?.events?.length && Date.now()-Date.parse(pro.updatedAt)<(feed==="tennis"?420000:86400000))return json(pro);
+      }
+      const basicData=Object.hasOwn(calendarLeagues,feed)?await readCalendar(feed as Calendar):undefined;
+      return json(basicData ?? {events:[],disabled:!Object.hasOwn(calendarLeagues,feed)&&!enabled(feed)});
     }
     const token = req.headers.get("x-sync-secret") ?? "";
-    if (!["tick", "init"].includes(args?.action) || token.length < 32) return json({}, 403);
+    if (!["tick", "init","calendars"].includes(args?.action) || token.length < 32) return json({}, 403);
     const auth = await db.rpc("worker_authorize", { p_secret: token });
     if (auth.error || auth.data !== true) return json({}, 403);
     if (args.action === "init") {
@@ -96,11 +139,13 @@ Deno.serve(async req => {
       return json({ privateBucket: true });
     }
     const now = new Date();
-    const [news, results] = await Promise.all([
+    if(args.action==="calendars")return json({calendars:await refreshCalendars(now)});
+    const [news, results, calendars] = await Promise.all([
       newsroom(now),
-      Promise.all(feeds.filter(enabled).map(async f => [f, await refresh(f, now)])),
+      Promise.all(feeds.filter(f=>enabled(f)&&!["mma","formula1"].includes(f)).map(async f => [f, await refresh(f, now)])),
+      refreshCalendars(now),
     ]);
-    return json({ news, sports: Object.fromEntries(results) });
+    return json({ news, calendars, sports: Object.fromEntries(results) });
   } catch {
     return json({ error: "desk_unavailable" }, 503);
   }

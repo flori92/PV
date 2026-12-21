@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test acceptance.test.ts connectors.test.ts fan_live.test.ts",
+    "test": "node photos.mjs --check && node --test acceptance.test.ts connectors.test.ts fan_live.test.ts desk.test.ts",
     "test:connectors": "node --test connectors.test.ts fan_live.test.ts",
     "dev": "node dev_server.ts"
   },

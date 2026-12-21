@@ -1271,3 +1271,17 @@ test("abonnement équipe, rappels et direct, sans doublons ni fuite de session",
   await call("worker_fan_outbox",{},"service");
   assert.equal((await q("select id from app.fan_devices where user_id=$1",[a.sub])).length,0);
 });
+
+test("suivi des 17 sports, quotas, temporisation et arrêt administratif",async()=>{
+  assert.equal((await q("select count(*)::int as n from app.sports_coverage"))[0].n,17);
+  await q("update app.providers set status='APPROVED' where code='thesportsdb'");
+  const take=(p_mode:string)=>call("worker_agenda",{p_feed:"boxing",p_mode,p_events:null,p_horizon:null},"service");
+  assert.equal(await take("reserve"),true);
+  assert.equal(await take("reserve"),false);
+  assert.equal(await take("failed"),true);
+  assert.equal((await q("select failures from app.agenda_health where feed='boxing'"))[0].failures,1);
+  await q("update app.providers set status='BLOCKED' where code='thesportsdb'");
+  assert.equal(await take("read"),false);
+  await q("select app.sample_coverage()");
+  assert.equal((await q("select jsonb_array_length(report) as n from app.coverage_history order by sample desc limit 1"))[0].n,17);
+});

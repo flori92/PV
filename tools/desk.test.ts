@@ -119,3 +119,15 @@ test("cadence Pro uniquement sur demande, le quota reste prioritaire",async t=>{
   await runLive(rpc,keys);
   assert.equal(mocked.mock.callCount(),1);
 });
+
+import {fromSchedule} from "../supabase/functions/vibe-desk/agenda.ts";
+test("agendas · vérifier la compétition et ne pas inventer une heure",()=>{
+ const now=new Date('2026-12-01T10:00:00Z');
+ const e={idLeague:'4443',idEvent:'46',strEvent:'A – B',strTimestamp:'2027-01-16T00:00:00',strTime:'00:00:00',dateEvent:'2027-01-16'};
+ const data=fromSchedule('ufc',4443,{events:[e]},now);
+ assert.equal(data[0].start,'2027-01-16');
+ assert.equal(data[0].id,'ufc:46');
+ assert.throws(()=>fromSchedule('golf',4425,{events:[e]},now));
+ assert.deepEqual(fromSchedule('ufc',4443,{events:null},now),[]);
+ assert.deepEqual(fromSchedule('ufc',4443,{events:[e]},new Date('2027-02-01')),[]);
+});

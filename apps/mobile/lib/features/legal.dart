@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/photo_catalog.dart';
 import '../core/l10n.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
@@ -20,6 +21,11 @@ class LegalPage extends StatelessWidget {
     return Scaffold(appBar: AppBar(title: Text(title)), body: SafeArea(child: PageList(children: [
       for (final (h, b) in sections) ...[SectionTitle(h), Text(b, style: context.text.bodyLarge), const SizedBox(height: 12)],
       if (doc == 'sources') Read(query('data_sources'), rows: 1, (context, d) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final s in (d as List).cast<Json>()) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text('${s['attribution']}. ${s['url']}', style: context.text.bodyMedium))])),
+      if (doc == 'sources') ...[
+        SectionTitle(tr('Crédits des affiches','Match artwork credits')),
+        Text(tr('Illustrations générées pour PredVibe. Les photos marquées ARCHIVE sont des images de contexte, recadrées et compressées. Maillots stylisés aux couleurs des clubs.', 'Illustrations generated for PredVibe. ARCHIVE marks contextual, cropped and compressed photos. Shirts use stylised club colours.')),
+        for(final source in photoCredits) Padding(padding:const EdgeInsets.only(top:16),child:SelectableText(source, style:context.text.bodyMedium)),
+      ],
       if (doc == 'sources') Align(alignment: Alignment.centerLeft, child: OutlinedButton(onPressed: () => showLicensePage(context: context, applicationName: 'PredVibe', applicationVersion: appVersion), child: Text(tr('Licences logicielles', 'Software licences')))),
       const SizedBox(height: 12), Text('Version $rulesVersion', style: context.text.bodySmall!.copyWith(color: context.pv.muted)),
     ])));
