@@ -1,0 +1,159 @@
+[
+  {
+    "photo": "stamford-3",
+    "teams": [
+      "chelsea",
+      "chelsea fc"
+    ],
+    "id": "9feb95a3-63a0-43ec-b5d3-be3e89f83ea2",
+    "title": "London - Stamford Bridge - Chelsea vs Bolton Wanderers",
+    "creator": "Andrea Sartorati",
+    "license": "by",
+    "license_version": "2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0/",
+    "foreign_landing_url": "https://www.flickr.com/photos/9864068@N03/5337926269",
+    "url": "https://live.staticflickr.com/5081/5337926269_e3f6a27a09_b.jpg",
+    "source": "flickr",
+    "sha256": "7050973974f1b9634a89891263a5d7909d28fbf62ac0bc05eab9a39e673a4ba9"
+  },
+  {
+    "photo": "emirates-6",
+    "teams": [
+      "arsenal",
+      "arsenal fc"
+    ],
+    "id": "33114322-9305-4335-a560-f71edfd7e6a3",
+    "title": "The Emirates Stadium",
+    "creator": "Kieran Clarke",
+    "license": "by",
+    "license_version": "2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0/",
+    "foreign_landing_url": "https://www.flickr.com/photos/71835142@N08/10369126476",
+    "url": "https://live.staticflickr.com/3685/10369126476_3c9eb6ba0c_b.jpg",
+    "source": "flickr",
+    "sha256": "81bddaea611dce799ecf2de3d91fae033160d6c05677407007dad695fd08dec2"
+  },
+  {
+    "photo": "estadio-1",
+    "teams": [
+      "sport lisboa e benfica",
+      "benfica",
+      "sl benfica"
+    ],
+    "id": "c14d3aca-b85a-4fb2-b502-92e0877951f3",
+    "title": "Estadio da Luz, Lisbon",
+    "creator": "stephendgardner",
+    "license": "by",
+    "license_version": "2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0/",
+    "foreign_landing_url": "https://www.flickr.com/photos/62612755@N06/8633398311",
+    "url": "https://live.staticflickr.com/8122/8633398311_f68e375207_b.jpg",
+    "source": "flickr",
+    "sha256": "10652980d07c642f5eb7d8a11cbc2e267b7c6dfa2a86029195d6bc0e0710cc39"
+  },
+  {
+    "photo": "san-6",
+    "teams": [
+      "athletic club",
+      "athletic bilbao",
+      "athletic club bilbao"
+    ],
+    "id": "263ff198-9ddc-4464-8ef8-ffd4e4a83cf1",
+    "title": "Panoramica San Mames",
+    "creator": "Javier Mendia García",
+    "license": "by",
+    "license_version": "2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0/",
+    "foreign_landing_url": "https://www.flickr.com/photos/65417595@N06/15774013298",
+    "url": "https://live.staticflickr.com/8589/15774013298_f262346ea5_b.jpg",
+    "source": "flickr",
+    "sha256": "812c3e78448d9e20585745d6cd1ff24c6c2cae68ff8bd1854391eeda37c269d6"
+  },
+  {
+    "photo": "anfield-4",
+    "teams": [
+      "liverpool",
+      "liverpool fc"
+    ],
+    "id": "3b8c10e0-915f-4493-acd6-5526d3d5fa5b",
+    "title": "Kop of Anfield Liverpool",
+    "creator": "The original uploader was Polo metz at French Wikipedia.",
+    "license": "by",
+    "license_version": "1.0",
+    "license_url": "https://creativecommons.org/licenses/by/1.0/",
+    "foreign_landing_url": "https://commons.wikimedia.org/w/index.php?curid=12204188",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/6/66/Kop_of_Anfield_Liverpool.jpg",
+    "source": "wikimedia",
+    "sha256": "722e82aac4bdf7bff7ba89740bd1b9ceecc16998bd7e8c04de619a66a38ab748"
+  },
+  {
+    "photo": "santiago-1",
+    "teams": [
+      "real madrid",
+      "real madrid cf"
+    ],
+    "id": "1b0d0bc5-8bd6-4d0c-8965-53f6974b8e01",
+    "title": "File:The Santiago Bernabeu Stadium - U-g-g-B-o-y.jpg",
+    "creator": "uggboy",
+    "license": "by",
+    "license_version": "2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0",
+    "foreign_landing_url": "https://commons.wikimedia.org/w/index.php?curid=10846874",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/c/c8/The_Santiago_Bernabeu_Stadium_-_U-g-g-B-o-y.jpg",
+    "source": "wikimedia",
+    "sha256": "8d81af248203c0ea2e0b17fac1a4aa153a8a8acb0a44a9ea795b90e35d1e6284"
+  },
+  {
+    "photo": "paris-4",
+    "teams": [
+      "paris saint-germain",
+      "paris saint-germain fc",
+      "psg"
+    ],
+    "id": "4ca513cf-854c-48d4-b6e7-3d18f9a22741",
+    "title": "File:Paris Parc des Princes 1.jpg",
+    "creator": "Валерий Дед",
+    "license": "by",
+    "license_version": "3.0",
+    "license_url": "https://creativecommons.org/licenses/by/3.0",
+    "foreign_landing_url": "https://commons.wikimedia.org/w/index.php?curid=55564841",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/f/f4/Paris_Parc_des_Princes_1.jpg",
+    "source": "wikimedia",
+    "sha256": "7a70d62f8134f78b66ec6454c4c093fddddefd2b5b92e6a341a3495035f68840"
+  },
+  {
+    "photo": "old-0",
+    "teams": [
+      "manchester united",
+      "manchester united fc",
+      "man united"
+    ],
+    "id": "0a6b3b1d-6a03-4663-b419-68cc5fa965d9",
+    "title": "Old Trafford Manchester United",
+    "creator": "Paolo Camera",
+    "license": "by",
+    "license_version": "2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0/",
+    "foreign_landing_url": "https://www.flickr.com/photos/81265351@N00/5293656547",
+    "url": "https://live.staticflickr.com/5165/5293656547_8bf142aa2b_b.jpg",
+    "source": "flickr",
+    "sha256": "4acbbf08e6cf63f950c7a6017e2683d9825e311b409e74e81f8b6fbe7df08d07"
+  },
+  {
+    "photo": "fc-5",
+    "teams": [
+      "fc porto",
+      "porto"
+    ],
+    "id": "56d8120e-2d8b-45e4-9cb8-da160d268770",
+    "title": "Estadio Dragao - Porto FC - panoramio (3)",
+    "creator": "George Woes JR",
+    "license": "by",
+    "license_version": "3.0",
+    "license_url": "https://creativecommons.org/licenses/by/3.0/",
+    "foreign_landing_url": "https://commons.wikimedia.org/w/index.php?curid=59012814",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/9/90/Estadio_Dragao_-_Porto_FC_-_panoramio_%283%29.jpg",
+    "source": "wikimedia",
+    "sha256": "6fdb202bed80ef39038334782fc041637b95dc13ed544a722f2d5378c5d25914"
+  }
+]

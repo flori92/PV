@@ -16,3 +16,5 @@ select cron.schedule('predvibe-desk', '*/5 * * * *', $job$
     timeout_milliseconds := 100000
   );
 $job$);
+
+select cron.schedule('predvibe-coverage','17 * * * *',$job$select app.sample_coverage();$job$);

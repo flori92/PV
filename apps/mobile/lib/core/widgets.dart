@@ -11,6 +11,8 @@ import 'api.dart';
 import 'countries.dart';
 import 'l10n.dart';
 import 'state.dart';
+import 'posters.dart';
+import 'photo_catalog.dart';
 import 'theme.dart';
 
 // ---------------------------------------------------------------- marque
@@ -801,78 +803,65 @@ class _ArenaMatch extends ConsumerWidget {
   const _ArenaMatch(this.f, this.odds);
   final Fixture f;
   final bool odds;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.text, live = f.status == 'live';
+    final t = context.text, live = f.status == 'live', accent = competitionAccent(f);
     Widget team(String name, String? logo) => Expanded(
-      child: Column(
-        children: [
-          Crest(name, size: 36, logo: logo),
-          const SizedBox(height: 6),
-          Text(name, style: t.titleSmall, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
-        ],
-      ),
+      flex: 5,
+      child: Column(children: [
+        if (f.sport=='football' && clubPhotos.containsKey(name.trim().toLowerCase())) ClubShirt(name) else Crest(name, size: 38, logo: logo),
+        const SizedBox(height: 5),
+        Text(name, style: t.titleMedium!.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
+          textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
+      ]),
     );
+    final round = f.j['round'];
+    final showRound = round is int && round>0 && round<=80 && f.sport=='football';
     return Card(
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20),side:BorderSide(color:accent.withValues(alpha:.54))),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
         onTap: () => context.push('/match/${f.id}'),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Icon(sportIcon(f.sport), size: 16, color: context.pv.muted),
-                  const SizedBox(width: 6),
-                  Flag(f.country),
-                  Expanded(
-                    child: Text(f.competition, style: t.labelMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ),
-                  if (f.matchday != null) Icon(Icons.emoji_events_outlined, size: 18, color: context.pv.gold, semanticLabel: tr('Match classé', 'Ranked match')),
-                  IconButton(
-                    tooltip: f.favorite ? tr('Ne plus suivre', 'Unfollow') : tr('Suivre ce match', 'Follow this match'),
-                    icon: Icon(f.favorite ? Icons.star_rounded : Icons.star_outline_rounded, color: f.favorite ? context.pv.gold : context.pv.muted),
-                    onPressed: () => guard(context, () => ref.send('toggle_favorite', {'p_fixture': f.id})),
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  team(f.home, f.homeLogo),
-                  Flexible(
-                    child: Center(
-                      child: Column(
-                        children: [
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(f.hasScore ? '${f.homeScore} – ${f.awayScore}' : f.statusLabel, style: t.titleLarge!.copyWith(fontFeatures: tabular)),
-                          ),
-                          Text(
-                            live ? f.liveLabel : dayLabel(f.kickoff, short: true),
-                            style: t.bodySmall!.copyWith(color: live && f.fresh ? context.pv.bad : context.pv.muted),
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  team(f.away, f.awayLogo),
-                ],
-              ),
-              if (live && f.liveDetail.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text('${f.liveDetail} · ${tr('Score indicatif', 'Indicative score')}', style: t.bodySmall),
-                ),
-              if (odds && f.status == 'scheduled' && f.kickoff.isAfter(DateTime.now())) ...[
-                const SizedBox(height: 14),
-                if (f.odds.isNotEmpty) MatchChoices(f) else Text(tr('Multiplicateurs à venir', 'Multipliers coming soon'), style: t.bodySmall),
-              ],
-              if (f.pick != null) Padding(padding: const EdgeInsets.only(top: 10), child: PickResult(f.pick!)),
-            ],
-          ),
-        ),
+        child: Column(crossAxisAlignment:CrossAxisAlignment.stretch, children:[
+          Ink(decoration: BoxDecoration(gradient:LinearGradient(colors:[Color.alphaBlend(accent.withValues(alpha:.4),midnight),midnight])),
+            padding: const EdgeInsets.only(left:12),
+            child:Row(children:[
+              Icon(sportIcon(f.sport),size:17,color:Colors.white),
+              const SizedBox(width:7), Flag(f.country),
+              Expanded(child:Text([f.competition, if(showRound) tr('J$round','MD$round')].join(' · '),
+                style:t.labelLarge!.copyWith(color:Colors.white,fontWeight:FontWeight.w700),maxLines:1,overflow:TextOverflow.ellipsis)),
+              if(f.matchday!=null) Icon(Icons.emoji_events_outlined,size:17,color:context.pv.gold,semanticLabel:tr('Match classé','Ranked match')),
+              IconButton(tooltip:f.favorite ? tr('Ne plus suivre','Unfollow'):tr('Suivre ce match','Follow this match'),
+                icon:Icon(f.favorite?Icons.star_rounded:Icons.star_outline_rounded,color:f.favorite?lime:Colors.white),
+                onPressed:()=>guard(context,()=>ref.send('toggle_favorite',{'p_fixture':f.id}))),
+            ])),
+          Stack(children:[
+            Positioned.fill(child: MatchPoster(f)),
+            const Positioned.fill(child:DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(
+              begin:Alignment.topCenter,end:Alignment.bottomCenter,
+              colors:[Color(0x00070b14),Color(0x09070b14),Color(0xaa070b14),Color(0xfa070b14)],
+              stops:[0,.36,.63,1])))),
+            Column(children:[
+              SizedBox(height:(MediaQuery.sizeOf(context).width*.30).clamp(90,158).toDouble()),
+              Padding(padding:const EdgeInsets.fromLTRB(8,0,8,14),child:Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
+                team(f.home,f.homeLogo),
+                Expanded(flex:4,child:Column(children:[
+                  FittedBox(fit:BoxFit.scaleDown,child:Text(f.hasScore?'${f.homeScore} – ${f.awayScore}':f.statusLabel,
+                    style:t.headlineSmall!.copyWith(color:Colors.white,fontFeatures:tabular))),
+                  const SizedBox(height:5),
+                  Text(live?f.liveLabel:dayLabel(f.kickoff,short:true),textAlign:TextAlign.center,
+                    style:t.labelMedium!.copyWith(color:live&&f.fresh?lime:Colors.white)),
+                ])),
+                team(f.away,f.awayLogo),
+              ])),
+            ]),
+          ]),
+          if(live&&f.liveDetail.isNotEmpty) Padding(padding:const EdgeInsets.all(10),child:Text('${f.liveDetail} · ${tr('Score indicatif','Indicative score')}',style:t.bodySmall)),
+          if(odds&&f.status=='scheduled'&&f.kickoff.isAfter(DateTime.now()))
+            Padding(padding:const EdgeInsets.all(10),child:f.odds.isNotEmpty?MatchChoices(f,names:true):Text(tr('Multiplicateurs à venir','Multipliers coming soon'),style:t.bodySmall)),
+          if(f.pick!=null)Padding(padding:const EdgeInsets.all(10),child:PickResult(f.pick!)),
+        ]),
       ),
     );
   }

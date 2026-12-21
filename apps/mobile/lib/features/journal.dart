@@ -16,8 +16,8 @@ import '../core/theme.dart';
 const _feeds = {
   'tennis': ['tennis'],
   'cricket': ['cricket'],
-  'motorsport': ['motorsport', 'formula1'],
-  'fighting': ['ufc', 'mma'],
+  'motorsport': ['motorsport'],
+  'fighting': ['ufc'],
   'boxing': ['boxing'],
   'athletics': ['athletics'],
   'cycling': ['cycling'],
@@ -49,7 +49,7 @@ class AgendaLink extends StatelessWidget {
   const AgendaLink(this.code, {super.key});
   final String? code;
   @override
-  Widget build(BuildContext context) => !deskEnabled || !_feeds.containsKey(code) ? const SizedBox.shrink() :
+  Widget build(BuildContext context) => !agendaEnabled || !_feeds.containsKey(code) ? const SizedBox.shrink() :
     TextButton.icon(
       onPressed: () => context.push('/agenda/$code'),
       icon: const Icon(Icons.calendar_month_outlined),
@@ -219,10 +219,12 @@ class _DeskPageState extends State<DeskPage> {
       return start.length == 10 ? start : dateTime(localDate(start));
     }
     return [
+      if(widget.sport!=null) ClipRRect(borderRadius:BorderRadius.circular(18),child:AspectRatio(aspectRatio:2.4,child:Image.asset('assets/images/poster-${widget.sport}.webp',fit:BoxFit.cover,alignment:Alignment.topCenter,errorBuilder:(_,_,_)=>const SizedBox.shrink()))),
+      const SizedBox(height:12),
       Text(tr('Calendrier indicatif · Horaires locaux', 'Information only · Local times'), style: context.text.titleMedium),
       Wrap(spacing: 6, children: [
         for (final f in _feeds[widget.sport] ?? const <String>[])
-          ChoiceChip(label: Text(_feedName(f)), selected: f == _feed, onSelected: (_) {
+          ChoiceChip(label: Text(data['provider']=='TheSportsDB' ? 'TheSportsDB' : _feedName(f)), selected: f == _feed, onSelected: (_) {
             _feed = f;
             _limit = 12;
             _refresh();
