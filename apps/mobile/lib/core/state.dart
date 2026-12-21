@@ -164,6 +164,24 @@ Map<String, String> sportNames() => {
   'esports': 'E-sport',
 };
 
+/// Journal et agendas informatifs : visibles seulement une fois la fonction vibe-desk
+/// déployée et activée (compiler avec --dart-define=PV_DESK=true).
+const deskEnabled = bool.fromEnvironment('PV_DESK');
+const calendarOnlySports = {'motorsport', 'boxing', 'athletics', 'cycling', 'golf'};
+
+/// Sports du sélecteur : l'ordre ci-dessus, limité à ce que le serveur propose,
+/// plus les agendas seulement si le journal est actif.
+List<(String, String)> sportChoices(List<dynamic> server) {
+  final names = sportNames();
+  final offered = {for (final s in server.cast<Json>()) s['code'] as String: (s[appLang] ?? s['code']) as String};
+  return [
+    for (final e in names.entries)
+      if (offered.containsKey(e.key) || (deskEnabled && calendarOnlySports.contains(e.key))) (e.key, e.value),
+    for (final e in offered.entries)
+      if (!names.containsKey(e.key)) (e.key, e.value),
+  ];
+}
+
 IconData sportIcon(String code) => switch (code) {
   'basketball' => Icons.sports_basketball,
   'rugby' => Icons.sports_rugby,

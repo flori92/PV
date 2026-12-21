@@ -146,7 +146,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   );
 
   Widget sports(bool wide) => Read(query('list_sports'), rows: 0, (context, d) {
-    final all = [(null, tr('Tous', 'All')), for (final s in sportNames().entries) (s.key, s.value)];
+    final all = [(null, tr('Tous', 'All')), ...sportChoices(d as List)];
     if (wide) {
       return Column(
         children: [
@@ -324,7 +324,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                     ),
                   ],
                 ),
-              if (featured) const JournalTile(),
+              if (featured && deskEnabled) const JournalTile(),
               if (sport != null && competition == null) AgendaLink(sport),
               Read(q, (context, d) {
                 final all = fixtures(d);

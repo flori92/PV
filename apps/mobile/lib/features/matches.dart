@@ -114,7 +114,7 @@ class _MatchesPageState extends ConsumerState<MatchesPage> {
         return SizedBox(height: 76, child: Row(children: [
           if (showArrows) IconButton(tooltip: tr('Sports précédents', 'Previous sports'), onPressed: () => _scrollSports(-1), icon: const Icon(Icons.chevron_left)),
           Expanded(child: ListView(controller: _sports, scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
-            for (final (code, label) in [(null, tr('Tous', 'All')), for (final s in sportNames().entries) (s.key, s.value)])
+            for (final (code, label) in [(null, tr('Tous', 'All')), ...sportChoices(d as List)])
               _SportTab(code == null ? Icons.apps : sportIcon(code), label, sport == code, () { if (!openAgenda(context, code)) setState(() { sport = code; comp = null; }); }),
           ])),
           if (showArrows) IconButton(tooltip: tr('Sports suivants', 'More sports'), onPressed: () => _scrollSports(1), icon: const Icon(Icons.chevron_right)),

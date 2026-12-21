@@ -5,7 +5,6 @@ import '../core/api.dart';
 import '../core/l10n.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
-import 'journal.dart';
 
 class VibeAIPage extends ConsumerStatefulWidget {
   const VibeAIPage({super.key});
@@ -24,11 +23,10 @@ class _VibeAIPageState extends ConsumerState<VibeAIPage> {
     appBar: AppBar(title: const Text('VibeAI')),
     body: PageList(
       children: [
-        const JournalTile(),
         Text(
           tr(
-            'Les statistiques ci-dessous reposent sur tes résultats validés. Elles ne prédisent pas les prochains matchs.',
-            'The statistics below use your settled results. They do not predict upcoming games.',
+            'Consultant statistique transparent : calculs déterministes, résultats validés et données de ton compte. Pas d’IA générative, de pronostic futur ni de conseil de mise.',
+            'Transparent statistical guide: deterministic calculations from settled results and your account data. No generative AI, future predictions or betting advice.',
           ),
           style: context.text.bodyMedium!.copyWith(color: context.pv.muted),
         ),

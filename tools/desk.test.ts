@@ -21,7 +21,7 @@ const stories = ["Football", "Tennis", "Boxe"].map((sport,i) => ({
 
 test("17 sports, les deux créneaux de Douala et aucun chemin arbitraire", () => {
   assert.equal(new Set(disciplines).size,17);
-  const dart = readFileSync("apps/mobile/lib/core/state.dart","utf8").split("sportNames() => {")[1].split("};")[0];
+  const dart = readFileSync(new URL("../apps/mobile/lib/core/state.dart", import.meta.url),"utf8").split("sportNames() => {")[1].split("};")[0];
   assert.deepEqual([...dart.matchAll(/^\s*'(\w+)':/gm)].map(x=>x[1]), [
     "football","basketball","tennis","cricket","motorsport","fighting","boxing","rugby","nfl","baseball",
     "athletics","cycling","handball","volleyball","hockey","golf","esports",

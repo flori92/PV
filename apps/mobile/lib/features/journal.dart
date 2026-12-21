@@ -24,10 +24,9 @@ const _feeds = {
   'golf': ['golf'],
   'esports': ['esports'],
 };
-const _calendarOnly = {'motorsport', 'boxing', 'athletics', 'cycling', 'golf'};
 
 bool openAgenda(BuildContext context, String? code) {
-  if (!_calendarOnly.contains(code)) return false;
+  if (!calendarOnlySports.contains(code)) return false;
   context.push('/agenda/$code');
   return true;
 }
@@ -50,7 +49,7 @@ class AgendaLink extends StatelessWidget {
   const AgendaLink(this.code, {super.key});
   final String? code;
   @override
-  Widget build(BuildContext context) => !_feeds.containsKey(code) ? const SizedBox.shrink() :
+  Widget build(BuildContext context) => !deskEnabled || !_feeds.containsKey(code) ? const SizedBox.shrink() :
     TextButton.icon(
       onPressed: () => context.push('/agenda/$code'),
       icon: const Icon(Icons.calendar_month_outlined),
@@ -110,7 +109,7 @@ class _DeskPageState extends State<DeskPage> {
   String get _url {
     const site = String.fromEnvironment('PV_APP_URL', defaultValue: 'https://predvibe-app.pages.dev');
     final base = kIsWeb ? Uri.base.origin : site;
-    return '$base/#/journal/' + Uri.encodeComponent(widget.slug!);
+    return '$base/#/journal/${Uri.encodeComponent(widget.slug!)}';
   }
 
   Future<void> _copy() async {
@@ -168,7 +167,7 @@ class _DeskPageState extends State<DeskPage> {
       const SizedBox(height: 12),
       Text(title, style: context.text.headlineMedium),
       const SizedBox(height: 8),
-      Text(dateTime(localDate(data['publishedAt'])) + '   ·   ' + data['minutes'].toString() + ' min'),
+      Text('${dateTime(localDate(data['publishedAt']))}   ·   ${data['minutes']} min'),
       Wrap(spacing: 12, children: [
         TextButton.icon(onPressed: () => _share(title), icon: const Icon(Icons.share_outlined), label: Text(tr('Partager', 'Share'))),
         TextButton.icon(onPressed: _copy, icon: const Icon(Icons.link), label: Text(tr('Copier le lien', 'Copy link'))),
@@ -229,7 +228,7 @@ class _DeskPageState extends State<DeskPage> {
             _refresh();
           }),
       ]),
-      if (at != null) Text(tr('Relevé du ', 'Updated ') + dateTime(at), style: context.text.bodySmall),
+      if (at != null) Text('${tr('Relevé du ', 'Updated ')}${dateTime(at)}', style: context.text.bodySmall),
       if (events.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 24),
         child: Text(data['disabled'] == true ? tr('Flux en attente d’activation.', 'Feed awaiting activation.') :
           data.isEmpty ? tr('Flux indisponible.', 'Feed unavailable.') :

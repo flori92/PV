@@ -204,6 +204,14 @@ void main() {
     expect((await api.rpc('vibe_quiz', {}) as Json)['submitted'], isTrue);
   });
 
+  testWidgets('journal inactif : ni carte du journal ni discipline sans service', (t) async {
+    await boot(t);
+    expect(find.text('Le journal de PredVibe AI'), findsNothing);
+    for (final label in ['F1 et sports mécaniques', 'Boxe', 'Athlétisme', 'Cyclisme', 'Golf']) {
+      expect(find.text(label), findsNothing);
+    }
+  });
+
   testWidgets('défis : le hub mène à VibeAcademy, sans jeton engagé', (t) async {
     final api = await boot(t);
     await t.ensureVisible(find.text('Défis'));

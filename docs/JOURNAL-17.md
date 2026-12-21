@@ -49,7 +49,8 @@ node --test tools/connectors.test.ts tools/desk.test.ts
 
 1. Vérifier les secrets Vault project_url et sync_secret du projet. Déployer les fonctions avec les options de supabase/config.toml. Créer le bucket privé predvibe-desk, type application/json, taille maximale 512 Kio. Un POST authentifié avec le secret de synchronisation et le corps {"action":"init"} assure aussi sa création. Ne jamais donner de droit client d’écriture sur ce bucket.
 2. Exécuter [install_desk.sql](../tools/install_desk.sql) dans l’éditeur SQL. L’appel toutes les cinq minutes vérifie le secret par worker_authorize. Seuls list, article et sport sont publics. Les lectures ne sollicitent aucun fournisseur de données.
-3. Configurer les secrets Edge dans Supabase. Garder les clés hors du dépôt, de Flutter et des notebooks. PV_EXTRA_SPORTS est une liste séparée par des virgules. Les flux sont désactivés par défaut. Activer uniquement ceux couverts par contrat.
+3. Recompiler l'app web et les APK avec `--dart-define=PV_DESK=true` : sans ce réglage, le journal, les liens d'agenda et les cinq disciplines informatives restent masqués, pour qu'aucun joueur ne tombe sur un service inactif.
+4. Configurer les secrets Edge dans Supabase. Garder les clés hors du dépôt, de Flutter et des notebooks. PV_EXTRA_SPORTS est une liste séparée par des virgules. Les flux sont désactivés par défaut. Activer uniquement ceux couverts par contrat.
 
 | Secret | Flux ou effet |
 |---|---|
