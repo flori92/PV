@@ -7,6 +7,7 @@ test("un joueur parti n'illustre plus son ancien club", () => {
   assert.equal(playsFor(marner, ["Toronto Maple Leafs"]), false);
   assert.equal(playsFor(marner, ["Vegas Golden Knights"]), true);
   assert.equal(playsFor("Ronald Holland Jr. (born 2005) is an American basketball player for the Detroit Pistons of the NBA.", ["Detroit Pistons"]), true);
+  assert.equal(playsFor("Enzo Barrenechea (born 2001) is an Argentine professional footballer who plays as a midfielder for Primeira Liga club Benfica.", ["Sport Lisboa e Benfica", "S.L. Benfica"]), true);
   assert.equal(playsFor("Blake Griffin is an American former professional basketball player, last for the Boston Celtics.", ["Boston Celtics"]), false);
 });
 

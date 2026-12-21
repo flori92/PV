@@ -9,7 +9,8 @@ const SPORT: Record<string, string> = {
 const NOISE = new Set("fc cf sc afc ac as rc sv vfl vfb tsg fsv sk fk sd ud cd rcd ssc us ss acf bc cfc kv krc club de del the calcio futbol football futebol clube spor kulubu basket basketball handball hockey hc ev ehc volley rugby bk hk tsv bm hsg e v".split(" "));
 export const fold = (s: string) =>
   s.replace(/ı/g, "i").replace(/[øØ]/g, "o").replace(/ß/g, "ss").replace(/[łŁ]/g, "l").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-export const core = (s: string) => fold(s).split(" ").filter((w) => w && !NOISE.has(w) && !/^\d+$/.test(w));
+// Sans les lettres isolées : « S.L. Benfica » se réduit à « benfica ».
+export const core = (s: string) => fold(s).split(" ").filter((w) => w.length > 1 && !NOISE.has(w) && !/^\d+$/.test(w));
 
 /** La page du joueur doit citer son club dès les premières phrases : écarte les transferts que Wikidata ignore encore. */
 export function playsFor(intro: string, names: string[]) {
