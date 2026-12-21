@@ -43,7 +43,8 @@ class DiscoverPage extends StatelessWidget {
       (Icons.groups_outlined, tr('Créer une ligue', 'Create a league'), tr('Entre amis ou ouverte à tous', 'With friends or open to all'), '/create-squad'),
     ]),
     (tr('Mon style', 'My style'), [
-      (Icons.storefront_outlined, tr('Boutique', 'Shop'), tr('Des cadres à débloquer avec ton XP', 'Frames to unlock with your XP'), '/cosmetics'),
+      (Icons.storefront_outlined, tr('Boutique', 'Shop'), tr('Photo, avatars et cadres à débloquer', 'Photo, avatars and frames to unlock'), '/cosmetics'),
+      (Icons.star_outline, tr('Mes équipes', 'My teams'), tr('Les suivre et recevoir leurs alertes', 'Follow them and get alerts'), '/teams'),
       (Icons.badge_outlined, tr('Carte joueur', 'Player card'), tr('À partager avec tes amis', 'Share it with friends'), '/player-card'),
       (Icons.auto_awesome_outlined, 'VibeWrapped', tr('Ton année en chiffres', 'Your year in numbers'), '/wrapped'),
     ]),
