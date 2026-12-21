@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'captcha.dart';
 import 'demo.dart';
 import 'l10n.dart';
 
@@ -74,6 +75,7 @@ class ApiError implements Exception {
     'MATCHDAY_FULL' => 'La journée compte déjà 5 matchs classés.',
     'NO_SEASON' => 'Aucune saison VibeRank ne couvre cette date.',
     'DEMO_ONLY' => tr('Disponible une fois l’app reliée au serveur PredVibe.', 'Available once the app is connected to a PredVibe server.'),
+    'captcha_failed' => tr('La vérification anti-robot n’a pas abouti. Réessaie, ou recharge la page.', 'The anti-bot check did not complete. Try again, or reload the page.'),
     'invalid_credentials' => tr('E-mail ou mot de passe incorrect.', 'Wrong email or password.'),
     'email_not_confirmed' => tr('Confirme d’abord ton adresse avec le lien reçu par e-mail.', 'First confirm your address using the link we emailed you.'),
     'user_already_exists' => tr('Un compte existe déjà avec cet e-mail.', 'An account already exists for this email.'),
@@ -148,23 +150,35 @@ class SupabaseBackend extends Backend {
   }
 
   @override
-  Future<bool> signUp(String email, String password) => _guard(() async {
-    final r = await _c.auth.signUp(
-      email: email,
-      password: password,
-      emailRedirectTo: authRedirectFor(isWeb: kIsWeb, baseUri: Uri.base),
+  Future<bool> signUp(String email, String password) async {
+    // Hors du délai réseau : la personne peut avoir une case à cocher.
+    final captcha = await captchaToken('signup');
+    return _guard(() async {
+      final r = await _c.auth.signUp(
+        email: email,
+        password: password,
+        emailRedirectTo: authRedirectFor(isWeb: kIsWeb, baseUri: Uri.base),
+        captchaToken: captcha,
+      );
+      return r.session != null;
+    });
+  }
+  @override
+  Future<void> signIn(String email, String password) async {
+    final captcha = await captchaToken('login');
+    await _guard(() => _c.auth.signInWithPassword(email: email, password: password, captchaToken: captcha));
+  }
+  @override
+  Future<void> resetPassword(String email) async {
+    final captcha = await captchaToken('recover');
+    await _guard(
+      () => _c.auth.resetPasswordForEmail(
+        email,
+        redirectTo: authRedirectFor(isWeb: kIsWeb, baseUri: Uri.base),
+        captchaToken: captcha,
+      ),
     );
-    return r.session != null;
-  });
-  @override
-  Future<void> signIn(String email, String password) => _guard(() => _c.auth.signInWithPassword(email: email, password: password));
-  @override
-  Future<void> resetPassword(String email) => _guard(
-    () => _c.auth.resetPasswordForEmail(
-      email,
-      redirectTo: authRedirectFor(isWeb: kIsWeb, baseUri: Uri.base),
-    ),
-  );
+  }
   @override
   Future<void> changePassword(String password) => _guard(() => _c.auth.updateUser(UserAttributes(password: password)));
   @override

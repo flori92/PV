@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/api.dart';
+import 'core/captcha.dart';
 import 'core/l10n.dart';
 import 'core/state.dart';
 import 'core/theme.dart';
@@ -52,6 +53,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.listen(signedInProvider, (_, _) => refresh.value++);
   ref.listen(meProvider, (_, _) => refresh.value++);
   final router = GoRouter(
+    navigatorKey: captchaNavigator,
     initialLocation: '/splash',
     refreshListenable: refresh,
     redirect: (context, s) {
