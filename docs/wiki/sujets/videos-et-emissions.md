@@ -5,6 +5,7 @@ Mis à jour le 21/12/2026.
 ## Lecteur intégré
 - Toute vidéo se lit dans PredVibe (`playVideo`, `core/embed*.dart`), en mode sans cookie. Rien n'est chargé avant le toucher : forfait data et vie privée.
 - Certaines chaînes interdisent la lecture hors de YouTube : NBA, NFL, LaLiga, Ligue 1, UEFA, FIFA, F1, MLB… (13 sur 35 au 21/12). Colonne `video_channels.embed` : à `false`, l'app ouvre YouTube directement. Une chaîne de club ajoutée par le robot est supposée lisible ; le bouton « Ouvrir dans YouTube » reste donc toujours visible. Le serveur ne peut pas détecter l'interdiction, seul un vrai lecteur la révèle (erreur 150).
+- **Ne jamais contourner cette interdiction** (extraire le flux vidéo, passer par un site relais) : contraire aux conditions de YouTube et aux droits de diffusion, avec risque de retrait des stores ; et les adresses extraites expirent en quelques heures. À la place : les vidéos lisibles dans l'app passent d'abord, et les autres s'ouvrent dans une fenêtre intégrée sur Android et iOS (`openLink(inApp: true)`), dans un nouvel onglet sur le web.
 - **Piège, erreur 153** : YouTube refuse un lecteur dont la page ne s'identifie pas. Notre site envoie `no-referrer` ; le cadre porte donc sa propre règle `strict-origin-when-cross-origin`. Les apps Android et iOS passent par `lecteur.html`, qui doit rester en ligne.
 - La règle de sécurité du site (CSP, `tools/deploy_web.sh`) n'autorise que `www.youtube-nocookie.com` et Turnstile.
 

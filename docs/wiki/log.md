@@ -65,3 +65,6 @@ Flutter web n'accepte par défaut que le doigt pour faire glisser une liste. `Dr
 
 ## [2026-12-21] livraison | Vidéos du jour : résumés, buts, émissions
 Rubriques automatiques renouvelées toute la journée, 22 chaînes ajoutées, vidéos reliées à leur match. Voir [videos-et-emissions](sujets/videos-et-emissions.md).
+
+## [2026-12-21] décision | Pas de contournement des vidéos réservées à YouTube
+Les vidéos lisibles dans l'app passent d'abord ; les autres s'ouvrent dans une fenêtre intégrée sur mobile. Voir [videos-et-emissions](sujets/videos-et-emissions.md).

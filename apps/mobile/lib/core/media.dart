@@ -114,11 +114,12 @@ class _Star extends StatelessWidget {
   )));
 }
 
-Future<void> openLink(BuildContext context, String url) async {
+/// [inApp] : la page s'ouvre par-dessus PredVibe sur Android et iOS, et se ferme d'un geste. Nouvel onglet sur le web.
+Future<void> openLink(BuildContext context, String url, {bool inApp = false}) async {
   final uri = Uri.tryParse(url);
   if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return;
   try {
-    if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+    if (await launchUrl(uri, mode: inApp ? LaunchMode.inAppBrowserView : LaunchMode.externalApplication)) return;
   } on Exception {
     // Message ci-dessous.
   }
@@ -138,7 +139,7 @@ Future<void> playVideo(BuildContext context, String id, String title, {String? f
         Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: c.text.titleSmall)),
         Padding(padding: const EdgeInsets.all(8), child: OverflowBar(alignment: MainAxisAlignment.end, children: [
           if (fixture != null) TextButton.icon(onPressed: () { Navigator.pop(c); context.push('/match/$fixture'); }, icon: const Icon(Icons.scoreboard_outlined, size: 16), label: Text(tr('Voir le match', 'See the match'))),
-          TextButton.icon(onPressed: () => openLink(c, 'https://www.youtube.com/watch?v=$id'), icon: const Icon(Icons.open_in_new, size: 16), label: Text(tr('Ouvrir dans YouTube', 'Open in YouTube'))),
+          TextButton.icon(onPressed: () => openLink(c, 'https://www.youtube.com/watch?v=$id', inApp: true), icon: const Icon(Icons.open_in_new, size: 16), label: Text(tr('Ouvrir dans YouTube', 'Open in YouTube'))),
           TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Fermer', 'Close'))),
         ])),
       ])),
@@ -187,7 +188,7 @@ class _LiveStageState extends State<LiveStage> {
           child: Material(
             color: midnight,
             child: InkWell(
-              onTap: !live ? null : () => video == null ? openLink(context, s['link'] as String) : setState(() => playing = true),
+              onTap: !live ? null : () => video == null ? openLink(context, s['link'] as String, inApp: true) : setState(() => playing = true),
               child: AspectRatio(
                 aspectRatio: 16 / 9,
                 child: Stack(fit: StackFit.expand, children: [
@@ -270,7 +271,7 @@ class _VideoRailState extends State<VideoRail> {
                   clipBehavior: Clip.antiAlias,
                   margin: EdgeInsets.zero,
                   child: InkWell(
-                    onTap: () => v['embed'] == false ? openLink(context, 'https://www.youtube.com/watch?v=${v['id']}') : playVideo(context, v['id'] as String, v['title'] as String, fixture: v['fixture'] as String?),
+                    onTap: () => v['embed'] == false ? openLink(context, 'https://www.youtube.com/watch?v=${v['id']}', inApp: true) : playVideo(context, v['id'] as String, v['title'] as String, fixture: v['fixture'] as String?),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       SizedBox(height: 126, width: 226, child: Stack(fit: StackFit.expand, children: [
                         CachedNetworkImage(imageUrl: 'https://i.ytimg.com/vi/${v['id']}/mqdefault.jpg', fit: BoxFit.cover, errorWidget: (_, _, _) => const ColoredBox(color: midnight)),
