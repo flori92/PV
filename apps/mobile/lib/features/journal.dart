@@ -107,7 +107,7 @@ class _DeskPageState extends State<DeskPage> {
   void _refresh() => setState(() => _data = _load());
 
   String get _url {
-    const site = String.fromEnvironment('PV_APP_URL', defaultValue: 'https://predvibe-app.pages.dev');
+    const site = String.fromEnvironment('PV_APP_URL', defaultValue: 'https://app.predvibe.app');
     final base = kIsWeb ? Uri.base.origin : site;
     return '$base/#/journal/${Uri.encodeComponent(widget.slug!)}';
   }

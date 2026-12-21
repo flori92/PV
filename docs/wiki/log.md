@@ -26,3 +26,6 @@ Supabase sain. HSTS et CSP stricte ajoutés, testés sur une prévisualisation p
 
 ## [2026-12-21] question | Domaine à moins de 10 € chez Cloudflare
 Disponibles au 21/12 (1re année / renouvellement, USD) : predvibe.app 8,20/14,20 · predvibe.dev 8,20/12,20 · predvibe.org 8,50/11,20 · predvibe.com 11,17/11,17 · .online/.site/.fun 4,99 puis 27,70 à 30,20. Achat à faire par l'utilisateur (coordonnées du titulaire), puis `bash tools/domain_activate.sh <réception> <domaine>`.
+
+## [2026-12-21] livraison | predvibe.app en service
+Sous-domaines, transfert d'e-mails, zone durcie, Supabase et modèles d'e-mails basculés ; sites republiés. Voir [hebergement-domaine](sujets/hebergement-domaine.md).

@@ -4,7 +4,7 @@
 # Pages plutôt que Workers : les adresses *.pages.dev ne contiennent pas le nom du compte Cloudflare.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-APP_URL="${1:-https://predvibe-app.pages.dev/}"
+APP_URL="${1:-https://app.predvibe.app/}"
 if [[ ! "$APP_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._/-]*)?$ ]]; then
   echo "Adresse HTTPS de l’application invalide." >&2
   exit 2

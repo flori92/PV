@@ -3,8 +3,8 @@ Les fichiers vont dans supabase/templates et se publient avec `npx supabase conf
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / 'supabase' / 'templates'
-LOGO = 'https://predvibe.pages.dev/assets/icon-192.png'
-SITE = 'https://predvibe.pages.dev'
+LOGO = 'https://predvibe.app/assets/icon-192.png'
+SITE = 'https://predvibe.app'
 
 # (fichier, titre FR, texte FR, bouton FR, titre EN, texte EN, bouton EN, pied FR, pied EN, code à usage unique)
 MAILS = [
@@ -29,13 +29,13 @@ MAILS = [
     # Alertes de sécurité, sans lien : on prévient, on n'invite à rien cliquer.
     ('password_changed', 'Ton mot de passe a changé', 'Le mot de passe du compte {{ .Email }} vient d’être modifié.', None,
      'Your password changed', 'The password for {{ .Email }} was just changed.', None,
-     'Ce n’est pas toi ? Utilise « Mot de passe oublié » dans l’app et écris à contact@predvibe.eu.org.', 'Not you? Use “Forgot password” in the app and write to contact@predvibe.eu.org.', False),
+     'Ce n’est pas toi ? Utilise « Mot de passe oublié » dans l’app et écris à contact@predvibe.app.', 'Not you? Use “Forgot password” in the app and write to contact@predvibe.app.', False),
     ('email_changed', 'Ton adresse e-mail a changé', 'L’adresse de ton compte PredVibe est maintenant {{ .Email }}.', None,
      'Your email address changed', 'Your PredVibe account address is now {{ .Email }}.', None,
-     'Ce n’est pas toi ? Écris à contact@predvibe.eu.org.', 'Not you? Write to contact@predvibe.eu.org.', False),
+     'Ce n’est pas toi ? Écris à contact@predvibe.app.', 'Not you? Write to contact@predvibe.app.', False),
     ('mfa_factor_enrolled', 'Double authentification activée', 'Une application d’authentification vient d’être associée au compte {{ .Email }}.', None,
      'Two-factor authentication on', 'An authenticator app was just linked to {{ .Email }}.', None,
-     'Ce n’est pas toi ? Change ton mot de passe et écris à contact@predvibe.eu.org.', 'Not you? Change your password and write to contact@predvibe.eu.org.', False),
+     'Ce n’est pas toi ? Change ton mot de passe et écris à contact@predvibe.app.', 'Not you? Change your password and write to contact@predvibe.app.', False),
 ]
 
 BUTTON = '<p style="margin:0 0 24px"><a href="{{{{ .ConfirmationURL }}}}" style="display:inline-block;background:#c2ff38;color:#0b1018;text-decoration:none;font-size:16px;font-weight:bold;padding:14px 24px;border-radius:8px">{}</a></p>'

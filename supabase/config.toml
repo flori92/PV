@@ -5,9 +5,10 @@ schemas = ["public"]
 max_rows = 1000
 
 [auth]
-site_url = "https://predvibe-app.pages.dev/"
+site_url = "https://app.predvibe.app/"
 additional_redirect_urls = [
   "predvibe://login",
+  "https://app.predvibe.app/**",
   "https://predvibe-app.pages.dev/**",
   "https://*.predvibe-app.pages.dev/**",
   "http://localhost:*/**",

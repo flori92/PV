@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# À lancer une fois predvibe.eu.org validé par EU.org (zone Cloudflare « active ») :
-#   bash tools/domain_activate.sh <adresse de réception> [domaine, par défaut predvibe.eu.org]
+# À lancer quand une zone Cloudflare est « active » (predvibe.app depuis le 21/12/2026) :
+#   bash tools/domain_activate.sh <adresse de réception> [domaine, par défaut predvibe.app]
 # Active le routage e-mail, fait suivre contact@ et support@ vers l'adresse donnée,
 # puis republie les sites avec l'adresse définitive de l'app.
 set -euo pipefail
 DEST="${1:?Adresse de réception requise (déjà vérifiée dans Cloudflare Email Routing)}"
-ZONE="${2:-predvibe.eu.org}"
+ZONE="${2:-predvibe.app}"
 ZID=$(cf zones list | python -c "import sys,json;t=sys.stdin.read();print(next(z['id'] for z in json.loads(t[t.index('['):]) if z['name']=='$ZONE'))")
 STATUS=$(cf zones list | python -c "import sys,json;t=sys.stdin.read();print(next(z['status'] for z in json.loads(t[t.index('['):]) if z['name']=='$ZONE'))")
 [ "$STATUS" = active ] || { echo "Zone $ZONE encore « $STATUS » : EU.org n'a pas fini." >&2; exit 1; }
