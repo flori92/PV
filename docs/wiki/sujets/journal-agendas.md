@@ -8,7 +8,7 @@ Fusionné le 21/12 depuis la branche de Codex, **inactif en production**.
 
 - **Journal** : deux éditions par jour (7 h et 18 h, heure de Douala). Le service cherche les nouvelles sur dix médias choisis (via Perplexity), puis Gemini rédige une synthèse en français et un second passage la relit. Des garde-fous refusent l'édition si un chiffre n'est pas dans les sources, si un texte est copié, ou s'il manque des médias ou des sports différents. Arrêt immédiat : `PV_NEWS=off`.
 - **Agendas** : F1 et sports mécaniques, boxe, athlétisme, cyclisme et golf en consultation seule ; aucun marché ni règlement n'en découle.
-- **Catalogue resserré à 17 disciplines** : l'app masque huit sports (AFL, netball, badminton, hockey sur gazon, tennis de table, crosse, fléchettes, snooker). Côté serveur, ils ne sont coupés que si l'on lance `tools/scope17.sql`, ce qui n'a pas été fait au 21/12.
+- **Catalogue resserré à 17 disciplines** : l'app masque huit sports (AFL, netball, badminton, hockey sur gazon, tennis de table, crosse, fléchettes, snooker). Côté serveur, ils étaient déjà coupés au 21/12 (aucune compétition active, aucun match ni pronostic en attente), probablement par `tools/scope17.sql` lancé hors back-office. Le serveur et l'app proposent donc les mêmes sports.
 - **Activation** (dans l'ordre) :
   1. déployer la fonction `vibe-desk` et son bucket privé ;
   2. lancer `tools/install_desk.sql` ;

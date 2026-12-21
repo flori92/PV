@@ -17,3 +17,6 @@ Voir [la décision](decisions/2026-12-19-pwa-avant-stores.md).
 
 ## [2026-12-21] revue | Branche Codex « journal et 17 sports » relue, améliorée, fusionnée, supprimée
 Deux tests corrigés. Le journal et les agendas sont masqués tant que PV_DESK n'est pas activé, et le sélecteur se limite aux sports du serveur. Fusion 4a48836. Voir [journal-agendas](sujets/journal-agendas.md).
+
+## [2026-12-21] livraison | Catalogue aligné et web republié
+Les huit sports retirés n'avaient déjà plus de compétition active en production, donc aucun changement en base. Web republié depuis main (4a48836 et suivants).
