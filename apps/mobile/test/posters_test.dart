@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:predvibe/core/media.dart';
 import 'package:predvibe/core/photo_catalog.dart';
@@ -59,6 +60,27 @@ void main() {
       ])),
     )));
     expect(find.text('Vidéos officielles'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Émission : annoncée, en direct, puis retirée', (t) async {
+    await initializeDateFormatting();
+    String at(int h) => DateTime.now().add(Duration(hours: h)).toUtc().toIso8601String();
+    Future<void> show(int from, int to, {String? video = 'abcdefghijk'}) => t.pumpWidget(MaterialApp(theme: buildTheme(Brightness.dark), home: Scaffold(body: ListView(children: [
+      LiveStage({'id': 1, 'title_fr': 'Le débrief', 'title_en': 'The debrief', 'platform': video == null ? 'tiktok' : 'youtube', 'video': video, 'link': 'https://www.tiktok.com/@predvibe/live', 'starts_at': at(from), 'ends_at': at(to)}),
+    ]))));
+    await show(3, 4);
+    expect(find.textContaining('Bientôt en direct'), findsOneWidget);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
+    await show(-1, 1);
+    expect(find.text('EN DIRECT'), findsOneWidget);
+    await t.tap(find.text('EN DIRECT'));
+    await t.pump();
+    expect(find.text('EN DIRECT'), findsNothing); // le lecteur a pris la place de la carte
+    await show(-1, 1, video: null);
+    expect(find.text('À suivre sur TikTok'), findsOneWidget);
+    await show(-3, -1);
+    expect(find.text('Le débrief'), findsNothing);
     expect(t.takeException(), isNull);
   });
 

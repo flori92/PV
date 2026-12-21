@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api.dart';
+import 'embed.dart';
 import 'l10n.dart';
 import 'posters.dart';
 import 'state.dart';
@@ -123,7 +124,95 @@ Future<void> openLink(BuildContext context, String url) async {
   if (context.mounted) toast(context, tr('Ouverture impossible sur cet appareil.', 'Could not open this on your device.'));
 }
 
-/// Vidéos des chaînes officielles, ouvertes dans YouTube. Rien si le serveur n'en a pas.
+/// Vidéo lue dans PredVibe. Certaines chaînes interdisent la lecture hors de YouTube : le bouton reste toujours là.
+Future<void> playVideo(BuildContext context, String id, String title) => showDialog<void>(
+  context: context,
+  builder: (c) => Dialog(
+    insetPadding: const EdgeInsets.all(12),
+    clipBehavior: Clip.antiAlias,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 900),
+      child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        AspectRatio(aspectRatio: 16 / 9, child: YouTubeFrame(id)),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: c.text.titleSmall)),
+        Padding(padding: const EdgeInsets.all(8), child: OverflowBar(alignment: MainAxisAlignment.end, children: [
+          TextButton.icon(onPressed: () => openLink(c, 'https://www.youtube.com/watch?v=$id'), icon: const Icon(Icons.open_in_new, size: 16), label: Text(tr('Ouvrir dans YouTube', 'Open in YouTube'))),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Fermer', 'Close'))),
+        ])),
+      ])),
+    ),
+  ),
+);
+
+/// Émission PredVibe en tête de l'accueil : annoncée 24 h avant, en direct à l'heure dite, retirée à la fin.
+class LiveStage extends StatefulWidget {
+  const LiveStage(this.show, {super.key});
+  final Json show;
+  @override
+  State<LiveStage> createState() => _LiveStageState();
+}
+
+class _LiveStageState extends State<LiveStage> {
+  Timer? _tick;
+  bool playing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 20), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.show, video = s['video'] as String?, title = s['title_$appLang'] as String;
+    final start = localDate(s['starts_at'] as String), now = DateTime.now(), live = !start.isAfter(now);
+    if (!localDate(s['ends_at'] as String).isAfter(now)) return const SizedBox.shrink();
+    if (playing && live && video != null) {
+      return Padding(padding: const EdgeInsets.only(bottom: 12), child: ClipRRect(borderRadius: BorderRadius.circular(18), child: AspectRatio(aspectRatio: 16 / 9, child: YouTubeFrame(video))));
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Semantics(
+        button: live,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Material(
+            color: midnight,
+            child: InkWell(
+              onTap: !live ? null : () => video == null ? openLink(context, s['link'] as String) : setState(() => playing = true),
+              child: AspectRatio(
+                aspectRatio: 16 / 9,
+                child: Stack(fit: StackFit.expand, children: [
+                  if (video == null) Image.asset('assets/images/hero.webp', fit: BoxFit.cover)
+                  else CachedNetworkImage(imageUrl: 'https://i.ytimg.com/vi/$video/hqdefault.jpg', fit: BoxFit.cover, errorWidget: (_, _, _) => Image.asset('assets/images/hero.webp', fit: BoxFit.cover)),
+                  const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x330B1018), Color(0xE60B1018)]))),
+                  if (live) const Center(child: DecoratedBox(decoration: BoxDecoration(color: lime, shape: BoxShape.circle), child: Padding(padding: EdgeInsets.all(10), child: Icon(Icons.play_arrow_rounded, color: midnight, size: 34)))),
+                  Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(color: live ? const Color(0xFFE5484D) : const Color(0xCC0B1018), borderRadius: BorderRadius.circular(8)),
+                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), child: Text(live ? tr('EN DIRECT', 'LIVE') : '${tr('Bientôt en direct', 'Live soon')} · ${dayLabel(start, short: true)} ${hour(start)}', style: context.text.labelMedium!.copyWith(color: Colors.white, fontWeight: FontWeight.w800))),
+                    ),
+                    const Spacer(),
+                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.text.titleLarge!.copyWith(color: Colors.white)),
+                    if (video == null) Text(tr('À suivre sur TikTok', 'Watch on TikTok'), style: context.text.bodySmall!.copyWith(color: Colors.white)),
+                  ])),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Vidéos des chaînes officielles. Rien si le serveur n'en a pas.
 class VideoRail extends StatelessWidget {
   const VideoRail(this.videos, {super.key});
   final List<Json> videos;
@@ -144,16 +233,16 @@ class VideoRail extends StatelessWidget {
               width: 226,
               child: Semantics(
                 button: true,
-                label: tr('Ouvrir dans YouTube', 'Open in YouTube'),
+                label: v['embed'] == false ? tr('Ouvrir dans YouTube', 'Open in YouTube') : tr('Lire la vidéo', 'Play video'),
                 child: Card(
                   clipBehavior: Clip.antiAlias,
                   margin: EdgeInsets.zero,
                   child: InkWell(
-                    onTap: () => openLink(context, 'https://www.youtube.com/watch?v=${v['id']}'),
+                    onTap: () => v['embed'] == false ? openLink(context, 'https://www.youtube.com/watch?v=${v['id']}') : playVideo(context, v['id'] as String, v['title'] as String),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       SizedBox(height: 126, width: 226, child: Stack(fit: StackFit.expand, children: [
                         CachedNetworkImage(imageUrl: 'https://i.ytimg.com/vi/${v['id']}/mqdefault.jpg', fit: BoxFit.cover, errorWidget: (_, _, _) => const ColoredBox(color: midnight)),
-                        const Center(child: DecoratedBox(decoration: BoxDecoration(color: Color(0xB30B1018), shape: BoxShape.circle), child: Padding(padding: EdgeInsets.all(8), child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 28)))),
+                        Center(child: DecoratedBox(decoration: const BoxDecoration(color: Color(0xB30B1018), shape: BoxShape.circle), child: Padding(padding: const EdgeInsets.all(8), child: Icon(v['embed'] == false ? Icons.open_in_new : Icons.play_arrow_rounded, color: Colors.white, size: v['embed'] == false ? 22 : 28)))),
                       ])),
                       Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(10, 6, 10, 2), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Flexible(child: Text(v['title'] as String, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.text.labelMedium)),

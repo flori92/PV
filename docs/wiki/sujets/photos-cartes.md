@@ -14,7 +14,7 @@ Aucune intervention. Deux équipes par passage, celles qui jouent sous 14 jours 
 3. Commons donne le fichier : licence CC0, domaine public, CC BY ou CC BY-SA, auteur connu.
 4. La copie va dans le dépôt public `banners/auto`. Les photos périmées sont remplacées et effacées ; **celles envoyées à la main ne bougent jamais**.
 
-**Vidéos** : flux publics des chaînes officielles (ligues, puis clubs quand ils jouent), gardées 45 jours, titres de paris écartés. L'app montre la miniature et ouvre YouTube. Affichées sur l'accueil, « Découvrir » et l'onglet Infos du match.
+**Vidéos** : flux publics des chaînes officielles (ligues, puis clubs quand ils jouent), gardées 45 jours, titres de paris écartés. Elles se lisent dans l'app ([lecteur](videos-et-emissions.md)). Affichées sur l'accueil, « Découvrir » et l'onglet Infos du match.
 
 Suivi dans le back-office, onglet « Médias » : on peut y couper une chaîne.
 

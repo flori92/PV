@@ -56,3 +56,6 @@ Stades et salles réels derrière les affiches, écussons face à face, dernier 
 
 ## [2026-12-21] livraison | Images et vidéos automatiques, publicité prête
 Un robot trouve seul stades, joueurs actuels et vidéos officielles. Photos étendues à la page match, VibeRank, défis et tendances. Régie publicitaire complète, éteinte. Le « media center » d'un autre assistant, vide, a été repris. Voir [photos-cartes](sujets/photos-cartes.md) et [publicite](sujets/publicite.md).
+
+## [2026-12-21] livraison | Lecteur vidéo intégré et émissions en direct
+Les vidéos se lisent dans PredVibe. Une émission YouTube ou TikTok se programme au back-office et s'affiche seule en tête de l'accueil. Voir [videos-et-emissions](sujets/videos-et-emissions.md).

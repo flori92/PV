@@ -21,7 +21,7 @@ HEADERS="/*
 SUPA=$(python -c "import json;print(json.load(open('apps/mobile/config/production.json'))['SUPABASE_URL'])")
 # Flutter web : scripts locaux seulement (aucun script en ligne), WebAssembly autorisé ;
 # images et polices de secours externes permises, connexions limitées à HTTPS.
-FLUTTER_CSP="; default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https: ${SUPA/https/wss}; manifest-src 'self'; frame-src https://challenges.cloudflare.com"
+FLUTTER_CSP="; default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https: ${SUPA/https/wss}; manifest-src 'self'; frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com"
 
 (cd apps/mobile
  flutter build web --no-web-resources-cdn --dart-define-from-file=config/production.json -o "$OUT/app"

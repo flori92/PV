@@ -254,6 +254,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               if (!wide) sports(false),
               if (featured) ...[
                 const SizedBox(height: 8),
+                Read(query('live_shows'), rows: 0, (context, d) => Column(children: [for (final s in (d as List? ?? const []).cast<Json>()) LiveStage(s, key: ValueKey(s['id']))])),
                 Read(query('home_hero'), rows: 2, (context, d) {
                   final cards = ((d as Json)['cards'] as List).cast<Json>();
                   // Preserve editorial campaigns, then surface playable matches before social cards.

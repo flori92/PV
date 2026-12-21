@@ -823,7 +823,7 @@ class DemoBackend extends Backend {
         return {'photos': <dynamic>[], 'home_star': null, 'away_star': null, 'videos': <dynamic>[]};
       case 'pick_ad':
         return null;
-      case 'list_videos' || 'photo_credits' || 'list_challenges' || 'nation_leaderboard' || 'squad_requests':
+      case 'live_shows' || 'list_videos' || 'photo_credits' || 'list_challenges' || 'nation_leaderboard' || 'squad_requests':
         return <dynamic>[];
       case 'match_room':
         return {'messages': <dynamic>[], 'reactions': <String, dynamic>{}, 'mine': null};

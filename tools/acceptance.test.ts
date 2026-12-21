@@ -1083,7 +1083,7 @@ test("surface RPC : signatures préservées, schéma interne inaccessible aux cl
   const [{ n }] = await q(`select count(*)::int n from pg_proc where pronamespace='public'::regnamespace
     and not prosecdef and prosqlbody is not null and has_function_privilege('authenticated',oid,'EXECUTE')
     and not has_function_privilege('anon',oid,'EXECUTE')`);
-  assert.equal(n, 141);
+  assert.equal(n, 145);
   assert.deepEqual(await q(`select proname from pg_proc where pronamespace='public'::regnamespace and prosecdef
     and (has_function_privilege('authenticated',oid,'EXECUTE') or has_function_privilege('anon',oid,'EXECUTE'))`), []);
   const c = await pool.connect();
@@ -1332,6 +1332,7 @@ test("médias automatiques : plan, photos remplacées, vidéos, joueurs jamais p
   assert.equal((await media()).home_star.url, img("main")); // la photo envoyée à la main reste et passe devant
   await q("select public.worker_media_videos($1::jsonb)", [JSON.stringify([{ id: "abcdefghijk", channel: "UCabcdefghijklmnopqrstuv", title: "Résumé", at: new Date().toISOString() }, { id: "abcdefghijl", channel: "UCinconnue000000000000000", title: "x", at: new Date().toISOString() }])]);
   assert.equal((await media()).videos.length, 1);
+  assert.equal((await media()).videos[0].embed, true);
   assert.ok((await call("list_videos", {}, as(u))).some((v: { id: string }) => v.id === "abcdefghijk"));
   await call("admin_set_channel", { p_id: "UCabcdefghijklmnopqrstuv", p_active: false }, as(op, "aal2"));
   assert.equal((await media()).videos.length, 0);
@@ -1357,4 +1358,22 @@ test("publicité : éteinte par défaut, sans pari, jamais pendant une pause, co
   assert.equal(await call("pick_ad", { p_placement: "home" }, as(u)), null); // plafond de vues atteint
   assert.equal((await call("admin_ads", {}, as(op, "aal2"))).ads[0].views, 1);
   await call("admin_switch_ads", { p_on: false }, as(boss, "aal2"));
+});
+
+test("émissions : annoncées 24 h avant, retirées à la fin, liens contrôlés, droits déclarés", async () => {
+  const u = await player(), op = await player();
+  await q("insert into app.staff values ($1, 'operator')", [op]);
+  const at = (h: number) => new Date(Date.now() + h * 36e5).toISOString();
+  const show = { title_fr: "Le débrief", title_en: "The debrief", platform: "youtube", video: "abcdefghijk", link: "https://www.youtube.com/watch?v=abcdefghijk", starts_at: at(-1), ends_at: at(1), rights: true };
+  const save = (x: object, who = as(op, "aal2")) => call("admin_save_show", { p: { ...show, ...x } }, who);
+  await fails(save({}, as(u, "aal2")), "FORBIDDEN");
+  for (const x of [{ rights: false }, { link: "https://ailleurs.example/" }, { platform: "tiktok" }, { ends_at: at(20) }]) await fails(save(x), "INVALID_INPUT");
+  const live = await save({});
+  const soon = await save({ platform: "tiktok", video: null, link: "https://www.tiktok.com/@predvibe/live", starts_at: at(5), ends_at: at(6) });
+  await save({ starts_at: at(48), ends_at: at(49) });
+  assert.deepEqual((await call("live_shows", {}, as(u))).map((s: { id: number }) => s.id), [live, soon]);
+  await call("admin_end_show", { p_id: live }, as(op, "aal2"));
+  await call("admin_end_show", { p_id: soon }, as(op, "aal2"));
+  assert.deepEqual(await call("live_shows", {}, as(u)), []);
+  assert.equal((await call("admin_live_shows", {}, as(op, "aal2"))).length, 2); // terminée gardée, annulée supprimée
 });

@@ -144,6 +144,7 @@ class _AdminState extends State<_Admin> {
       if (any(const ['support', 'operator'])) (Icons.view_carousel_outlined, 'À la une', _HeroAdmin(r)),
       if (any(const ['support', 'operator'])) (Icons.campaign_outlined, 'Communication', _Announcements(r)),
       if (any(const ['support', 'operator', 'validator'])) (Icons.perm_media_outlined, 'Médias', _Media(r)),
+      if (any(const ['support', 'operator'])) (Icons.live_tv, 'Émissions', _Shows(r)),
       if (any(const ['support', 'operator'])) (Icons.ads_click, 'Publicité', _Ads(r)),
       if (any(const ['support', 'operator'])) (Icons.emoji_events, 'Défis', _ChallengesAdmin(r)),
       if (any(const ['support', 'operator', 'validator'])) (Icons.hub_outlined, 'Sources', _Sources(r)),
@@ -565,6 +566,76 @@ class _Media extends ConsumerWidget {
           ),
         ])),
       ]);
+    }),
+  ]);
+}
+
+/// Lien collé tel quel depuis YouTube ou TikTok : (plateforme, vidéo, adresse nettoyée), ou null.
+(String, String?, String)? parseShowLink(String raw) {
+  final u = Uri.tryParse(raw.trim());
+  if (u == null || u.scheme != 'https') return null;
+  final host = u.host.replaceFirst(RegExp(r'^(www|m)\.'), ''), path = u.pathSegments;
+  if (host == 'youtu.be' || host == 'youtube.com') {
+    final id = host == 'youtu.be' ? path.firstOrNull : u.queryParameters['v'] ?? (path.length > 1 && const {'live', 'shorts', 'embed'}.contains(path.first) ? path[1] : null);
+    return id != null && RegExp(r'^[\w-]{11}$').hasMatch(id) ? ('youtube', id, 'https://www.youtube.com/watch?v=$id') : null;
+  }
+  if (host == 'tiktok.com' && path.length == 2 && path[1] == 'live' && RegExp(r'^@[\w.]{2,24}$').hasMatch(path[0])) return ('tiktok', null, 'https://www.tiktok.com/${path[0]}/live');
+  return null;
+}
+
+class _Shows extends ConsumerWidget {
+  const _Shows(this.role);
+  final String role;
+
+  Future<void> _add(BuildContext context, WidgetRef ref) async {
+    final fr = TextEditingController(), en = TextEditingController(), link = TextEditingController();
+    var start = DateTime.now(), hours = 2, rights = false;
+    final ok = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c, set) {
+      final parsed = parseShowLink(link.text);
+      return AlertDialog(title: const Text('Nouvelle émission'), content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: fr, maxLength: 80, onChanged: (_) => set(() {}), decoration: const InputDecoration(labelText: 'Titre en français')),
+        TextField(controller: en, maxLength: 80, onChanged: (_) => set(() {}), decoration: const InputDecoration(labelText: 'Titre en anglais')),
+        TextField(controller: link, onChanged: (_) => set(() {}), decoration: InputDecoration(
+          labelText: 'Lien du direct', hintText: 'https://www.youtube.com/live/… ou https://www.tiktok.com/@compte/live',
+          helperText: parsed == null ? null : parsed.$1 == 'youtube' ? 'YouTube : le direct se lira dans PredVibe.' : 'TikTok : la carte ouvrira TikTok, qui n’offre pas de lecteur pour ses directs.', helperMaxLines: 2,
+          errorText: link.text.isNotEmpty && parsed == null ? 'Lien YouTube ou direct TikTok non reconnu.' : null)),
+        const SizedBox(height: 8),
+        ListTile(contentPadding: EdgeInsets.zero, title: const Text('Début'), subtitle: Text(dateTime(start)), trailing: const Icon(Icons.edit_calendar_outlined), onTap: () async {
+          final d = await showDatePicker(context: c, initialDate: start, firstDate: DateTime.now().subtract(const Duration(days: 1)), lastDate: DateTime.now().add(const Duration(days: 180)));
+          if (d == null || !c.mounted) return;
+          final h = await showTimePicker(context: c, initialTime: TimeOfDay.fromDateTime(start));
+          if (h != null) set(() => start = DateTime(d.year, d.month, d.day, h.hour, h.minute));
+        }),
+        DropdownButtonFormField<int>(initialValue: hours, decoration: const InputDecoration(labelText: 'Durée maximale'), items: [for (final h in const [1, 2, 3, 4, 6, 12]) DropdownMenuItem(value: h, child: Text('$h h'))], onChanged: (v) => set(() => hours = v!)),
+        CheckboxListTile(contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading, value: rights, onChanged: (v) => set(() => rights = v!), title: const Text('L’émission ne montre aucune image de match sans droits de diffusion et ne promeut aucun pari.')),
+      ]))),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Retour')), FilledButton(onPressed: rights && parsed != null && fr.text.trim().length > 2 && en.text.trim().length > 2 ? () => Navigator.pop(c, true) : null, child: const Text('Programmer'))]);
+    }));
+    final parsed = parseShowLink(link.text);
+    if (ok != true || parsed == null || !context.mounted) return;
+    await guard(context, () => ref.send('admin_save_show', {'p': {'title_fr': fr.text.trim(), 'title_en': en.text.trim(), 'platform': parsed.$1, 'video': parsed.$2, 'link': parsed.$3, 'rights': rights,
+      'starts_at': start.toUtc().toIso8601String(), 'ends_at': start.add(Duration(hours: hours)).toUtc().toIso8601String()}}));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => _Page('Émissions en direct', [
+    Row(children: [
+      Expanded(child: Text('L’émission apparaît en tête de l’accueil 24 heures avant, passe « En direct » à l’heure dite et disparaît à la fin. Créez d’abord le direct dans YouTube, puis collez son lien ici.', style: context.text.bodyMedium)),
+      const SizedBox(width: 16),
+      if (can(role, 'operator')) FilledButton.icon(onPressed: () => _add(context, ref), icon: const Icon(Icons.add), label: const Text('Émission')),
+    ]),
+    const SizedBox(height: 16),
+    Read(query('admin_live_shows'), (context, d) {
+      final l = (d as List).cast<Json>(), now = DateTime.now();
+      if (l.isEmpty) return const EmptyState(Icons.live_tv, 'Aucune émission', 'Les émissions programmées et passées apparaissent ici.');
+      return Card(child: Column(children: [for (final s in l) Builder(builder: (context) {
+        final start = localDate(s['starts_at'] as String), over = !localDate(s['ends_at'] as String).isAfter(now), live = !over && !start.isAfter(now);
+        return ListTile(
+          leading: Icon(live ? Icons.sensors : Icons.live_tv, color: live ? const Color(0xFFE5484D) : null),
+          title: Text(s['title_fr'] as String), subtitle: Text('${s['platform'] == 'youtube' ? 'YouTube' : 'TikTok'} · ${dateTime(start)} · ${over ? 'terminée' : live ? 'en direct' : 'à venir'}'),
+          trailing: over || !can(role, 'operator') ? null : TextButton(onPressed: () => guard(context, () => ref.send('admin_end_show', {'p_id': s['id']})), child: Text(live ? 'Terminer' : 'Annuler')),
+        );
+      })]));
     }),
   ]);
 }
