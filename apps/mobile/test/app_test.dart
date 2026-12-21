@@ -327,6 +327,30 @@ void main() {
     expect(find.byType(MatchCard), findsWidgets);
   });
 
+  testWidgets('calendrier : écussons face à face et logos de basket en colonne', (t) async {
+    await boot(t, size: const Size(320, 660), text: 1.25);
+    await tomorrow(t);
+    for (final sport in ['football', 'basketball']) {
+      final card = find.byWidgetPredicate((w) => w is MatchCard && w.f.sport == sport).first;
+      final f = t.widget<MatchCard>(card).f;
+      final logos = find.descendant(of: card, matching: find.byType(Crest));
+      expect(logos, findsNWidgets(2));
+      expect(t.widget<Crest>(logos.first).name, f.home);
+      expect(t.widget<Crest>(logos.last).name, f.away);
+      final home = t.getCenter(logos.first), away = t.getCenter(logos.last);
+      if (sport == 'football') {
+        final time = t.getCenter(find.descendant(of: card, matching: find.text(hour(f.kickoff))));
+        expect(home.dy, closeTo(away.dy, 1));
+        expect(time.dx, closeTo((home.dx + away.dx) / 2, 1));
+        expect(away.dx - home.dx, greaterThan(100));
+      } else {
+        expect(home.dx, closeTo(away.dx, 1));
+        expect(away.dy - home.dy, greaterThan(30));
+        expect(t.widget<Crest>(logos.first).round, isTrue);
+      }
+    }
+  });
+
   testWidgets('basketball : deux issues, pas de match nul, filtre par sport', (t) async {
     await boot(t);
     await tomorrow(t);

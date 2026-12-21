@@ -165,7 +165,7 @@ class _NextDay extends StatelessWidget {
     final first = next.first.kickoff, same = next.where((f) => dayLabel(f.kickoff) == dayLabel(first)).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       NoticeBar(Icons.event_outlined, tr('Pas de match ce jour-là. Prochains : ${dayLabel(first).toLowerCase()}.', 'No matches that day. Next: ${dayLabel(first)}.')),
-      for (final f in same.take(4)) Padding(padding: const EdgeInsets.only(bottom: 12), child: MatchCard(f, showDay: true)),
+      for (final f in same.take(4)) Padding(padding: const EdgeInsets.only(bottom: 12), child: MatchCard(f, calendar: true, showDay: true)),
       if (DateTime(first.year, first.month, first.day).difference(DateTime.now()).inDays < _MatchesPageState._after) OutlinedButton(onPressed: () => go(first), child: Text(tr('Voir les ${plural(same.length, 'match', 'matchs', '', '')} de ce jour', 'See ${plural(same.length, '', '', 'match', 'matches')} on that day'))),
     ]);
   });
@@ -201,7 +201,7 @@ class _LeagueState extends State<_League> {
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     Semantics(button: true, expanded: open, child: InkWell(onTap: () => setState(() => open = !open), child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: Row(children: [
       Icon(sportIcon(widget.list.first.sport), size: 20, color: context.pv.muted), const SizedBox(width: 8), Flag(widget.list.first.country, size: 18), Expanded(child: Text(widget.name, style: context.text.titleLarge)), Text('${widget.list.length}', style: context.text.labelMedium!.copyWith(color: context.pv.muted)), Icon(open ? Icons.expand_less : Icons.expand_more, color: context.pv.muted)])))),
-    if (open) for (final f in widget.list) Padding(padding: const EdgeInsets.only(bottom: 12), child: MatchCard(f, showDay: widget.showDay, league: false)),
+    if (open) for (final f in widget.list) Padding(padding: const EdgeInsets.only(bottom: 12), child: MatchCard(f, calendar: true, showDay: widget.showDay, league: false)),
   ]);
 }
 
