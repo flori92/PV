@@ -71,3 +71,6 @@ Les vidéos lisibles dans l'app passent d'abord ; les autres s'ouvrent dans une 
 
 ## [2026-12-21] bug | VibeWrapped mélangeait scores classés et tickets
 « 1 score, 100 % » en haut, « 5 joués » en bas : deux comptages différents sans légende. `my_stats` renvoie maintenant `all` (tous les pronostics réglés) ; `sports` et `markets` ne comptent que les choix de tickets, et l'app le dit.
+
+## [2026-12-21] décision | Combiné : une seule erreur rend une partie des jetons
+50 % sur 5 matchs, 40 % sur 4, 25 % sur 3. Aide « C'est quoi un multiplicateur ? » ajoutée. Voir [la décision](decisions/2026-12-21-combine-une-erreur.md).

@@ -4,7 +4,7 @@ sources: [supabase/migrations/20261219120000_challenges_live_clubs.sql, PDF « P
 ---
 # Modes de jeu
 
-- **Tickets** : simples (jusqu'à 20 par bulletin) ou combiné (2 à 5 matchs). Limites du jour : 10 bulletins et 2 000 VC.
+- **Tickets** : simples (jusqu'à 20 par bulletin) ou combiné (2 à 5 matchs, [une seule erreur rend une partie des jetons](../decisions/2026-12-21-combine-une-erreur.md)). Limites du jour : 10 bulletins et 2 000 VC.
 - **VibeRank, divisions, Hall of Fame, VibeQuiz, VibeWrapped, VibeAI, tendances, boutique cosmétique, carte joueur** (avec choix des informations partagées).
 - **Ligues** : privées ou publiques, duels, coupes ; **clubs** avec emblème, couleur, admission sur demande et palmarès.
 - **Défis V2** (sans VC, règlement par `app.settle_challenges`, XP au vainqueur) : Last Man Standing, Perfect Score, MultiSport, VibeBattle (1v1, 2v2, 5v5, club contre club), événements officiels et VibePredict créés dans le back-office (onglet « Défis »).

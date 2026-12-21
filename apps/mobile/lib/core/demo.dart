@@ -339,11 +339,12 @@ class DemoBackend extends Backend {
         s['status'] = _wins(s['key'] as String, f['home_score'] as int, f['away_score'] as int) ? 'won' : 'lost';
       }
       if (sels.any((s) => s['status'] == 'pending')) continue;
-      final won = sels.every((s) => s['status'] == 'won');
+      final won = sels.every((s) => s['status'] == 'won'), back = sels.where((s) => s['status'] == 'lost').length == 1 ? rescueFor(t['stake'] as int, sels.length) : 0;
       t['status'] = won ? 'won' : 'lost';
-      t['payout'] = won ? t['potential'] : 0;
+      t['payout'] = won ? t['potential'] : back;
       t['settled_at'] = _now().toUtc().toIso8601String();
       if (won) _move('payout', t['potential'] as int, t['id'] as String);
+      if (back > 0) _move('refund', back, t['id'] as String);
     }
     await _save();
   }

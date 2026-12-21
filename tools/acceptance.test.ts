@@ -75,7 +75,7 @@ test("AC02 ticket simple : 500 à 2,10 donne 10 550", async () => {
 });
 
 test("calculs du cahier : combinés réussi, annulé partiel, échec", async () => {
-  for (const [r2, expected] of [["won", 1080], ["void", 540], ["lost", 0]] as const) {
+  for (const [r2, expected] of [["won", 1080], ["void", 540], ["lost", 50]] as const) {
     const u = await player();
     const a = await fixture({ "1N2:1": 1.8 }), b = await fixture({ "1N2:1": 2.0 }), c = await fixture({ "1N2:1": 1.5 });
     await bet(u, 200, [sel(a), sel(b), sel(c)]);
@@ -1382,4 +1382,34 @@ test("émissions : annoncées 24 h avant, retirées à la fin, liens contrôlés
   await call("admin_end_show", { p_id: soon }, as(op, "aal2"));
   assert.deepEqual(await call("live_shows", {}, as(u)), []);
   assert.equal((await call("admin_live_shows", {}, as(op, "aal2"))).length, 2); // terminée gardée, annulée supprimée
+});
+
+test("combiné, une seule erreur : 50, 40, 25 ou 0 % rendus ; deux erreurs, match annulé, ancien ticket, correction", async () => {
+  // Résultat de chaque match : 1 gagné, 0 perdu, x annulé. Mise de 150 VC.
+  const run = async (plan: string, old = false) => {
+    const u = await player(), list = [];
+    for (const _ of plan) list.push(await fixture({ "1N2:1": 1.5 }));
+    const t = await bet(u, 150, list.map((f) => sel(f)));
+    if (old) await q("update app.tickets set rescue = false where id = $1", [t.id]);
+    for (const [i, f] of list.entries()) {
+      if (plan[i] === "x") { await q("update app.fixtures set status = 'cancelled', result_version = 1 where id = $1", [f.id]); await q("select app.tick()"); }
+      else await finish(f.id, plan[i] === "1" ? 1 : 0, plan[i] === "1" ? 0 : 1);
+    }
+    const [k] = await call("my_tickets", {}, as(u));
+    assert.equal(await balance(u), 9850 + k.payout);
+    return { u, list, t, k };
+  };
+  for (const [plan, back] of [["11110", 75], ["1110", 60], ["110", 37], ["10", 0], ["0", 0], ["11100", 0], ["1110x", 60], ["10xx", 0]] as const) {
+    const { k, t } = await run(plan);
+    assert.deepEqual([k.status, k.payout], ["lost", back], plan);
+    if (plan === "11110") assert.equal(t.rescue, 75); // annoncé dès la validation
+  }
+  assert.equal((await run("11110", true)).k.payout, 0);
+  const { u, list } = await run("11110");
+  const note = (await call("my_notifications", {}, as(u))).find((x: { kind: string }) => x.kind === "result");
+  assert.deepEqual([note.payload.status, note.payload.payout], ["lost", 75]);
+  await finish(list[4].id, 1, 0); // le résultat est rectifié : le combiné devient gagnant, sans double versement
+  const [k] = await call("my_tickets", {}, as(u));
+  assert.deepEqual([k.status, k.payout], ["won", Math.floor(150 * 1.5 ** 5)]);
+  assert.equal(await balance(u), 9850 + k.payout);
 });

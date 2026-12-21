@@ -28,6 +28,29 @@ class SlipBar extends ConsumerWidget {
   }
 }
 
+/// Lien d'aide : la question revient souvent, et la réponse tient en un exemple.
+class MultiplierHelp extends StatelessWidget {
+  const MultiplierHelp({super.key});
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    icon: const Icon(Icons.help_outline, size: 18),
+    label: Text(tr('C’est quoi un multiplicateur ?', 'What is a multiplier?')),
+    onPressed: () => showDialog<void>(context: context, builder: (c) => AlertDialog(
+      title: Text(tr('Le multiplicateur', 'The multiplier')),
+      content: SingleChildScrollView(child: Text(tr(
+        'Si ton pronostic est bon, tes jetons sont multipliés par ce nombre. Plus le résultat est difficile à deviner, plus il est grand.\n\n'
+        'Exemple : 100 VC à ×1,56 rendent 156 VC si tu as raison, 0 sinon.\n\n'
+        'Dans un combiné, les multiplicateurs se multiplient entre eux : ×1,50 et ×2,00 donnent ×3,00. Il faut tout réussir.\n\n'
+        'Une seule erreur ? Une partie de tes jetons revient : 50 % sur 5 matchs, 40 % sur 4, 25 % sur 3.',
+        'If your pick is right, your tokens are multiplied by this number. The harder the result is to guess, the bigger it is.\n\n'
+        'Example: 100 VC at ×1.56 returns 156 VC if you are right, 0 if not.\n\n'
+        'In a combo, multipliers are multiplied together: ×1.50 and ×2.00 make ×3.00. Every pick must be right.\n\n'
+        'Only one miss? Part of your tokens comes back: 50% on 5 matches, 40% on 4, 25% on 3.'))),
+      actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('Compris', 'Got it')))],
+    )),
+  );
+}
+
 Future<void> showTicket(BuildContext context) => showModalBottomSheet<void>(context: context, isScrollControlled: true, useSafeArea: true, constraints: const BoxConstraints(maxWidth: 640), builder: (_) => const _TicketSheet());
 
 class _TicketSheet extends ConsumerStatefulWidget {
@@ -91,7 +114,7 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
         ButtonSegment(value: 'combo', enabled: s.picks.length <= SlipNotifier.maxCombo, label: Text(tr('Combiné', 'Combo'))),
       ], selected: {kind}, onSelectionChanged: (v) => setState(() => mode = v.first))),
       if (kind == 'multiple') Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Un ticket par match, avec les mêmes jetons. Un échec ne fait pas perdre les autres. Le bulletin compte pour un ticket dans ta limite du jour${s.picks.length > SlipNotifier.maxCombo ? ' ; le combiné va jusqu’à 5 matchs' : ''}.', 'One ticket per match, with the same tokens. One miss does not lose the others. The slip counts as one ticket in your daily limit${s.picks.length > SlipNotifier.maxCombo ? '; combos go up to 5 matches' : ''}.'), style: t.bodySmall))
-      else if (kind == 'combo') Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Un seul ticket. Les multiplicateurs se multiplient entre eux. Un match raté fait perdre le combiné.', 'One ticket. Multipliers are multiplied together. One missed match loses the combo.'), style: t.bodySmall)),
+      else if (kind == 'combo') Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Un seul ticket. Les multiplicateurs se multiplient entre eux. Une seule erreur rend une partie des jetons à partir de 3 matchs ; deux erreurs font tout perdre.', 'One ticket. Multipliers are multiplied together. From 3 matches, a single miss returns part of your tokens; two misses lose it all.'), style: t.bodySmall)),
       Text(plural(s.picks.length, 'sélection', 'sélections', 'selection', 'selections'), style: t.titleMedium), const SizedBox(height: 8),
       // Une carte par sélection, multiplicateur en pastille, comme sur la maquette mobile.
       for (final p in s.picks) Container(
@@ -128,6 +151,7 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
       if (kind == 'multiple') line(tr('Total engagé', 'Total tokens'), vc(total)),
       line(tr('Retour potentiel', 'Potential return'), vc(potential), strong: true),
       line(tr('dont bénéfice', 'of which profit'), signedVc(potential - total)),
+      if (kind == 'combo' && rescueFor(s.stake, s.picks.length) > 0) line(tr('Rendu si une seule erreur', 'Returned if only one miss'), vc(rescueFor(s.stake, s.picks.length))),
       if (balance >= total) line(tr('Solde après', 'Balance after'), vc(balance - total))
       else line(tr('Jetons manquants', 'Tokens needed'), vc(total - balance)),
         ]),
@@ -144,6 +168,7 @@ class _TicketSheetState extends ConsumerState<_TicketSheet> {
         }),
       ],
       AsyncButton(tr('Confirmer le pronostic', 'Confirm pick'), why == null ? send : null),
+      const MultiplierHelp(),
       const SizedBox(height: 8), Text(tr('Jetons virtuels, sans valeur réelle.', 'Virtual tokens with no real value.'), textAlign: TextAlign.center, style: t.bodySmall),
     ]));
   }
@@ -166,7 +191,7 @@ class TicketPanel extends ConsumerWidget {
         if(slip.picks.isEmpty) ...[
           const SizedBox(height:32),const Icon(Icons.touch_app_outlined,size:44,color:violet),
           const SizedBox(height:12),Text(tr('Choisis un multiplicateur sur un match à venir.','Pick a multiplier on an upcoming match.'),textAlign:TextAlign.center,style:t.bodyMedium),
-          const SizedBox(height:24),
+          const SizedBox(height:8),const MultiplierHelp(),const SizedBox(height:8),
         ] else ...[
           for(final p in slip.picks) ...[
             const Divider(height:24),

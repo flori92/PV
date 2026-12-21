@@ -24,4 +24,5 @@ Tenu à jour par l'agent (compétence `methode-projet`). Lire d'abord cette page
 - [decisions/2026-12-18-superadmin-jetons.md](decisions/2026-12-18-superadmin-jetons.md) : le superadmin ajuste seul, les autres à quatre yeux
 - [decisions/2026-12-21-domaine-predvibe-app.md](decisions/2026-12-21-domaine-predvibe-app.md) : predvibe.app acheté plutôt qu'attendre EU.org
 - [decisions/2026-12-21-relais-donnees.md](decisions/2026-12-21-relais-donnees.md) : direct et résultats sans API-Sports
+- [decisions/2026-12-21-combine-une-erreur.md](decisions/2026-12-21-combine-une-erreur.md) : 50, 40 ou 25 % rendus pour une seule erreur
 - [decisions/2026-12-19-pwa-avant-stores.md](decisions/2026-12-19-pwa-avant-stores.md) : la PWA suffit pour l'instant, Google Play plus tard

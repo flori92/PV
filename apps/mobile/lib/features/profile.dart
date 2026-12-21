@@ -314,6 +314,8 @@ class NotificationsPage extends ConsumerWidget {
             ? tr('Un résultat a été corrigé, ton ticket est à jour', 'A result was corrected, your ticket is up to date')
             : p['status'] == 'void'
             ? tr('Match annulé : ${vc(p['payout'] as int)} rendus', 'Match void: ${vc(p['payout'] as int)} returned')
+            : p['status'] == 'lost'
+            ? tr('Combiné presque réussi : ${vc(p['payout'] as int)} rendus', 'Combo so close: ${vc(p['payout'] as int)} returned')
             : tr('Pronostic réussi : ${vc(p['payout'] as int)} crédités', 'Correct pick: ${vc(p['payout'] as int)} credited'),
         () => context.go('/history?tab=1'),
       ),

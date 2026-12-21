@@ -15,6 +15,7 @@ import 'package:predvibe/core/posters.dart';
 import 'package:predvibe/core/state.dart';
 import 'package:predvibe/core/theme.dart';
 import 'package:predvibe/core/widgets.dart';
+import 'package:predvibe/features/history.dart';
 import 'package:predvibe/features/vibe_wrapped.dart';
 import 'package:predvibe/features/videos.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -154,6 +155,27 @@ void main() {
     expect(find.text('VibeRank : 1 bon résultat sur 1, 3 points'), findsOneWidget);
     expect(find.text('Tickets : 4 bons choix sur 5, 0 ticket gagné sur 1'), findsOneWidget);
     expect(find.text('5 justes sur 6'), findsOneWidget);
+  });
+
+  testWidgets('Combiné avec une seule erreur : « Presque réussi » et jetons rendus', (t) async {
+    await initializeDateFormatting();
+    expect([for (final n in [1, 2, 3, 4, 5]) rescueFor(150, n)], [0, 0, 37, 60, 75]);
+    Map<String, dynamic> pick(String status) => {'fixture': 'x$status', 'home': 'Lens', 'away': 'Lille', 'kickoff': '2026-12-20T18:00:00Z', 'home_score': 1, 'away_score': 0, 'key': '1N2:1', 'factor': 1.5, 'status': status};
+    Future<void> show(String status, int payout, List<String> picks) => t.pumpWidget(MaterialApp(theme: buildTheme(Brightness.dark), home: Scaffold(body: ListView(children: [
+      TicketCard({'id': '1', 'stake': 150, 'status': status, 'payout': payout, 'potential': 1139, 'rescue': 75, 'created_at': '2026-12-20T10:00:00Z', 'selections': [for (final p in picks) pick(p)]}),
+    ]))));
+    await show('lost', 75, ['won', 'won', 'won', 'won', 'lost']);
+    expect(find.text('Presque réussi'), findsOneWidget);
+    expect(find.textContaining('75'), findsOneWidget);
+    await show('lost', 0, ['lost', 'lost', 'won', 'won', 'won']);
+    expect(find.text('Non réussi'), findsOneWidget);
+    await show('pending', 0, ['won', 'pending', 'pending', 'pending', 'pending']);
+    expect(find.textContaining('Si une seule erreur'), findsOneWidget);
+    await show('pending', 0, ['lost', 'pending', 'pending', 'pending', 'pending']);
+    expect(find.textContaining('Une erreur déjà'), findsOneWidget);
+    expect(find.textContaining('Retour potentiel'), findsNothing); // le gain complet n'est plus possible
+    await show('pending', 0, ['lost', 'lost', 'pending', 'pending', 'pending']);
+    expect(find.text('Déjà perdu'), findsOneWidget);
   });
 
   test('Couverture hors ligne, noms des clubs et crédits', () {

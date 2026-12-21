@@ -93,13 +93,17 @@ class _PagedState extends ConsumerState<_Paged> {
   _ => (Icons.schedule, tr('En attente', 'Pending'), c.pv.gold),
 };
 
+/// Un combiné avec une seule erreur rend une partie des jetons : ce n'est ni gagné ni tout à fait perdu.
+bool almost(Json t) => t['status'] == 'lost' && ((t['payout'] as int?) ?? 0) > 0;
+
 class TicketCard extends StatelessWidget {
   const TicketCard(this.t, {super.key});
   final Json t;
   @override
   Widget build(BuildContext context) {
     final x = context.text, sels = (t['selections'] as List).cast<Json>(), stake = t['stake'] as int, pending = t['status'] == 'pending';
-    final (icon, label, color) = ticketStatus(context, t['status'] as String);
+    final (icon, label, color) = almost(t) ? (Icons.shield_outlined, tr('Presque réussi', 'So close'), context.pv.gold) : ticketStatus(context, t['status'] as String);
+    final rescue = t['rescue'] as int? ?? 0, missed = sels.where((s) => s['status'] == 'lost').length;
     return Card(margin: const EdgeInsets.only(bottom: 12), child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [Icon(icon, size: 18, color: color), const SizedBox(width: 6), Expanded(child: Text('$label${t['corrected'] == true ? tr(', corrigé', ', corrected') : ''}', style: x.labelMedium!.copyWith(color: color))),
         Text(dateTime(localDate(t['created_at'] as String)), style: x.bodySmall)]),
@@ -114,9 +118,12 @@ class TicketCard extends StatelessWidget {
       Row(children: [
         Expanded(child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 12, runSpacing: 4, children: [
         Text(tr('${vc(stake)} engagés', '${vc(stake)} played'), style: x.bodyMedium),
-        if (pending) Text(tr('Retour potentiel ${vc(t['potential'] as num)}', 'Potential return ${vc(t['potential'] as num)}'), style: x.titleSmall)
+        if (pending && missed > 0) Text(missed == 1 && rescue > 0 ? tr('Une erreur déjà : ${vc(rescue)} rendus si le reste passe', 'One miss already: ${vc(rescue)} returned if the rest is right') : tr('Déjà perdu', 'Already lost'), style: x.titleSmall)
+        else if (pending) Text(tr('Retour potentiel ${vc(t['potential'] as num)}', 'Potential return ${vc(t['potential'] as num)}'), style: x.titleSmall)
         else if (t['status'] == 'void') Text(tr('${vc(stake)} rendus', '${vc(stake)} returned'), style: x.titleSmall)
+        else if (almost(t)) Text(tr('Une seule erreur : ${vc(t['payout'] as int)} rendus', 'One miss: ${vc(t['payout'] as int)} returned'), style: x.titleSmall!.copyWith(color: color))
         else Text(signedVc((t['payout'] as int) - stake), style: x.titleSmall!.copyWith(color: color)),
+        if (pending && rescue > 0 && missed == 0) Text(tr('Si une seule erreur : ${vc(rescue)} rendus', 'If only one miss: ${vc(rescue)} returned'), style: x.bodySmall),
         ])),
         if (t['status'] == 'won') IconButton(icon: const Icon(Icons.share_outlined, size: 20), tooltip: tr('Partager', 'Share'), onPressed: () => SharePlus.instance.share(ShareParams(
             // Ni solde ni montant dans le texte partagé.

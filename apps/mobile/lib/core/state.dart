@@ -234,6 +234,9 @@ int payoutFor(int stake, Iterable<num> factors) {
   return (n ~/ d).toInt();
 }
 
+/// Jetons rendus si une seule sélection d'un combiné échoue. Même barème que app.rescue_payout.
+int rescueFor(int stake, int matches) => stake * switch (matches) { >= 5 => 50, 4 => 40, 3 => 25, _ => 0 } ~/ 100;
+
 String _uuid() {
   final r = Random.secure();
   final b = List.generate(16, (_) => r.nextInt(256));

@@ -19,7 +19,7 @@ const _key = String.fromEnvironment('SUPABASE_KEY');
 /// Sans serveur configuré à la compilation, l'app démarre en démonstration locale.
 const isDemo = _url == '' || _key == '';
 const appVersion = '1.0.0';
-const rulesVersion = '2026-12';
+const rulesVersion = '2026-12-21';
 
 String authRedirectFor({required bool isWeb, required Uri baseUri}) => isWeb ? '${baseUri.origin}/' : 'predvibe://login';
 
