@@ -29,3 +29,6 @@ Disponibles au 21/12 (1re année / renouvellement, USD) : predvibe.app 8,20/14,2
 
 ## [2026-12-21] livraison | predvibe.app en service
 Sous-domaines, transfert d'e-mails, zone durcie, Supabase et modèles d'e-mails basculés ; sites republiés. Voir [hebergement-domaine](sujets/hebergement-domaine.md).
+
+## [2026-12-21] livraison | predvibe.app authentifié chez Brevo
+DKIM, SPF et DMARC créés dans Cloudflare, domaine vérifié, expéditeur noreply@predvibe.app actif. Voir [hebergement-domaine](sujets/hebergement-domaine.md).
