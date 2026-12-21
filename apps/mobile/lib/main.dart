@@ -27,6 +27,7 @@ import 'features/profile.dart';
 import 'features/rank.dart';
 import 'features/settings.dart';
 import 'features/squads.dart';
+import 'features/team_alerts.dart';
 import 'features/ticket.dart';
 import 'features/trends.dart';
 import 'features/vibe_ai.dart';
@@ -53,6 +54,8 @@ final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier(0);
   ref.listen(signedInProvider, (_, _) => refresh.value++);
   ref.listen(meProvider, (_, _) => refresh.value++);
+  // Preserve a notification destination while the session/profile is restored.
+  String? pendingMatch;
   final router = GoRouter(
     navigatorKey: captchaNavigator,
     initialLocation: '/splash',
@@ -69,6 +72,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (at.startsWith('/legal') || at == '/journal' || at.startsWith('/journal/')) return null;
       final session = ref.read(signedInProvider);
       final me = ref.read(meProvider);
+      if (s.uri.queryParameters['live'] == '1' &&
+          RegExp(r'^/match/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$').hasMatch(s.uri.path) &&
+          (!session.hasValue || !me.hasValue || me.value == null)) {
+        pendingMatch = '${s.uri.path}?live=1';
+      }
       if (!session.hasValue) return at == '/splash' ? null : '/splash';
       if (session.value == false) return at == '/welcome' || at == '/login' || at == '/signup' ? null : '/welcome';
       if (!me.hasValue || me.value == null) return at == '/splash' ? null : '/splash';
@@ -81,6 +89,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (api.recovering) {
         api.recovering = false;
         return '/settings?password=1';
+      }
+      if (pendingMatch != null && const ['/splash','/login','/welcome','/'].contains(at)) {
+        final next = pendingMatch;
+        pendingMatch = null;
+        return next;
       }
       return const ['/splash', '/welcome', '/login', '/signup', '/onboarding', '/'].contains(at) ? '/home' : null;
     },
@@ -136,7 +149,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
-      GoRoute(path: '/match/:id', builder: (_, s) => MatchPage(s.pathParameters['id']!)),
+      GoRoute(path: '/match/:id', builder: (_, s) => MatchPage(s.pathParameters['id']!,timeline:s.uri.queryParameters['live']=='1')),
       GoRoute(path: '/rank', builder: (_, _) => const RankPage()),
       GoRoute(path: '/division', builder: (_, _) => const DivisionPage()),
       GoRoute(path: '/hall-of-fame', builder: (_, _) => const HallOfFamePage()),
@@ -150,6 +163,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/trends', builder: (_, _) => const TrendsPage()),
       GoRoute(path: '/vibe-ai', builder: (_, _) => const VibeAIPage()),
       GoRoute(path: '/friends', builder: (_, _) => const FriendsPage()),
+      GoRoute(path: '/teams', builder: (_, _) => const TeamsPage()),
       GoRoute(path: '/notifications', builder: (_, _) => const NotificationsPage()),
       GoRoute(path: '/discover', builder: (_, _) => const DiscoverPage()),
       GoRoute(path: '/challenges', builder: (_, _) => const ChallengesPage()),

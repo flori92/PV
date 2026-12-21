@@ -176,7 +176,7 @@ void main() {
 
     expect(find.text('Ma carte joueur'), findsOneWidget);
     expect(find.text('VibeFan'), findsOneWidget);
-    expect(find.text('Partage tes statistiques de jeu. Aucun solde ni renseignement privé n’apparaît sur la carte.'), findsOneWidget);
+    expect(find.text('Choisis les informations visibles avant de partager ta carte. Ton solde reste privé.'), findsOneWidget);
     expect(find.text('10000'), findsNothing);
   });
 
@@ -678,6 +678,7 @@ void main() {
         '/quiz',
         '/wrapped',
         '/cosmetics',
+        '/teams',
         '/trends',
         '/friends',
         '/notifications',

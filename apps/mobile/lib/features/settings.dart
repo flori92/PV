@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/api.dart';
+import '../core/fan_push.dart' as push;
 import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
@@ -97,9 +98,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         return Wrap(spacing: 8, runSpacing: 4, children: [for (final c in (d as List).cast<Json>()) FilterChip(label: Text(c['name'] as String), selected: fav.contains(c['id']), onSelected: (v) => save({'fav_competitions': v ? [...fav, c['id']] : fav.where((x) => x != c['id']).toList()}))]);
       }))]),
       group('Notifications', [
+        const _DevicePush(),
+        ListTile(leading:const Icon(Icons.star_outline),title:Text(tr('Mes équipes','My teams')),trailing: const Icon(Icons.chevron_right),onTap:()=>context.push('/teams')),
         toggle(tr('Rappel avant les matchs favoris', 'Remind me before favourite matches'), notif['kickoff'] != false, (v) => {'notif': {'kickoff': v}}, tr('Dans l’app, jusqu’à une heure avant le coup d’envoi.', 'In the app, up to one hour before kickoff.')),
+        for(final (key,title) in [
+          ('lineups',tr('Compositions des équipes','Team lineups')),
+          ('match_status',tr('Début, mi-temps, résultat et reports','Start, half-time, final and schedule changes')),
+          ('score',tr('Changements de score','Score updates')),
+          ('incidents',tr('Buts, cartons, remplacements et VAR','Goals, bookings, substitutions and VAR')),
+        ]) toggle(title,notif[key]!=false,(v)=>{'notif':{key:v}}),
         for (final (k, l) in [('invite', tr('Invitations et duels', 'Invitations and duels')), ('friend', tr('Demandes d’ami', 'Friend requests')), ('result', tr('Tickets réussis ou annulés', 'Correct or void tickets')), ('weekly', tr('Bilan du classement', 'Ranking summary'))]) toggle(l, notif[k] != false, (v) => {'notif': {k: v}}),
-        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 14), child: Text(tr('Affichées dans l’app uniquement. Aucun rappel pour rejouer.', 'Shown inside the app only. No prompts to play again.'), style: t.bodySmall)),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 14), child: Text(tr('Les compositions et actions détaillées dépendent de la couverture football.', 'Lineups and detailed incidents depend on football coverage.'), style: t.bodySmall)),
       ]),
       group(tr('Temps de jeu', 'Play limits'), [
         pick(tr('Jetons par jour', 'Tokens per day'), me['daily_limit'] as int, {for (final v in {500, 1000, 1500, 2000, me['daily_limit'] as int}.toList()..sort()) v: vc(v)}, (v) => save({'daily_limit': v})),
@@ -118,5 +127,42 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       ]),
       const SizedBox(height: 8), Text('PredVibe $appVersion${isDemo ? tr(' (démonstration)', ' (demo)') : ''}', textAlign: TextAlign.center, style: t.bodySmall),
     ])));
+  }
+}
+class _DevicePush extends ConsumerStatefulWidget {
+  const _DevicePush();
+  @override
+  ConsumerState<_DevicePush> createState() => _DevicePushState();
+}
+
+class _DevicePushState extends ConsumerState<_DevicePush> {
+  bool busy = false;
+  Future<void> change(String key, bool enable) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final raw = await push.configure(enable ? key : '');
+      if (!mounted) return;
+      await ref.send('set_fan_push', {'p_subscription':enable ? jsonDecode(raw) : null});
+    } catch (_) {
+      if (mounted) toast(context,tr('Vérifie la permission de notification et réessaie.', 'Check notification permissions and try again.'));
+    } finally {
+      if(mounted) setState(() => busy=false);
+    }
+  }
+  @override
+  Widget build(BuildContext context) {
+    if(isDemo || !push.web) return const SizedBox.shrink();
+    if(!push.supported) {
+      return ListTile(title:Text(tr('Alertes sur cet appareil','Device notifications')),
+        subtitle:Text(tr('Sur iPhone, installe PredVibe sur ton écran d’accueil puis ouvre-le depuis son icône.', 'On iPhone, add PredVibe to the Home Screen and launch it from its icon.')));
+    }
+    final config=ref.watch(readProvider(query('fan_push'))).value?.data as Json?;
+    final key=config?['key'] as String?;
+    return SwitchListTile(title:Text(tr('Alertes sur cet appareil','Device notifications')),
+      value:config?['enabled']==true,
+      subtitle:Text(key==null ? tr('Service indisponible pour le moment.', 'Service currently unavailable.') :
+        tr('Les alertes sportives peuvent apparaître sur ton écran verrouillé.', 'Sports alerts may appear on your lock screen.')),
+      onChanged:key==null || busy ? null : (v)=>change(key,v));
   }
 }

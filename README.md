@@ -2,6 +2,8 @@
 
 Jeu social gratuit de pronostics sportifs, réservé aux adultes. Jetons virtuels sans valeur, aucun paiement. Application Flutter (Android, iOS, web) reliée à un serveur Supabase qui détient seul les règles, les soldes et les classements.
 
+[Guide des portraits, de la boutique et des alertes équipes](docs/AVATARS-ALERTES.md)
+
 ## Essayer tout de suite
 
 `livrables/PredVibe-demo.apk` s'installe sur un téléphone Android et fonctionne sans serveur, avec des clubs et des résultats fictifs. Le bouton « Simuler les résultats » (onglet Historique) règle les tickets sans attendre les matchs.

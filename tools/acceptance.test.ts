@@ -1083,7 +1083,7 @@ test("surface RPC : signatures préservées, schéma interne inaccessible aux cl
   const [{ n }] = await q(`select count(*)::int n from pg_proc where pronamespace='public'::regnamespace
     and not prosecdef and prosqlbody is not null and has_function_privilege('authenticated',oid,'EXECUTE')
     and not has_function_privilege('anon',oid,'EXECUTE')`);
-  assert.equal(n, 118);
+  assert.equal(n, 124);
   assert.deepEqual(await q(`select proname from pg_proc where pronamespace='public'::regnamespace and prosecdef
     and (has_function_privilege('authenticated',oid,'EXECUTE') or has_function_privilege('anon',oid,'EXECUTE'))`), []);
   const c = await pool.connect();
@@ -1211,4 +1211,63 @@ test("VibeClubs : identité, admission sur demande, palmarès", async () => {
   assert.equal((await call("squad_honours", { p_squad: s.id }, as(fan))).titles, 0);
   assert.ok(Array.isArray(await call("nation_leaderboard", {}, as(fan))));
   assert.equal((await call("vibe_awards", {}, as(fan))).awards.length, 5);
+});
+
+test("portrait privé, validation atomique et conservation de l’XP",async()=>{
+  const a=as(await player()),b=as(await player());
+  assert.equal(await call("my_portrait",{},a),"initial");
+  const xp=(await call("me",{},a)).xp;
+  await call("set_look",{p_portrait:"4",p_frame:"classic"},a);
+  await fails(call("set_look",{p_portrait:"7",p_frame:"diamond"},a),"COSMETIC_LOCKED");
+  await fails(call("set_look",{p_portrait:"png:AAAA",p_frame:"classic"},a),"INVALID_INPUT");
+  assert.equal(await call("my_portrait",{},a),"4");
+  assert.equal(await call("my_portrait",{},b),"initial");
+  assert.equal((await call("me",{},a)).xp,xp);
+  await call("set_look",{p_portrait:"initial",p_frame:"classic"},a);
+  assert.equal(await call("my_portrait",{},a),"initial");
+});
+
+test("abonnement équipe, rappels et direct, sans doublons ni fuite de session",async()=>{
+  const a=as(await player()), b=as(await player()), f=await fixture({},false,"25 minutes");
+  const [teams]=await q("select home_id,away_id from app.fixtures where id=$1",[f.id]);
+  for(const id of [teams.home_id,teams.home_id,teams.away_id])await call("follow_team",{p_team:id,p_follow:true},a);
+  assert.equal((await call("me",{},a)).fav_teams.length,2);
+  assert.ok((await call("team_directory",{},a)).some((x:{id:number})=>x.id===teams.home_id));
+  const list=await call("list_fixtures",{p_from:new Date().toISOString(),p_to:new Date(Date.now()+3600000).toISOString(),p_favorites:true},a);
+  assert.ok(list.some((x:{id:string})=>x.id===f.id));
+  const sub={endpoint:"https://fcm.googleapis.com/fake-predvibe",keys:{p256dh:"A".repeat(87),auth:"A".repeat(22)}};
+  await fails(call("set_fan_push",{p_subscription:{...sub,endpoint:"https://example.org/fake"}},a),"INVALID_INPUT");
+  await call("set_fan_push",{p_subscription:sub},a);
+  assert.equal((await call("fan_push",{},b)).enabled,false);
+  await q("update app.providers set status='APPROVED',used=0 where code='api-football'");
+  await q("insert into app.fixture_links values ('api-football','98761234',$1)",[f.id]);
+  assert.deepEqual(await call("worker_fan_plan",{},"service"),["98761234"]);
+  assert.deepEqual(await call("worker_fan_plan",{},"service"),[]);
+  const row={id:"98761234",lineups:[{team:"A"},{team:"B"}],events:[],elapsed:null};
+  await call("worker_fan_feed",{p_rows:[row]},"service");
+  const poll=()=>q("select app.favorite_match_reminders()");
+  await poll();await poll();
+  assert.equal((await call("get_fixture",{p_id:f.id},a)).lineups.length,2);
+  const batch=await call("worker_fan_outbox",{},"service");
+  assert.equal(batch.length,2);
+  assert.equal((await call("worker_fan_outbox",{},"service")).length,0);
+  await call("worker_fan_ack",{p_rows:batch.map((x:object)=>({...x,status:201}))},"service");
+  await q("update app.fixtures set status='live',kickoff=now()-interval '1 minute',home_score=1,away_score=0,updated_at=now() where id=$1",[f.id]);
+  const live={...row,elapsed:1,events:[{kind:"card",key:"yellow-7",minute:1}]};
+  await call("worker_fan_feed",{p_rows:[live]},"service");
+  await call("worker_fan_feed",{p_rows:[live]},"service");
+  await poll();await poll();
+  await call("update_settings",{p:{notif:{score:false}}},a);
+  await q("update app.fixtures set home_score=2 where id=$1",[f.id]);
+  await poll();
+  await q("update app.fixtures set status='finished',updated_at=now() where id=$1",[f.id]);
+  await poll();await poll();
+  const notes=await q("select kind from app.notifications where user_id=$1 and payload->>'fixture'=$2 order by kind",[a.sub,f.id]);
+  assert.deepEqual(notes.map(n=>n.kind),["final","incident","kickoff","lineups","score","started"]);
+  assert.equal((await q("select id from app.notifications where user_id=$1 and payload->>'fixture'=$2",[b.sub,f.id])).length,0);
+  for(const id of [teams.home_id,teams.away_id])await call("follow_team",{p_team:id,p_follow:false},a);
+  assert.equal((await call("worker_fan_outbox",{},"service")).length,0);
+  await q("delete from auth.sessions where id=$1",[a.sub]);
+  await call("worker_fan_outbox",{},"service");
+  assert.equal((await q("select id from app.fan_devices where user_id=$1",[a.sub])).length,0);
 });
