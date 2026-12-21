@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
@@ -483,6 +484,13 @@ class NoticeBar extends StatelessWidget {
 }
 
 /// Lecture serveur : chargement, erreur avec réessai, copie hors ligne horodatée, données.
+/// Par défaut, une souris ne peut pas faire glisser une liste : les carrousels semblaient bloqués sur ordinateur.
+class DragScroll extends MaterialScrollBehavior {
+  const DragScroll();
+  @override
+  Set<PointerDeviceKind> get dragDevices => PointerDeviceKind.values.toSet();
+}
+
 class Read extends ConsumerWidget {
   const Read(this.q, this.builder, {super.key, this.rows = 4});
   final Query q;

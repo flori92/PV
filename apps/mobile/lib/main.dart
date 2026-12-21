@@ -203,6 +203,7 @@ class PredVibeApp extends ConsumerWidget {
       key: ValueKey(s.lang),
       title: 'PredVibe',
       debugShowCheckedModeBanner: false,
+      scrollBehavior: const DragScroll(),
       routerConfig: ref.watch(routerProvider),
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),

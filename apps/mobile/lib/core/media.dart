@@ -213,17 +213,43 @@ class _LiveStageState extends State<LiveStage> {
 }
 
 /// Vidéos des chaînes officielles. Rien si le serveur n'en a pas.
-class VideoRail extends StatelessWidget {
+class VideoRail extends StatefulWidget {
   const VideoRail(this.videos, {super.key});
   final List<Json> videos;
   @override
+  State<VideoRail> createState() => _VideoRailState();
+}
+
+class _VideoRailState extends State<VideoRail> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _move(int way) {
+    final p = _scroll.position;
+    _scroll.animateTo((p.pixels + way * p.viewportDimension * .8).clamp(0.0, p.maxScrollExtent), duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final videos = widget.videos;
     if (videos.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SectionTitle(tr('Vidéos officielles', 'Official videos')),
+      Row(children: [
+        Expanded(child: SectionTitle(tr('Vidéos officielles', 'Official videos'))),
+        if (MediaQuery.sizeOf(context).width >= 700) ...[
+          IconButton(tooltip: tr('Vidéos précédentes', 'Previous videos'), onPressed: () => _move(-1), icon: const Icon(Icons.chevron_left)),
+          IconButton(tooltip: tr('Vidéos suivantes', 'More videos'), onPressed: () => _move(1), icon: const Icon(Icons.chevron_right)),
+        ],
+      ]),
       SizedBox(
         height: 136 + MediaQuery.textScalerOf(context).scale(58),
         child: ListView.separated(
+          controller: _scroll,
           scrollDirection: Axis.horizontal,
           itemCount: videos.length,
           separatorBuilder: (_, _) => const SizedBox(width: 10),

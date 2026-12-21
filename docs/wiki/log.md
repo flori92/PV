@@ -59,3 +59,6 @@ Un robot trouve seul stades, joueurs actuels et vidéos officielles. Photos éte
 
 ## [2026-12-21] livraison | Lecteur vidéo intégré et émissions en direct
 Les vidéos se lisent dans PredVibe. Une émission YouTube ou TikTok se programme au back-office et s'affiche seule en tête de l'accueil. Voir [videos-et-emissions](sujets/videos-et-emissions.md).
+
+## [2026-12-21] bug | Carrousels bloqués à la souris
+Flutter web n'accepte par défaut que le doigt pour faire glisser une liste. `DragScroll` (`core/widgets.dart`) l'ouvre à la souris dans toute l'app ; flèches ajoutées au rail de vidéos sur grand écran.

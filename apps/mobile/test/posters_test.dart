@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:convert';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +11,7 @@ import 'package:predvibe/core/photo_catalog.dart';
 import 'package:predvibe/core/posters.dart';
 import 'package:predvibe/core/state.dart';
 import 'package:predvibe/core/theme.dart';
+import 'package:predvibe/core/widgets.dart';
 
 void main() {
   Fixture game(String sport, String home, String away) => Fixture({
@@ -82,6 +84,28 @@ void main() {
     await show(-3, -1);
     expect(find.text('Le débrief'), findsNothing);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Rail de vidéos : glisse au doigt, à la souris et avec les flèches', (t) async {
+    await initializeDateFormatting();
+    for (final (kind, width) in [(PointerDeviceKind.touch, 390.0), (PointerDeviceKind.mouse, 390.0), (PointerDeviceKind.mouse, 1000.0)]) {
+      t.view.physicalSize = Size(width, 800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(key: UniqueKey(), scrollBehavior: const DragScroll(), theme: buildTheme(Brightness.dark), home: Scaffold(body: ListView(children: [
+        VideoRail([for (var i = 0; i < 12; i++) {'id': 'abcdefghij$i', 'title': 'Vidéo $i', 'channel': 'C', 'at': '2026-12-21T10:00:00Z'}]),
+      ]))));
+      double at() => t.state<ScrollableState>(find.descendant(of: find.byType(VideoRail), matching: find.byType(Scrollable))).position.pixels;
+      if (width > 700) {
+        await t.tap(find.byIcon(Icons.chevron_right));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+      } else {
+        await t.drag(find.text('Vidéo 0'), const Offset(-200, 0), kind: kind);
+        await t.pump();
+      }
+      expect(at(), greaterThan(100), reason: '$kind $width');
+    }
   });
 
   test('Couverture hors ligne, noms des clubs et crédits', () {
