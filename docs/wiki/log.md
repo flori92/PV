@@ -47,3 +47,6 @@ Compte suspendu par le fournisseur depuis le 19/12. Voir [sources-donnees](sujet
 
 ## [2026-12-21] livraison | Tout passe en production, fin de la démo
 Fusion des avatars et alertes d'équipes, migration NCAA oubliée appliquée (833 matchs), fonction `sync` redéployée, sites et fichiers Android refaits. 80 tests serveur et 43 tests d'interface. Voir [architecture](sujets/architecture.md).
+
+## [2026-12-21] livraison | Relais de données et de direct sans API-Sports
+TheSportsDB livescore, SportsDataverse NBA/NHL et nflverse branchés en production. NBA 257 → 367 matchs, NHL 287 → 386, résultats de la nuit NBA clos. Handball et Süper Lig restent sans score chez la source. Voir [sources-donnees](sujets/sources-donnees.md).

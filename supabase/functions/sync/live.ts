@@ -1,9 +1,17 @@
 // Scores en direct, cadence accélérée sur les abonnements activés. Affichage en lecture seule : aucun pronostic en cours de match.
 // Chaque source est interrogée seulement pendant une fenêtre de match, dans la limite de son quota.
-import { get, type Keys, normalizeFd, type Rpc, scorePair } from "./sync.ts";
+import { espnRows, fromEspnSchedule, fromNhlSchedule, fromNflverse, fromSportsDbEvent, fromSportsDbLive, inWindow, LIVE_FEEDS, nflRows, nhlRows } from "./feeds.ts";
+import { get, type Keys, normalizeFd, type Observation, type Raw, type Rpc, scorePair, wait } from "./sync.ts";
 
-export type Observation = { id: string; kickoff: string; home: string; away: string; status: string; home_score: number | null; away_score: number | null; minute: string | null; league?: string; home_logo?: string | null; away_logo?: string | null };
-type Plan = { openligadb: { league: string; season: string; group: number }[]; live: boolean; results: string[]; sports: { code: string; host: string; sport: string; days: string[] }[]; state: Record<string, Record<string, string>> };
+export type { Observation };
+type Plan = {
+  openligadb: { league: string; season: string; group: number }[]; live: boolean; results: string[];
+  sports: { code: string; host: string; sport: string; days: string[] }[];
+  boards?: string[]; lookups?: { id: string; sport: string }[];
+  searches?: { home: string; away: string; day: string; sport: string }[];
+  catchup?: boolean; recent?: boolean;
+  football?: boolean; state: Record<string, Record<string, string>>;
+};
 
 // ---- OpenLigaDB
 type Olb = {
@@ -105,13 +113,21 @@ export async function runLive(rpc: Rpc, keys: Keys) {
   };
 
   for (const l of plan.openligadb) await guard("openligadb", async () => {
-    const key = `${l.league}/${l.season}/${l.group}`;
+    // La DEL n'aligne pas toujours ses journées sur celles de TheSportsDB : on lit la saison.
+    const seasonFeed = l.league === "del";
+    const key = seasonFeed ? `${l.league}/${l.season}` : `${l.league}/${l.season}/${l.group}`;
     if (!(await quota("openligadb", "live"))) return;
-    const changed = String(await json(`https://api.openligadb.de/getlastchangedate/${key}`));
-    if (plan.state.openligadb?.[key] === changed && age("openligadb", `full:${key}`) < 120_000) return;
-    if (!(await quota("openligadb", "live"))) return;
+    if (!seasonFeed) {
+      const changed = String(await json(`https://api.openligadb.de/getlastchangedate/${key}`));
+      if (plan.state.openligadb?.[key] === changed && age("openligadb", `full:${key}`) < 120_000) return;
+      if (!(await quota("openligadb", "live"))) return;
+      const m = (await json(`https://api.openligadb.de/getmatchdata/${key}`)) as Olb[];
+      await send("openligadb", m.map((x) => fromOpenLiga(x)), { [key]: changed, [`full:${key}`]: new Date().toISOString() });
+      return;
+    }
+    if (age("openligadb", `full:${key}`) < 120_000) return;
     const m = (await json(`https://api.openligadb.de/getmatchdata/${key}`)) as Olb[];
-    await send("openligadb", m.map((x) => fromOpenLiga(x)), { [key]: changed, [`full:${key}`]: new Date().toISOString() });
+    await send("openligadb", m.map((x) => ({ ...fromOpenLiga(x), sport: "hockey", league: "del" })), { [`full:${key}`]: new Date().toISOString() });
   });
 
   if (keys.sportmonks && plan.live) await guard("sportmonks", async () => {
@@ -159,6 +175,94 @@ export async function runLive(rpc: Rpc, keys: Keys) {
       for (const day of p.days.slice(-2)) if (await quota(p.code, "live")) await send(p.code, await read(day), { live: now() });
     }
   });
+
+  const sdb = keys.sportsdb || "123";
+  const boards = new Set(plan.boards ?? []);
+  for (const feed of LIVE_FEEDS) {
+    if (!boards.has(feed.sport)) continue;
+    await guard("thesportsdb", async () => {
+      if (!(await quota("thesportsdb", "live"))) return;
+      const body = await json(`https://www.thesportsdb.com/api/v1/json/${sdb}/livescore.php?s=${feed.query}`) as { livescore?: Raw[] | null };
+      const rows = body.livescore ?? [];
+      await send("thesportsdb", rows.map((row) => fromSportsDbLive(row, feed.sport)), { [`live:${feed.sport}`]: new Date().toISOString() });
+    });
+    await wait(400);
+  }
+
+  let recovered = 0;
+  for (const item of plan.lookups ?? []) {
+    if (recovered >= 3) break;
+    const tried = Date.parse(plan.state.thesportsdb?.[`lookup:${item.id}`] ?? "");
+    if (Number.isFinite(tried) && Date.now() - tried < 6 * 3_600_000) continue;
+    recovered++;
+    await guard("thesportsdb", async () => {
+      if (!(await quota("thesportsdb", "result"))) return;
+      const body = await json(`https://www.thesportsdb.com/api/v1/json/${sdb}/lookupevent.php?id=${encodeURIComponent(item.id)}`) as { events?: Raw[] | null };
+      const event = body.events?.[0] ? fromSportsDbEvent(body.events[0]) : null;
+      await send("thesportsdb", event ? [event] : [], { [`lookup:${item.id}`]: new Date().toISOString() });
+    });
+    await wait(1200);
+  }
+
+  // Les matchs ajoutés par une autre source n'ont pas d'identifiant TheSportsDB : on les retrouve par affiche et date.
+  for (const item of plan.searches ?? []) {
+    if (recovered >= 4) break;
+    const key = `search:${item.day}:${item.home}:${item.away}`;
+    const tried = Date.parse(plan.state.thesportsdb?.[key] ?? "");
+    if (Number.isFinite(tried) && Date.now() - tried < 6 * 3_600_000) continue;
+    recovered++;
+    await guard("thesportsdb", async () => {
+      if (!(await quota("thesportsdb", "result"))) return;
+      const q = encodeURIComponent(`${item.home} vs ${item.away}`.replaceAll(" ", "_"));
+      const body = await json(`https://www.thesportsdb.com/api/v1/json/${sdb}/searchevents.php?e=${q}&d=${item.day}`) as { event?: Raw[] | null };
+      const event = (body.event ?? []).map(fromSportsDbEvent).find((e) => e && e.kickoff.slice(0, 10) === item.day) ?? null;
+      await send("thesportsdb", event ? [event] : [], { [key]: new Date().toISOString() });
+    });
+    await wait(1200);
+  }
+
+  if (keys.footballData && plan.football) await guard("football-data", async () => {
+    if (age("football-data", "live") < 110_000 || !(await quota("football-data", "live"))) return;
+    const day = new Date().toISOString().slice(0, 10);
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const body = await json(`https://api.football-data.org/v4/matches?dateFrom=${yesterday}&dateTo=${day}`, { "X-Auth-Token": keys.footballData! }) as { matches?: Parameters<typeof normalizeFd>[0][] };
+    const events = (body.matches ?? []).map(normalizeFd).filter((e) => e !== null).map((e) => ({
+      id: e!.id, kickoff: e!.kickoff, home: e!.home.name, away: e!.away.name, status: e!.status,
+      home_score: e!.home_score, away_score: e!.away_score, minute: null, sport: "football",
+      home_logo: e!.home.logo, away_logo: e!.away.logo,
+    }));
+    await send("football-data", events, { live: new Date().toISOString() });
+  });
+
+  const pull = async (provider: string, key: string, url: string, read: (csv: string) => Observation[], gap: number, use: string) => {
+    if (age(provider, key) < gap) return;
+    await guard(provider, async () => {
+      if (!(await quota(provider, use))) return;
+      const res = await get(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const csv = await res.text();
+      if (csv.length > 12_000_000) throw new Error("Fichier trop volumineux");
+      await send(provider, read(csv), { [key]: new Date().toISOString() });
+    });
+  };
+  const horizon = (daysBack: number, daysForward: number) => {
+    const from = Date.now() - daysBack * 86_400_000, to = Date.now() + daysForward * 86_400_000;
+    return (rows: Observation[]) => rows.filter((row) => inWindow(row.kickoff, from, to));
+  };
+  const files = [
+    ["sportsdataverse", "nba", "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_schedules/nba_schedule_2027.csv",
+      (csv: string) => espnRows(csv).map((row) => fromEspnSchedule(row, "nba", "basketball")).filter((e): e is Observation => e !== null)],
+    ["sportsdataverse", "nhl", "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_schedules/nhl_schedule_2027.csv",
+      (csv: string) => nhlRows(csv).map(fromNhlSchedule).filter((e): e is Observation => e !== null)],
+    ["nflverse", "nfl", "https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv",
+      (csv: string) => nflRows(csv).map(fromNflverse).filter((e): e is Observation => e !== null)],
+  ] as const;
+  if (plan.catchup) for (const [provider, key, url, read] of files) {
+    await pull(provider, `${key}:catchup`, url, (csv) => horizon(12, 16)(read(csv)), 6 * 3_600_000, "calendar");
+  }
+  if (plan.recent) for (const [provider, key, url, read] of files) {
+    await pull(provider, `${key}:recent`, url, (csv) => horizon(3, 2)(read(csv)), 15 * 60_000, "result");
+  }
 
   await rpc("worker_tick", {});
   return out;

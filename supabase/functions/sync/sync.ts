@@ -4,7 +4,8 @@
 export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<unknown>;
 export type Keys = { proFeeds?: string[]; sportsdb?: string; footballData?: string; apiFootball?: string; sportmonks?: string };
 type Round = { competition: number; source: string; source_id: string; season: string; round: number; sport: string; day: string | null };
-type Raw = Record<string, string | null>;
+export type Raw = Record<string, string | null>;
+export type Observation = { id: string; kickoff: string; home: string; away: string; status: string; home_score: number | null; away_score: number | null; minute: string | null; league?: string; sport?: string; home_logo?: string | null; away_logo?: string | null };
 type CfbRow = Record<string, string>;
 type SyncEvent = {
   id: string;
@@ -23,7 +24,7 @@ export const wait = (ms: number) => new Promise((f) => setTimeout(f, ms));
 export const get = (url: string, headers: Record<string, string> = {}) => fetch(url, { headers, signal: AbortSignal.timeout(15000) });
 
 // --------------------------------------------------------------- SportsDataverse (CFB)
-export function parseCsv(text: string): CfbRow[] {
+export function parseCsv(text: string, required = ["game_id", "season", "week", "season_type", "start_date", "home_id", "home_team", "away_id", "away_team", "completed", "home_points", "away_points", "fbs_game", "status"], limit = 10000): CfbRow[] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -41,11 +42,20 @@ export function parseCsv(text: string): CfbRow[] {
       row.push(field);
       field = "";
     } else if (ch === "\r" || ch === "\n") {
-      if (ch === "\r" && text[i + 1] === "\n") i++;
-      row.push(field);
-      if (row.some((cell) => cell !== "")) rows.push(row);
-      row = [];
-      field = "";
+      // Un champ cité peut contenir un saut de ligne (JSON SportsDataverse NBA).
+      if (quoted) {
+        field += ch;
+        if (ch === "\r" && text[i + 1] === "\n") {
+          field += "\n";
+          i++;
+        }
+      } else {
+        if (ch === "\r" && text[i + 1] === "\n") i++;
+        row.push(field);
+        if (row.some((cell) => cell !== "")) rows.push(row);
+        row = [];
+        field = "";
+      }
     } else field += ch;
   }
   if (quoted) throw new Error("CSV SportsDataverse incomplet");
@@ -54,8 +64,7 @@ export function parseCsv(text: string): CfbRow[] {
     if (row.some((cell) => cell !== "")) rows.push(row);
   }
   const headers = rows.shift()?.map((header, i) => i === 0 ? header.replace(/^\uFEFF/, "") : header) ?? [];
-  const required = ["game_id", "season", "week", "season_type", "start_date", "home_id", "home_team", "away_id", "away_team", "completed", "home_points", "away_points", "fbs_game", "status"];
-  if (!required.every((header) => headers.includes(header)) || rows.length > 10000) {
+  if (!required.every((header) => headers.includes(header)) || rows.length > limit) {
     throw new Error("Format CSV SportsDataverse invalide");
   }
   return rows.map((cells) => {

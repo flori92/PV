@@ -14,6 +14,7 @@ Jeu social gratuit de pronostics sportifs, réservé aux 18 ans et plus. Jetons 
 - Le dossier est partagé avec un second agent (Grok, dans Cursor) qui modifie aussi le code : relire son travail avant de l'appliquer en production.
 
 - **Mise en production complète le 21/12** : photo et avatars, cadres illustrés, suivi des équipes, alertes de match (guide : [AVATARS-ALERTES](../AVATARS-ALERTES.md)). La démo n'est plus distribuée.
+- **Données le 21/12** : API-Sports toujours en pause ; calendriers NBA/NHL complétés et résultats de la nuit récupérés. Voir [sources-donnees](sujets/sources-donnees.md).
 
 ## Prochaines étapes
 1. Authentifier predvibe.app chez Brevo pour envoyer depuis noreply@predvibe.app ([détails](sujets/hebergement-domaine.md)).

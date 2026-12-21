@@ -20,4 +20,5 @@ Tenu à jour par l'agent (compétence `methode-projet`). Lire d'abord cette page
 - [decisions/2026-12-18-jetons-10000-1000.md](decisions/2026-12-18-jetons-10000-1000.md) : 10 000 VC à l'inscription, 1 000 chaque lundi
 - [decisions/2026-12-18-superadmin-jetons.md](decisions/2026-12-18-superadmin-jetons.md) : le superadmin ajuste seul, les autres à quatre yeux
 - [decisions/2026-12-21-domaine-predvibe-app.md](decisions/2026-12-21-domaine-predvibe-app.md) : predvibe.app acheté plutôt qu'attendre EU.org
+- [decisions/2026-12-21-relais-donnees.md](decisions/2026-12-21-relais-donnees.md) : direct et résultats sans API-Sports
 - [decisions/2026-12-19-pwa-avant-stores.md](decisions/2026-12-19-pwa-avant-stores.md) : la PWA suffit pour l'instant, Google Play plus tard

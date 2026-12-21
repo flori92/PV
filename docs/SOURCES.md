@@ -14,12 +14,16 @@ Budget initial gratuit. Voir le [plan à 100 € par mois](JOURNAL-17.md) pour l
 | SportsDataverse Data | En test (CC BY 4.0) | Aucune | Calendrier et résultats NCAA FBS; import historique de la saison précédente | Vérifié le 18/12/2026 : release mise à jour le 17/12, 808 résultats historiques et 3 matchs programmés le 19/12 |
 | OpenFootball | Écartée | - | Historique | Aucun score après le 20 septembre 2026 |
 
-| API-Sports (basketball, handball, hockey, rugby, volley, NFL, baseball) | En test | Même clé qu'API-Football | Ajoute les matchs manquants, direct toutes les 10 minutes, second avis. 100 appels par jour et par sport | Essayée en production : 21 matchs NBA et NHL ajoutés dès le premier passage |
+| API-Sports (basketball, handball, hockey, rugby, volley, NFL, baseball) | Bloquée | Même clé qu'API-Football | En pause depuis le 19/12/2026 : compte suspendu | Ne pas réactiver sans IP dédiée |
+| SportsDataverse NBA/NHL | En test | Aucune | Complète les calendriers NBA et NHL, plafonnés à 3 matchs par jour sur TheSportsDB gratuit | Vérifié le 21/12/2026 : +110 matchs NBA et +99 NHL au premier passage |
+| nflverse | En test | Aucune | Scores finaux NFL, CC BY 4.0 | Fichier du 21/12/2026, 272 matchs 2026 |
+
+| TheSportsDB livescore et recherche | En test | Clé partagée | Direct multi-sports, fiches et recherche d'un résultat en retard | Vérifié le 21/12/2026 : livescore gratuit complet ; recherche `searchevents` a clos les matchs NBA de la nuit |
 
 ### Comment les sources se combinent
 
 1. La source principale d'un championnat porte le calendrier et l'historique de la saison : football-data.org pour 10 compétitions de football, TheSportsDB pour le reste.
-2. API-Sports complète. Son plan gratuit ne montre que la veille, le jour et le lendemain, mais un appel renvoie tous les championnats d'un sport. `app.league_links` relie ses identifiants aux nôtres.
+2. Depuis la pause API-Sports, SportsDataverse complète NBA et NHL, nflverse la NFL, OpenLigaDB la DEL, et TheSportsDB fournit le livescore, les fiches et la recherche des résultats en retard. `app.league_links` relie ces identifiants aux nôtres. Un score encore absent chez la source n'est pas inventé.
 3. Un match déjà connu est relié. Un match absent est ajouté si les deux équipes sont reconnues sans ambiguïté. Si la source principale le publie ensuite, elle l'adopte : jamais de doublon.
 4. Deux scores finaux différents suspendent le règlement.
 

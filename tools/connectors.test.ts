@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { easternKickoff, fromEspnSchedule, fromNhlSchedule, fromNflverse, fromSportsDbLive } from "../supabase/functions/sync/feeds.ts";
 import { fromApiFootball, fromApiSports, fromOpenLiga, fromSportmonks, runLive } from "../supabase/functions/sync/live.ts";
 import { clubName, fdPause, fromSportsDataverseCfb, mapStatus, normalize, normalizeFd, parseCsv, runSync, scorePair } from "../supabase/functions/sync/sync.ts";
 
@@ -65,6 +66,8 @@ test("SportsDataverse : CSV cité, résultats FBS, métadonnées historiques", (
   const [row] = parseCsv(csv);
   assert.equal(row.venue, "Stadium, Field");
   assert.equal(row.notes, 'He said "go"');
+  const broken = parseCsv(cfbCsv([cfbRow({ notes: "ligne 1\nligne 2" })]));
+  assert.equal(broken[0].notes, "ligne 1\nligne 2");
   const current = fromSportsDataverseCfb(row)!;
   assert.deepEqual([current.id, current.status, current.home_score, current.away_score], ["cfb-401900001", "finished", 35, 24]);
   const historical = fromSportsDataverseCfb(cfbRow({ season_type: "postseason" }), true)!;
@@ -104,6 +107,26 @@ test("SportsDataverse : charge une fois par saison et importe l'historique une f
   assert.deepEqual(ingests.map((x) => x.fn), ["worker_ingest_history", "worker_ingest"]);
   assert.equal((ingests[0].args.p_events as unknown[]).length, 1);
   assert.equal(((ingests[1].args.p as { events: unknown[] }).events).length, 1);
+});
+
+test("flux de remplacement : pas de faux 0-0, équipes reconnues, coup d'envoi NFL", () => {
+  const live = fromSportsDbLive({
+    idEvent: "1", idLeague: "4387", strHomeTeam: "Boston Celtics", strAwayTeam: "Miami Heat",
+    strTimestamp: "2026-12-21T00:00:00", strStatus: "Q2", strProgress: "04:12", intHomeScore: "54", intAwayScore: "49",
+    strPostponed: "no", strHomeTeamBadge: null, strAwayTeamBadge: null,
+  }, "basketball")!;
+  assert.deepEqual([live.status, live.home_score, live.minute, live.sport], ["live", 54, "Q2 04:12", "basketball"]);
+  const nba = fromEspnSchedule({
+    game_id: "401", start_date: "2026-12-21T00:00Z", home_display_name: "Boston Celtics", away_display_name: "Miami Heat",
+    home_score: "0", away_score: "0", status_type_name: "STATUS_SCHEDULED", status_type_completed: "false", status_type_short_detail: "", status_display_clock: "",
+  }, "nba", "basketball")!;
+  assert.deepEqual([nba.status, nba.home_score, nba.away_score], ["scheduled", null, null]);
+  const nhl = fromNhlSchedule({ game_id: "9", game_time: "2026-12-21T00:00:00Z", home_team_abbr: "BOS", away_team_abbr: "NYR", home_score: "3", away_score: "2", game_state: "OFF" })!;
+  assert.deepEqual([nhl.home, nhl.away, nhl.status, nhl.home_score], ["Boston Bruins", "New York Rangers", "finished", 3]);
+  assert.equal(fromNhlSchedule({ game_id: "9", game_time: "2026-12-21T00:00:00Z", home_team_abbr: "XXX", away_team_abbr: "NYR", home_score: "", away_score: "", game_state: "FUT" }), null);
+  assert.equal(easternKickoff("2026-12-21", "20:15"), "2026-12-22T01:15:00.000Z");
+  const nfl = fromNflverse({ game_id: "2026_15_NE_KC", season: "2026", gameday: "2026-12-21", gametime: "20:15", home_team: "KC", away_team: "NE", home_score: "", away_score: "" })!;
+  assert.deepEqual([nfl.home, nfl.away, nfl.status, nfl.kickoff], ["Kansas City Chiefs", "New England Patriots", "scheduled", "2026-12-22T01:15:00.000Z"]);
 });
 
 test("un calendrier en erreur ne rafraîchit pas les marchés", async (t) => {
