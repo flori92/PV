@@ -10,6 +10,7 @@ import '../core/theme.dart';
 import '../core/trophy.dart';
 import '../core/widgets.dart';
 import 'journal.dart';
+import 'discover.dart';
 import 'hero.dart';
 import 'ticket.dart';
 
@@ -310,20 +311,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                     return d is List && d.isNotEmpty ? Padding(padding: const EdgeInsets.only(bottom: 12), child: AnnouncementBar(d.cast<Json>())) : const SizedBox.shrink();
                   },
                 ),
-              if (featured)
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextButton.icon(onPressed: () => context.push('/quiz'), icon: const Icon(Icons.quiz_outlined), label: const Text('VibeQuiz')),
-                    ),
-                    Expanded(
-                      child: TextButton.icon(onPressed: () => context.push('/trends'), icon: const Icon(Icons.trending_up), label: Text(tr('Tendances', 'Trends'))),
-                    ),
-                    Expanded(
-                      child: TextButton.icon(onPressed: () => context.push('/challenges'), icon: const Icon(Icons.emoji_events_outlined), label: Text(tr('Défis', 'Challenges'))),
-                    ),
-                  ],
-                ),
+              if (featured) const Padding(padding: EdgeInsets.only(bottom: 12), child: DiscoverStrip()),
               if (featured && deskEnabled) const JournalTile(),
               if (sport != null && competition == null) AgendaLink(sport),
               Read(q, (context, d) {

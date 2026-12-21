@@ -38,3 +38,6 @@ Sender email changé dans Supabase ; e-mail de test délivré par Brevo depuis n
 
 ## [2026-12-21] livraison | Captcha Turnstile, pare-feu et inspection réseau
 Captcha intégré, pas encore exigé par Supabase. Pare-feu et limite de débit actifs sur predvibe.app. Voir [securite](sujets/securite.md).
+
+## [2026-12-21] livraison | Page « Découvrir » et raccourcis sur l'accueil
+La boutique et une dizaine de pages étaient introuvables. Voir [modes-de-jeu](sujets/modes-de-jeu.md).

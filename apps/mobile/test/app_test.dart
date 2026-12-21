@@ -212,6 +212,27 @@ void main() {
     }
   });
 
+  testWidgets('découvrir : la boutique est à un geste de l’accueil, et chaque page s’ouvre', (t) async {
+    final api = await boot(t);
+    await t.ensureVisible(find.text('Boutique'));
+    await t.tap(find.text('Boutique'));
+    await settle(t);
+    expect(api.calls.any((call) => call.$1 == 'cosmetic_shop'), isTrue);
+    await t.tap(find.byType(BackButton).last);
+    await settle(t);
+    await t.ensureVisible(find.text('Tout découvrir'));
+    await t.tap(find.text('Tout découvrir'));
+    await settle(t);
+    for (final name in ['Carte joueur', 'Hall of Fame', 'VibeNation', 'VibeAcademy']) {
+      await t.scrollUntilVisible(find.text(name), 200, scrollable: find.byType(Scrollable).last);
+      await t.tap(find.text(name));
+      await settle(t);
+      expect(find.text('Découvrir'), findsNothing, reason: name);
+      await t.tap(find.byType(BackButton).last);
+      await settle(t);
+    }
+  });
+
   testWidgets('défis : le hub mène à VibeAcademy, sans jeton engagé', (t) async {
     final api = await boot(t);
     await t.ensureVisible(find.text('Défis'));
@@ -660,6 +681,7 @@ void main() {
         '/trends',
         '/friends',
         '/notifications',
+        '/discover',
         '/challenges',
         '/create-challenge',
         '/nation',

@@ -15,6 +15,7 @@ import 'core/widgets.dart';
 import 'features/auth.dart';
 import 'features/challenges.dart';
 import 'features/cosmetic_shop.dart';
+import 'features/discover.dart';
 import 'features/divisions.dart';
 import 'features/history.dart';
 import 'features/home.dart';
@@ -150,6 +151,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/vibe-ai', builder: (_, _) => const VibeAIPage()),
       GoRoute(path: '/friends', builder: (_, _) => const FriendsPage()),
       GoRoute(path: '/notifications', builder: (_, _) => const NotificationsPage()),
+      GoRoute(path: '/discover', builder: (_, _) => const DiscoverPage()),
       GoRoute(path: '/challenges', builder: (_, _) => const ChallengesPage()),
       GoRoute(path: '/challenge/:id', builder: (_, s) => ChallengePage(s.pathParameters['id']!)),
       GoRoute(path: '/create-challenge', builder: (_, s) => CreateChallengePage(squad: s.uri.queryParameters['squad'])),
@@ -284,6 +286,7 @@ class _ShellState extends ConsumerState<Shell> {
                           ),
                         ),
                       ),
+                      IconButton(tooltip: tr('Découvrir', 'Discover'), onPressed: () => context.push('/discover'), icon: const Icon(Icons.explore_outlined)),
                       IconButton(tooltip: tr('Calendrier', 'Calendar'), onPressed: () => context.go('/matches'), icon: const Icon(Icons.sports_soccer_outlined)),
                       const WalletChip(),
                       const AccountActions(),
