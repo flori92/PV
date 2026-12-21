@@ -11,7 +11,8 @@ Tenu à jour par l'agent (compétence `methode-projet`). Lire d'abord cette page
 - [sujets/hebergement-domaine.md](sujets/hebergement-domaine.md) : Cloudflare Pages, PWA, domaine predvibe.app, e-mails Brevo
 - [sujets/modes-de-jeu.md](sujets/modes-de-jeu.md) : tickets, VibeRank, ligues, défis V2, ce qui reste hors de portée
 - [sujets/sources-donnees.md](sujets/sources-donnees.md) : connecteurs gratuits et leurs limites
-- [sujets/photos-cartes.md](sujets/photos-cartes.md) : vraies photos sur les cartes, ordre de choix, licences, envoi au back-office
+- [sujets/photos-cartes.md](sujets/photos-cartes.md) : photos et vidéos automatiques, robot `media`, licences, envoi au back-office
+- [sujets/publicite.md](sujets/publicite.md) : régie prête mais éteinte, règles, ce qu'il faut faire avant d'allumer
 - [sujets/journal-agendas.md](sujets/journal-agendas.md) : journal IA et agendas des 17 disciplines, fusionnés mais inactifs
 - [sujets/securite.md](sujets/securite.md) : bilan Supabase, fonctions, en-têtes web ; ce qui reste
 - [sujets/livraison-android.md](sujets/livraison-android.md) : clé de publication, APK/AAB, Google Play reporté

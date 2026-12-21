@@ -1083,7 +1083,7 @@ test("surface RPC : signatures préservées, schéma interne inaccessible aux cl
   const [{ n }] = await q(`select count(*)::int n from pg_proc where pronamespace='public'::regnamespace
     and not prosecdef and prosqlbody is not null and has_function_privilege('authenticated',oid,'EXECUTE')
     and not has_function_privilege('anon',oid,'EXECUTE')`);
-  assert.equal(n, 128);
+  assert.equal(n, 141);
   assert.deepEqual(await q(`select proname from pg_proc where pronamespace='public'::regnamespace and prosecdef
     and (has_function_privilege('authenticated',oid,'EXECUTE') or has_function_privilege('anon',oid,'EXECUTE'))`), []);
   const c = await pool.connect();
@@ -1308,4 +1308,53 @@ test("photos des cartes : duel prioritaire dans les deux sens, droits attestés,
   assert.equal((await photo()).kind, "stadium");
   assert.equal((await q("select count(*)::int n from app.audit where action like 'card_photo.%' and actor = $1", [op]))[0].n, 2);
   assert.equal((await call("photo_credits", {}, as(u))).length, 1);
+});
+
+test("médias automatiques : plan, photos remplacées, vidéos, joueurs jamais prioritaires sur le stade", async () => {
+  const u = await player(), op = await player();
+  await q("insert into app.staff values ($1, 'operator')", [op]);
+  const f = await fixture(undefined, false, "1 day");
+  const [{ home_id: h }] = await q("select home_id from app.fixtures where id = $1", [f.id]);
+  await fails(call("worker_media_plan", {}, as(u)), "permission denied for function worker_media_plan");
+  await q("select public.worker_media_plan(5, 1)");
+  assert.ok((await q("select claimed_at from app.team_media where team_id = $1", [h])).length === 1);
+  const img = (n: string) => `https://abc.supabase.co/storage/v1/object/public/banners/auto/${n}.jpg`;
+  const send = (photos: object[], x: object = {}) => q("select public.worker_media_team($1::jsonb) gone", [JSON.stringify({ id: h, sport: "football", outcome: "ok", photos, ...x })]);
+  const star = (n: string) => ({ kind: "player", url: img(n), caption: n, credit: "Auteur · CC BY 4.0", page: "https://commons.wikimedia.org/x" });
+  await send([star("a"), star("b")], { channel: "UCabcdefghijklmnopqrstuv", channel_name: "Club" });
+  const media = () => call("match_media", { p_id: f.id }, as(u));
+  assert.match((await media()).home_star.url, /auto\/[ab]\.jpg$/);
+  assert.deepEqual((await media()).photos, []);
+  assert.equal((await call("get_fixture", { p_id: f.id }, as(u))).photo.kind, "player");
+  await q("insert into app.card_photos (team_id, kind, url, caption, credit, created_by) values ($1, 'player', $2, 'main', 'Agence', $3)", [h, img("main"), op]);
+  await q("insert into app.card_photos (team_id, kind, url, caption, credit) values ($1, 'stadium', '/stades/q2.webp', 'Stade', 'Auteur')", [h]);
+  assert.equal((await send([star("b"), star("c")]))[0].gone[0], img("a"));
+  assert.equal((await media()).home_star.url, img("main")); // la photo envoyée à la main reste et passe devant
+  await q("select public.worker_media_videos($1::jsonb)", [JSON.stringify([{ id: "abcdefghijk", channel: "UCabcdefghijklmnopqrstuv", title: "Résumé", at: new Date().toISOString() }, { id: "abcdefghijl", channel: "UCinconnue000000000000000", title: "x", at: new Date().toISOString() }])]);
+  assert.equal((await media()).videos.length, 1);
+  assert.ok((await call("list_videos", {}, as(u))).some((v: { id: string }) => v.id === "abcdefghijk"));
+  await call("admin_set_channel", { p_id: "UCabcdefghijklmnopqrstuv", p_active: false }, as(op, "aal2"));
+  assert.equal((await media()).videos.length, 0);
+  assert.ok((await call("admin_robot", {}, as(op, "aal2"))).players >= 3);
+});
+
+test("publicité : éteinte par défaut, sans pari, jamais pendant une pause, compteurs anonymes", async () => {
+  const u = await player(), op = await player(), boss = await player();
+  await q("insert into app.staff values ($1, 'operator'), ($2, 'superadmin')", [op, boss]);
+  const ad = { advertiser: "Café Mbanga", title_fr: "Un café ?", title_en: "Coffee?", link: "https://exemple.cm/", placement: "home", starts_at: new Date(Date.now() - 1000).toISOString(), ends_at: new Date(Date.now() + 864e5).toISOString(), max_views: 1, no_gambling: true };
+  await fails(call("admin_save_ad", { p: { ...ad, no_gambling: false } }, as(op, "aal2")), "INVALID_INPUT");
+  await fails(call("admin_save_ad", { p: { ...ad, link: "http://exemple.cm/" } }, as(op, "aal2")), "INVALID_INPUT");
+  await fails(call("admin_save_ad", { p: ad }, as(u, "aal2")), "FORBIDDEN");
+  const id = await call("admin_save_ad", { p: ad }, as(op, "aal2"));
+  assert.equal(await call("pick_ad", { p_placement: "home" }, as(u)), null);
+  await fails(call("admin_switch_ads", { p_on: true }, as(op, "aal2")), "FORBIDDEN");
+  await call("admin_switch_ads", { p_on: true }, as(boss, "aal2"));
+  assert.equal((await call("pick_ad", { p_placement: "home" }, as(u))).id, id);
+  await q("update app.profiles set paused_until = now() + interval '1 day' where id = $1", [u]);
+  assert.equal(await call("pick_ad", { p_placement: "home" }, as(u)), null);
+  await q("update app.profiles set paused_until = null where id = $1", [u]);
+  await call("ad_event", { p_id: id, p_click: false }, as(u));
+  assert.equal(await call("pick_ad", { p_placement: "home" }, as(u)), null); // plafond de vues atteint
+  assert.equal((await call("admin_ads", {}, as(op, "aal2"))).ads[0].views, 1);
+  await call("admin_switch_ads", { p_on: false }, as(boss, "aal2"));
 });

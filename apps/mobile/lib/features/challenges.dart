@@ -10,6 +10,7 @@ import '../core/countries.dart';
 import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
+import '../core/media.dart';
 import '../core/widgets.dart';
 import 'rank.dart';
 
@@ -262,14 +263,16 @@ class _PickCardState extends ConsumerState<_PickCard> {
 
   Future<void> _send(Json args) => guard(context, () => ref.send('challenge_pick', {'p_challenge': widget.c['id'], 'p_fixture': widget.f.id, ...args}));
 
-  Widget _stepper(int v, ValueChanged<int> set) => Row(mainAxisSize: MainAxisSize.min, children: [
+  Widget _stepper(BuildContext context, int v, ValueChanged<int> set) => Row(mainAxisSize: MainAxisSize.min, children: [
     IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Moins', 'Less'), onPressed: v > 0 ? () => setState(() => set(v - 1)) : null, icon: const Icon(Icons.remove)),
     SizedBox(width: 28, child: Text('$v', textAlign: TextAlign.center, style: context.text.titleLarge!.copyWith(fontFeatures: tabular))),
     IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Plus', 'More'), onPressed: v < 300 ? () => setState(() => set(v + 1)) : null, icon: const Icon(Icons.add)),
   ]);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PhotoCard(widget.f, _body, margin: const EdgeInsets.only(bottom: 10));
+
+  Widget _body(BuildContext context) {
     final f = widget.f, kind = widget.c['kind'] as String, t = context.text, side = widget.pick?['side'];
     final used = (((widget.c['me'] as Json?)?['used_teams'] as List?) ?? const []).cast<int>();
     final draw = f.factors.containsKey('1N2:N') || (f.factors.isEmpty && const {'football', 'handball', 'rugby', 'hockey'}.contains(f.sport));
@@ -283,7 +286,7 @@ class _PickCardState extends ConsumerState<_PickCard> {
       )));
     }
 
-    return Card(margin: const EdgeInsets.only(bottom: 10), child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         Expanded(child: Text('${f.home} – ${f.away}', style: t.titleSmall, maxLines: 2)),
         Text('${dayLabel(f.kickoff)} ${hour(f.kickoff)}', style: t.bodySmall),
@@ -292,7 +295,7 @@ class _PickCardState extends ConsumerState<_PickCard> {
       const SizedBox(height: 8),
       if (kind == 'perfect' || kind == 'event')
         Row(children: [
-          Expanded(child: Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [_stepper(home, (v) => home = v), const Text('–'), _stepper(away, (v) => away = v)])),
+          Expanded(child: Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [_stepper(context, home, (v) => home = v), const Text('–'), _stepper(context, away, (v) => away = v)])),
           FilledButton.tonal(onPressed: () => _send({'p_home': home, 'p_away': away}), child: Text(widget.pick == null ? tr('Valider', 'Save') : tr('Modifier', 'Update'))),
         ])
       else
@@ -301,7 +304,7 @@ class _PickCardState extends ConsumerState<_PickCard> {
           if (kind == 'multisport' && draw) choice('draw', tr('Nul', 'Draw'), null),
           choice('away', f.away, (f.j['away_id'] as num?)?.toInt()),
         ]),
-    ])));
+    ]));
   }
 }
 

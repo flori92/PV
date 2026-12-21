@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +10,7 @@ import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
 import '../core/trophy.dart';
+import '../core/media.dart';
 import '../core/widgets.dart';
 import 'journal.dart';
 import 'discover.dart';
@@ -334,17 +337,20 @@ class _HomePageState extends ConsumerState<HomePage> {
                 }
                 return Column(
                   children: [
-                    for (final f in shown.take(limit))
+                    for (final (i, f) in shown.take(limit).indexed) ...[
                       Padding(
                         padding: const EdgeInsets.only(bottom: 12),
                         child: MatchCard(f, showDay: !live, odds: !live, arena: true),
                       ),
+                      if (!live && i == min(shown.length, 3) - 1) Read(query('list_videos', {'p_sport': sport}), rows: 0, (context, d) => VideoRail((d as List? ?? const []).cast<Json>())),
+                    ],
                     if (shown.length > limit) OutlinedButton(onPressed: () => setState(() => limit += 10), child: Text(tr('Afficher plus', 'Show more'))),
                   ],
                 );
               }),
               if (!live)
                 OutlinedButton.icon(onPressed: () => context.go('/matches'), icon: const Icon(Icons.calendar_month_outlined), label: Text(tr('Tous les matchs', 'All matches'))),
+              if (featured) const AdSlot('home'),
               if (featured) ...[
                 Card(
                   child: ListTile(

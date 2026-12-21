@@ -819,7 +819,11 @@ class DemoBackend extends Backend {
         await _settle();
         return null;
       // Modes V2 : vides en démo, sans serveur.
-      case 'photo_credits' || 'list_challenges' || 'nation_leaderboard' || 'squad_requests':
+      case 'match_media':
+        return {'photos': <dynamic>[], 'home_star': null, 'away_star': null, 'videos': <dynamic>[]};
+      case 'pick_ad':
+        return null;
+      case 'list_videos' || 'photo_credits' || 'list_challenges' || 'nation_leaderboard' || 'squad_requests':
         return <dynamic>[];
       case 'match_room':
         return {'messages': <dynamic>[], 'reactions': <String, dynamic>{}, 'mine': null};

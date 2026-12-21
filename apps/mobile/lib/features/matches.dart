@@ -6,6 +6,7 @@ import '../core/api.dart';
 import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
+import '../core/media.dart';
 import '../core/widgets.dart';
 import 'journal.dart';
 import 'challenges.dart';
@@ -199,8 +200,9 @@ class _LeagueState extends State<_League> {
   bool open = true;
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    Semantics(button: true, expanded: open, child: InkWell(onTap: () => setState(() => open = !open), child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: Row(children: [
-      Icon(sportIcon(widget.list.first.sport), size: 20, color: context.pv.muted), const SizedBox(width: 8), Flag(widget.list.first.country, size: 18), Expanded(child: Text(widget.name, style: context.text.titleLarge)), Text('${widget.list.length}', style: context.text.labelMedium!.copyWith(color: context.pv.muted)), Icon(open ? Icons.expand_less : Icons.expand_more, color: context.pv.muted)])))),
+    // Une photo par championnat, pas par match : une journée peut en compter des centaines.
+    Semantics(button: true, expanded: open, child: PhotoCard(widget.list.first, margin: const EdgeInsets.only(bottom: 10), onTap: () => setState(() => open = !open), (context) => Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: Row(children: [
+      Icon(sportIcon(widget.list.first.sport), size: 20, color: context.pv.muted), const SizedBox(width: 8), Flag(widget.list.first.country, size: 18), Expanded(child: Text(widget.name, style: context.text.titleLarge)), Text('${widget.list.length}', style: context.text.labelMedium!.copyWith(color: context.pv.muted)), Icon(open ? Icons.expand_less : Icons.expand_more, color: context.pv.muted)]))))),
     if (open) for (final f in widget.list) Padding(padding: const EdgeInsets.only(bottom: 12), child: MatchCard(f, calendar: true, showDay: widget.showDay, league: false)),
   ]);
 }
@@ -224,7 +226,7 @@ class MatchPage extends ConsumerWidget {
       body: SafeArea(child: f == null
           ? PageList(children: [Read(q, (_, _) => const SizedBox())])
           : Column(children: [
-              _Header(f),
+              MatchScene(f, child: _Header(f)),
               TabBar(isScrollable:true,tabAlignment:TabAlignment.start,tabs: [Tab(text: tr('Pronostics', 'Picks')), if(timelineEnabled) Tab(text:tr('Direct & compos','Live & teams')), Tab(text: 'Stats'), Tab(text: tr('Infos', 'Info')), Tab(text: tr('Salon', 'Room'))]),
               Expanded(child: TabBarView(children: [_Markets(q), if(timelineEnabled)MatchFeed(f), _Stats(q), _Info(q), MatchRoom(id)])),
               const SlipBar(),
@@ -246,7 +248,7 @@ class _Header extends ConsumerWidget {
       team(f.home, f.homeLogo, f.j['home_id'] as int?),
       SizedBox(width: 112, child: Column(children: [
         const SizedBox(height: 6),
-        Text(played ? '${f.homeScore} – ${f.awayScore}' : f.status == 'scheduled' ? hour(f.kickoff) : 'VS', style: t.displaySmall!.copyWith(fontSize: 28, fontFeatures: tabular)),
+        FittedBox(fit: BoxFit.scaleDown, child: Text(played ? '${f.homeScore} – ${f.awayScore}' : f.status == 'scheduled' ? hour(f.kickoff) : 'VS', maxLines: 1, style: t.displaySmall!.copyWith(fontSize: 28, fontFeatures: tabular))),
         Text(f.status == 'scheduled' && f.kickoff.isAfter(DateTime.now()) ? dayLabel(f.kickoff) : f.statusLabel, style: t.bodySmall, textAlign: TextAlign.center),
         if (f.status == 'live' && f.liveDetail.isNotEmpty) Text(f.liveDetail, style: t.bodySmall, textAlign: TextAlign.center),
       ])),
@@ -357,7 +359,10 @@ class _Info extends StatelessWidget {
   Widget build(BuildContext context) => PageList(children: [Read(q, (context, d) {
     final j = d as Json, f = Fixture(j);
     final na = tr('Non communiqué', 'Not provided');
-    return Card(child: Column(children: [
+    return Column(children: [
+      Read(query('match_media', {'p_id': f.id}), rows: 0, (context, m) => VideoRail(((m as Json?)?['videos'] as List? ?? const []).cast<Json>())),
+      const AdSlot('match'),
+      Card(child: Column(children: [
       for (final (icon, k, v) in [
         (Icons.schedule, tr('Coup d’envoi (heure locale)', 'Kick-off (local time)'), '${dayLabel(f.kickoff)}, ${hour(f.kickoff)}'),
         (Icons.emoji_events_outlined, tr('Compétition', 'Competition'), j['round'] == null ? f.competition : '${f.competition}, ${tr('journée', 'round')} ${j['round']}'),
@@ -368,6 +373,6 @@ class _Info extends StatelessWidget {
         (Icons.sync, tr('Dernière actualisation', 'Last update'), f.syncedAt == null ? na : dateTime(f.syncedAt!)),
       ]) ListTile(leading: Icon(icon), title: Text(k, style: context.text.bodySmall), subtitle: Text(v, style: context.text.titleSmall)),
       ListTile(leading: const Icon(Icons.gavel_outlined), title: Text(tr('Règles des marchés', 'Market rules'), style: context.text.titleSmall), trailing: const Icon(Icons.chevron_right), onTap: () => context.push('/legal/rules')),
-    ]));
+    ]))]);
   })]);
 }

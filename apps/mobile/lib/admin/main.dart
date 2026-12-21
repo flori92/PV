@@ -143,6 +143,8 @@ class _AdminState extends State<_Admin> {
       if (any(const ['support', 'operator', 'validator'])) (Icons.sports_soccer, 'Matchs', _Fixtures(r)),
       if (any(const ['support', 'operator'])) (Icons.view_carousel_outlined, 'À la une', _HeroAdmin(r)),
       if (any(const ['support', 'operator'])) (Icons.campaign_outlined, 'Communication', _Announcements(r)),
+      if (any(const ['support', 'operator', 'validator'])) (Icons.perm_media_outlined, 'Médias', _Media(r)),
+      if (any(const ['support', 'operator'])) (Icons.ads_click, 'Publicité', _Ads(r)),
       if (any(const ['support', 'operator'])) (Icons.emoji_events, 'Défis', _ChallengesAdmin(r)),
       if (any(const ['support', 'operator', 'validator'])) (Icons.hub_outlined, 'Sources', _Sources(r)),
       if (any(const ['support', 'moderator', 'operator'])) (Icons.people_outline, 'Joueurs', _Players(r)),
@@ -535,6 +537,97 @@ class _CardPhotosState extends ConsumerState<_CardPhotos> {
       FilledButton(onPressed: url != null && rights && credit.text.trim().length >= 3 ? _save : null, child: const Text('Mettre en ligne')),
     ],
   );
+}
+
+/// Suivi du robot d'images et de vidéos : rien à faire, sauf couper une chaîne.
+class _Media extends ConsumerWidget {
+  const _Media(this.role);
+  final String role;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => _Page('Médias automatiques', [
+    Text('Toutes les 2 minutes, un robot cherche le stade et les joueurs d’une équipe parmi les photos libres, et relève les vidéos des chaînes officielles. Vos photos envoyées à la main passent toujours devant et ne sont jamais remplacées.', style: context.text.bodyMedium),
+    const SizedBox(height: 16),
+    Read(query('admin_robot'), (context, d) {
+      final j = d as Json;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Wrap(spacing: 12, runSpacing: 12, children: [
+          for (final (label, value) in [
+            ('Équipes vérifiées', '${j['checked']} / ${j['teams']}'), ('Équipes avec stade', '${j['stadiums']}'), ('Photos de joueurs', '${j['players']}'), ('Vidéos', '${j['videos']}'),
+            ('Dernier passage', j['last'] == null ? 'jamais' : ago(localDate(j['last'] as String))),
+          ]) Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [Text(value, style: context.text.titleLarge), Text(label, style: context.text.bodySmall)]))),
+        ]),
+        const SectionTitle('Chaînes vidéo'),
+        Card(child: Column(children: [
+          for (final c in (j['channels'] as List).cast<Json>()) SwitchListTile(
+            value: c['active'] as bool,
+            onChanged: can(role, 'operator') ? (v) => guard(context, () => ref.send('admin_set_channel', {'p_id': c['id'], 'p_active': v})) : null,
+            title: Text(c['name'] as String), subtitle: Text('${c['team'] == true ? 'Club' : 'Compétition'} · ${c['videos']} vidéo(s)'),
+          ),
+        ])),
+      ]);
+    }),
+  ]);
+}
+
+const _placements = {'home': 'Accueil', 'match': 'Page match, onglet Infos', 'trends': 'Tendances'};
+
+class _Ads extends ConsumerWidget {
+  const _Ads(this.role);
+  final String role;
+
+  Future<void> _add(BuildContext context, WidgetRef ref) async {
+    final f = {for (final k in const ['advertiser', 'title_fr', 'title_en', 'body_fr', 'body_en', 'link', 'max_views']) k: TextEditingController()};
+    var placement = 'home', days = 7, weight = 1, clean = false;
+    String? image;
+    final ok = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c, set) => AlertDialog(title: const Text('Nouvelle publicité'), content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      for (final (k, l, n) in const [('advertiser', 'Annonceur', 60), ('title_fr', 'Titre en français', 60), ('title_en', 'Titre en anglais', 60), ('body_fr', 'Texte en français (facultatif)', 120), ('body_en', 'Texte en anglais (facultatif)', 120), ('link', 'Adresse ouverte au toucher (https://…)', 500)])
+        TextField(controller: f[k], maxLength: n, decoration: InputDecoration(labelText: l)),
+      TextField(controller: f['max_views'], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Nombre d’affichages au plus (facultatif)')),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<String>(initialValue: placement, decoration: const InputDecoration(labelText: 'Emplacement'), items: [for (final e in _placements.entries) DropdownMenuItem(value: e.key, child: Text(e.value))], onChanged: (v) => set(() => placement = v!)),
+      DropdownButtonFormField<int>(initialValue: days, decoration: const InputDecoration(labelText: 'Durée'), items: const [DropdownMenuItem(value: 1, child: Text('1 jour')), DropdownMenuItem(value: 7, child: Text('1 semaine')), DropdownMenuItem(value: 30, child: Text('30 jours')), DropdownMenuItem(value: 90, child: Text('90 jours'))], onChanged: (v) => set(() => days = v!)),
+      DropdownButtonFormField<int>(initialValue: weight, decoration: const InputDecoration(labelText: 'Fréquence par rapport aux autres'), items: const [DropdownMenuItem(value: 1, child: Text('Normale')), DropdownMenuItem(value: 3, child: Text('Élevée')), DropdownMenuItem(value: 10, child: Text('Très élevée'))], onChanged: (v) => set(() => weight = v!)),
+      const SizedBox(height: 8),
+      Row(children: [
+        Expanded(child: Text(image == null ? 'Image facultative, 1200 × 600, 2 Mo au plus.' : 'Image envoyée.', style: Theme.of(c).textTheme.bodySmall)),
+        OutlinedButton.icon(icon: const Icon(Icons.upload_outlined), label: const Text('Image'), onPressed: () async {
+          final url = await _uploadBanner(c);
+          if (url != null) set(() => image = url);
+        }),
+      ]),
+      CheckboxListTile(contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading, value: clean, onChanged: (v) => set(() => clean = v!), title: const Text('Cette publicité ne promeut ni pari, ni casino, ni jeu d’argent.')),
+    ]))),
+      actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Retour')), FilledButton(onPressed: clean ? () => Navigator.pop(c, true) : null, child: const Text('Enregistrer'))])));
+    if (ok != true || !context.mounted) return;
+    final now = DateTime.now().toUtc();
+    await guard(context, () => ref.send('admin_save_ad', {'p': {for (final e in f.entries) if (e.key != 'max_views') e.key: e.value.text.trim(), 'max_views': int.tryParse(f['max_views']!.text.trim()), 'placement': placement, 'weight': weight, 'image': image, 'no_gambling': clean,
+      'starts_at': now.toIso8601String(), 'ends_at': now.add(Duration(days: days)).toIso8601String()}}));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => _Page('Publicité', [
+    Read(query('admin_ads'), (context, d) {
+      final j = d as Json, on = j['enabled'] == true, ads = (j['ads'] as List).cast<Json>();
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Card(child: SwitchListTile(
+          value: on,
+          title: Text(on ? 'Publicités affichées aux joueurs' : 'Publicités éteintes'),
+          subtitle: const Text('Avant d’allumer : mettez à jour la page Confidentialité du site. Aucune annonce près des pronostics, ni pour un joueur en pause. Seul un superadmin peut changer ce réglage.'),
+          onChanged: role != 'superadmin' ? null : (v) async {
+            if (!v || await confirm(context, 'Afficher les publicités ?', 'Les annonces actives apparaissent tout de suite dans l’app.', 'Afficher') && context.mounted) await guard(context, () => ref.send('admin_switch_ads', {'p_on': v}));
+          },
+        )),
+        const SizedBox(height: 12),
+        if (can(role, 'operator')) Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: () => _add(context, ref), icon: const Icon(Icons.add), label: const Text('Publicité'))),
+        if (ads.isEmpty) const EmptyState(Icons.ads_click, 'Aucune publicité', 'Préparez une annonce à tout moment : elle reste invisible tant que l’interrupteur est éteint.'),
+        for (final a in ads) Card(child: ListTile(
+          title: Text('${a['advertiser']} · ${a['title_fr']}'),
+          subtitle: Text('${_placements[a['placement']]} · jusqu’au ${dateTime(localDate(a['ends_at'] as String))} · ${a['views']} affichage(s) · ${a['clicks']} clic(s)${a['active'] == true ? '' : ' · arrêtée'}'),
+          trailing: a['active'] == true && can(role, 'operator') ? TextButton(onPressed: () => guard(context, () => ref.send('admin_stop_ad', {'p_id': a['id']})), child: const Text('Arrêter')) : null,
+        )),
+      ]);
+    }),
+  ]);
 }
 
 class _HeroAdmin extends ConsumerWidget {

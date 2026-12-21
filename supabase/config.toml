@@ -80,3 +80,7 @@ verify_jwt = false
 [functions.fan-live]
 # Same Vault-backed request authentication as sync.
 verify_jwt = false
+
+[functions.media]
+# Même authentification par le coffre que sync : aucune lecture publique.
+verify_jwt = false

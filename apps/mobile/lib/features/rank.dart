@@ -8,6 +8,7 @@ import '../core/countries.dart';
 import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
+import '../core/media.dart';
 import '../core/widgets.dart';
 import 'home.dart';
 
@@ -53,7 +54,9 @@ class _ScorePickerState extends ConsumerState<ScorePicker> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => widget.teams ? PhotoCard(widget.f, _body) : Card(child: Builder(builder: _body));
+
+  Widget _body(BuildContext context) {
     final f = widget.f, t = context.text;
     Widget step(String team, String? logo, int v, void Function(int) set) => Expanded(
       child: Column(
@@ -115,8 +118,7 @@ class _ScorePickerState extends ConsumerState<ScorePicker> {
         ],
       ),
     );
-    return Card(
-      child: Padding(
+    return Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -163,7 +165,6 @@ class _ScorePickerState extends ConsumerState<ScorePicker> {
             ],
           ],
         ),
-      ),
     );
   }
 }

@@ -91,8 +91,11 @@ String photoUrl(String url) {
 }
 
 class MatchPoster extends StatelessWidget {
-  const MatchPoster(this.fixture, {super.key, this.drift = false, this.veils = const []});
+  const MatchPoster(this.fixture, {super.key, this.drift = false, this.veils = const [], this.caption = true});
   final Fixture fixture;
+
+  /// Nom du lieu en haut à droite ; inutile sur les cartes compactes.
+  final bool caption;
 
   /// Voiles posés sur la photo mais sous la légende, qui reste nette.
   final List<Gradient> veils;
@@ -103,7 +106,7 @@ class MatchPoster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = posterName(fixture), photo = fixture.j['photo'] as Json?;
-    final caption = photo == null ? clubPlaces[name] : photo['caption'] as String?;
+    final place = photo == null ? clubPlaces[name] : photo['caption'] as String?;
     final icon = switch (photo?['kind']) { 'match' => Icons.history, 'player' => Icons.person_outline, _ => Icons.stadium_outlined };
     Widget drawn() => Image.asset(
       'assets/images/poster-$name.webp',
@@ -115,7 +118,17 @@ class MatchPoster extends StatelessWidget {
     // Hors ligne ou en attendant la photo : l'affiche embarquée du sport.
     Widget image = photo == null
         ? drawn()
-        : CachedNetworkImage(imageUrl: photoUrl(photo['url'] as String), fit: BoxFit.cover, alignment: photo['kind'] == 'player' ? const Alignment(0, -.5) : Alignment.center, placeholder: (_, _) => drawn(), errorWidget: (_, _, _) => drawn());
+        : photo['kind'] == 'player'
+        // Un portrait en hauteur, fondu dans l'affiche du sport plutôt que coupé au milieu du visage.
+        ? Stack(fit: StackFit.expand, children: [
+            drawn(),
+            Center(child: FractionallySizedBox(widthFactor: .6, heightFactor: 1, child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => const LinearGradient(colors: [Colors.transparent, Colors.white, Colors.white, Colors.transparent], stops: [0, .22, .78, 1]).createShader(r),
+              child: CachedNetworkImage(imageUrl: photoUrl(photo['url'] as String), fit: BoxFit.cover, alignment: Alignment.topCenter, placeholder: (_, _) => const SizedBox.expand(), errorWidget: (_, _, _) => const SizedBox.expand()),
+            ))),
+          ])
+        : CachedNetworkImage(imageUrl: photoUrl(photo['url'] as String), fit: BoxFit.cover, placeholder: (_, _) => drawn(), errorWidget: (_, _, _) => drawn());
     if (drift && !MediaQuery.disableAnimationsOf(context)) {
       image = TweenAnimationBuilder<double>(
         tween: Tween(begin: 1, end: 1.12),
@@ -129,7 +142,7 @@ class MatchPoster extends StatelessWidget {
       child: ClipRect(child: Stack(fit: StackFit.expand, children: [
         image,
         for (final g in veils) DecoratedBox(decoration: BoxDecoration(gradient: g)),
-        if (caption != null && caption.isNotEmpty)
+        if (caption && place != null && place.isNotEmpty)
           Positioned(
             top: 8,
             right: 8,
@@ -140,7 +153,7 @@ class MatchPoster extends StatelessWidget {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(icon, size: 12, color: Colors.white),
                 const SizedBox(width: 4),
-                Flexible(child: Text(caption, textScaler: TextScaler.noScaling, maxLines: 1, overflow: TextOverflow.ellipsis,
+                Flexible(child: Text(place, textScaler: TextScaler.noScaling, maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600))),
               ]),
             ),

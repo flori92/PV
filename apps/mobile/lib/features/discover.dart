@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
+import '../core/api.dart';
+import '../core/media.dart';
 import '../core/widgets.dart';
 
 typedef _Entry = (IconData icon, String name, String help, String path);
@@ -80,6 +82,7 @@ class DiscoverPage extends StatelessWidget {
             ),
         ])),
       ],
+      Read(query('list_videos', const {'p_sport': null}), rows: 0, (context, d) => VideoRail((d as List? ?? const []).cast<Json>())),
     ])),
   );
 }

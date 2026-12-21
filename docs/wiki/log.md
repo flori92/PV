@@ -53,3 +53,6 @@ TheSportsDB livescore, SportsDataverse NBA/NHL et nflverse branchés en producti
 
 ## [2026-12-21] livraison | Vraies photos sur les cartes de match
 Stades et salles réels derrière les affiches, écussons face à face, dernier duel. Le back-office reçoit les photos de joueurs et de confrontations fournies par l'utilisateur, qui déclare en détenir les droits. Voir [photos-cartes](sujets/photos-cartes.md).
+
+## [2026-12-21] livraison | Images et vidéos automatiques, publicité prête
+Un robot trouve seul stades, joueurs actuels et vidéos officielles. Photos étendues à la page match, VibeRank, défis et tendances. Régie publicitaire complète, éteinte. Le « media center » d'un autre assistant, vide, a été repris. Voir [photos-cartes](sujets/photos-cartes.md) et [publicite](sujets/publicite.md).

@@ -6,6 +6,7 @@ import '../core/api.dart';
 import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
+import '../core/media.dart';
 import '../core/widgets.dart';
 
 class TrendsPage extends ConsumerWidget {
@@ -46,12 +47,11 @@ class TrendsPage extends ConsumerWidget {
                   tr('Pronostics de la communauté', 'Community picks'),
                 ),
                 for (final trend in trends)
-                  Card(
+                  PhotoCard(
+                    Fixture({...trend, 'id': trend['fixture']}),
                     margin: const EdgeInsets.only(bottom: 10),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => context.push('/match/${trend['fixture']}'),
-                      child: Padding(
+                    onTap: () => context.push('/match/${trend['fixture']}'),
+                    (context) => Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -126,8 +126,8 @@ class TrendsPage extends ConsumerWidget {
                           ],
                         ),
                       ),
-                    ),
                   ),
+                const AdSlot('trends'),
               ],
             );
           }),

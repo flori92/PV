@@ -1,0 +1,229 @@
+import 'dart:async';
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'api.dart';
+import 'l10n.dart';
+import 'posters.dart';
+import 'state.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+/// Carte dont le fond est la photo du match. Toujours en thème sombre : le texte reste lisible sur l'image.
+class PhotoCard extends StatelessWidget {
+  const PhotoCard(this.f, this.builder, {super.key, this.margin, this.onTap});
+  final Fixture f;
+  final WidgetBuilder builder;
+  final EdgeInsets? margin;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: buildTheme(Brightness.dark),
+    child: Card(
+      color: midnight,
+      margin: margin,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(children: [
+        Positioned.fill(child: MatchPoster(f, caption: false, veils: const [LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xA60B1018), Color(0xD90B1018)])])),
+        Material(type: MaterialType.transparency, child: InkWell(onTap: onTap, child: Builder(builder: builder))),
+      ]),
+    ),
+  );
+}
+
+/// Décor de la page match : les photos du lieu et du duel se succèdent, un joueur de chaque club sur les côtés.
+class MatchScene extends ConsumerStatefulWidget {
+  const MatchScene(this.f, {super.key, required this.child});
+  final Fixture f;
+  final Widget child;
+  @override
+  ConsumerState<MatchScene> createState() => _MatchSceneState();
+}
+
+class _MatchSceneState extends ConsumerState<MatchScene> {
+  int shown = 0;
+  Timer? _next;
+
+  @override
+  void dispose() {
+    _next?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = widget.f, m = ref.watch(readProvider(query('match_media', {'p_id': f.id}))).value?.data as Json?;
+    final photos = (m?['photos'] as List? ?? const []).cast<Json>(), still = MediaQuery.disableAnimationsOf(context);
+    if (photos.length > 1 && !still) {
+      _next ??= Timer.periodic(const Duration(seconds: 7), (_) => setState(() => shown++));
+    } else {
+      _next?.cancel();
+      _next = null;
+    }
+    final photo = photos.isEmpty ? f.j['photo'] as Json? : photos[shown % photos.length];
+    final home = m?['home_star'] as Json?, away = m?['away_star'] as Json?;
+    // Un joueur seul en fond ferait doublon avec celui posé sur le côté.
+    final scene = Fixture({...f.j, 'photo': photo?['kind'] == 'player' && home != null ? null : photo});
+    final names = [if (photo?['kind'] != 'player') photo?['caption'], home?['caption'], away?['caption']].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+    return Theme(
+      data: buildTheme(Brightness.dark),
+      child: ColoredBox(
+        color: midnight,
+        child: Stack(children: [
+          Positioned.fill(child: AnimatedSwitcher(
+            duration: still ? Duration.zero : const Duration(milliseconds: 900),
+            child: MatchPoster(scene, key: ValueKey(photo?['url']), caption: false, drift: true),
+          )),
+          if (home != null) _Star(home, left: true),
+          if (away != null) _Star(away, left: false),
+          const Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x330B1018), Color(0x4D0B1018), Color(0xCC0B1018), midnight], stops: [0, .35, .68, 1])))),
+          Column(children: [
+            // De la place au-dessus des écussons pour les visages ; rien sur les très petits écrans.
+            SizedBox(height: (MediaQuery.sizeOf(context).height * (home == null && away == null ? .15 : .2) - 40).clamp(0, 140)),
+            Material(type: MaterialType.transparency, child: Builder(builder: (_) => widget.child)),
+            if (names.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text(names, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xCCF5F7FA), fontSize: 11))),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Portrait fondu dans le décor : opaque au bord, transparent vers le centre.
+class _Star extends StatelessWidget {
+  const _Star(this.star, {required this.left});
+  final Json star;
+  final bool left;
+  @override
+  Widget build(BuildContext context) => Positioned.fill(child: ExcludeSemantics(child: Align(
+    alignment: left ? Alignment.centerLeft : Alignment.centerRight,
+    child: SizedBox(
+      width: (MediaQuery.sizeOf(context).width * .42).clamp(0, 260),
+      height: double.infinity,
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (r) => LinearGradient(begin: left ? Alignment.centerLeft : Alignment.centerRight, end: left ? Alignment.centerRight : Alignment.centerLeft, colors: const [Colors.white, Colors.white, Colors.transparent], stops: const [0, .55, 1]).createShader(r),
+        child: CachedNetworkImage(imageUrl: photoUrl(star['url'] as String), fit: BoxFit.cover, alignment: Alignment.topCenter, placeholder: (_, _) => const SizedBox.expand(), errorWidget: (_, _, _) => const SizedBox.expand()),
+      ),
+    ),
+  )));
+}
+
+Future<void> openLink(BuildContext context, String url) async {
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return;
+  try {
+    if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+  } on Exception {
+    // Message ci-dessous.
+  }
+  if (context.mounted) toast(context, tr('Ouverture impossible sur cet appareil.', 'Could not open this on your device.'));
+}
+
+/// Vidéos des chaînes officielles, ouvertes dans YouTube. Rien si le serveur n'en a pas.
+class VideoRail extends StatelessWidget {
+  const VideoRail(this.videos, {super.key});
+  final List<Json> videos;
+  @override
+  Widget build(BuildContext context) {
+    if (videos.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SectionTitle(tr('Vidéos officielles', 'Official videos')),
+      SizedBox(
+        height: 136 + MediaQuery.textScalerOf(context).scale(58),
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: videos.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (context, i) {
+            final v = videos[i];
+            return SizedBox(
+              width: 226,
+              child: Semantics(
+                button: true,
+                label: tr('Ouvrir dans YouTube', 'Open in YouTube'),
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  margin: EdgeInsets.zero,
+                  child: InkWell(
+                    onTap: () => openLink(context, 'https://www.youtube.com/watch?v=${v['id']}'),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      SizedBox(height: 126, width: 226, child: Stack(fit: StackFit.expand, children: [
+                        CachedNetworkImage(imageUrl: 'https://i.ytimg.com/vi/${v['id']}/mqdefault.jpg', fit: BoxFit.cover, errorWidget: (_, _, _) => const ColoredBox(color: midnight)),
+                        const Center(child: DecoratedBox(decoration: BoxDecoration(color: Color(0xB30B1018), shape: BoxShape.circle), child: Padding(padding: EdgeInsets.all(8), child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 28)))),
+                      ])),
+                      Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(10, 6, 10, 2), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Flexible(child: Text(v['title'] as String, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.text.labelMedium)),
+                        Text('${v['channel']} · ${ago(localDate(v['at'] as String))}', maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.bodySmall!.copyWith(fontSize: 11)),
+                      ]))),
+                    ]),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+      const SizedBox(height: 12),
+    ]);
+  }
+}
+
+/// Emplacement publicitaire : vide tant que la régie du back-office est éteinte.
+/// Jamais à côté d'un choix de pronostic ni d'un bulletin ; toujours marqué « Publicité ».
+class AdSlot extends ConsumerStatefulWidget {
+  const AdSlot(this.placement, {super.key});
+  final String placement;
+  @override
+  ConsumerState<AdSlot> createState() => _AdSlotState();
+}
+
+class _AdSlotState extends ConsumerState<AdSlot> {
+  Json? ad;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  // Appel direct : un envoi ordinaire rechargerait toute la page, donc une autre annonce.
+  Future<dynamic> _rpc(String fn, Json args) async {
+    try {
+      return await ref.read(backendProvider).rpc(fn, args);
+    } on Exception {
+      return null; // Une annonce absente ne doit jamais gêner le jeu.
+    }
+  }
+
+  Future<void> _load() async {
+    final a = await _rpc('pick_ad', {'p_placement': widget.placement});
+    if (a is! Json || !mounted) return;
+    setState(() => ad = a);
+    unawaited(_rpc('ad_event', {'p_id': a['id'], 'p_click': false}));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = ad;
+    if (a == null) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          unawaited(_rpc('ad_event', {'p_id': a['id'], 'p_click': true}));
+          openLink(context, a['link'] as String);
+        },
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 6), child: Text('${tr('Publicité', 'Advertisement')} · ${a['advertiser']}', style: context.text.bodySmall)),
+          if (a['image'] is String) AspectRatio(aspectRatio: 2, child: CachedNetworkImage(imageUrl: a['image'] as String, fit: BoxFit.cover, errorWidget: (_, _, _) => const SizedBox())),
+          ListTile(title: Text(a['title_$appLang'] as String), subtitle: (a['body_$appLang'] as String).isEmpty ? null : Text(a['body_$appLang'] as String), trailing: const Icon(Icons.open_in_new, size: 18)),
+        ]),
+      ),
+    );
+  }
+}
