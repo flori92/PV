@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -20,7 +21,7 @@ class PlayerCardPage extends ConsumerStatefulWidget {
 
 class _PlayerCardPageState extends ConsumerState<PlayerCardPage> {
   final _cardKey = GlobalKey();
-  bool _sharing = false, _level = true, _accuracy = true, _trophies = true;
+  bool _portrait = true, _sharing = false, _level = true, _accuracy = true, _trophies = true;
 
   Future<void> _share(Json me) async {
     if (_sharing) return;
@@ -115,16 +116,16 @@ class _PlayerCardPageState extends ConsumerState<PlayerCardPage> {
     return RepaintBoundary(
       key: _cardKey,
       child: AspectRatio(
-        aspectRatio: 4 / 5,
+        aspectRatio: 4 / 5.45,
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
-            gradient: const LinearGradient(
+            gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xFF21154B), Color(0xFF101722), Color(0xFF0B1018)],
+              colors: [Color.alphaBlend(frameAccent(me['cosmetic'] as String?).withValues(alpha:.22), const Color(0xFF0B1018)), const Color(0xFF101722), const Color(0xFF0B1018)],
             ),
-            border: Border.all(color: const Color(0xFF9A82FF), width: 1.5),
+            border: Border.all(color: frameAccent(me['cosmetic'] as String?), width: 1.5),
           ),
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -151,11 +152,7 @@ class _PlayerCardPageState extends ConsumerState<PlayerCardPage> {
                 ),
                 const Spacer(),
                 Center(
-                  child: Avatar(
-                    me['pseudo'] as String?,
-                    size: 76,
-                    cosmetic: me['cosmetic'] as String?,
-                  ),
+                  child: MyAvatar(me,size: MediaQuery.sizeOf(context).width<365 ? 74 : 106,hide:!_portrait),
                 ),
                 const SizedBox(height: 12),
                 Text(
@@ -193,6 +190,7 @@ class _PlayerCardPageState extends ConsumerState<PlayerCardPage> {
                       ),
                   ],
                 ),
+                if (_level) ...[
                 const SizedBox(height: 14),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(5),
@@ -212,6 +210,7 @@ class _PlayerCardPageState extends ConsumerState<PlayerCardPage> {
                   textAlign: TextAlign.center,
                   style: t.bodySmall!.copyWith(color: Colors.white70),
                 ),
+                ],
                 const Spacer(),
                 Text(
                   tr(
@@ -237,8 +236,8 @@ class _PlayerCardPageState extends ConsumerState<PlayerCardPage> {
         children: [
           Text(
             tr(
-              'Partage tes statistiques de jeu. Aucun solde ni renseignement privé n’apparaît sur la carte.',
-              'Share your game stats. Your balance and private details are not shown.',
+              'Choisis les informations visibles avant de partager ta carte. Ton solde reste privé.',
+              'Choose what appears on your card. Your balance stays private.',
             ),
             style: context.text.bodyMedium,
           ),
@@ -270,7 +269,9 @@ class _PlayerCardPageState extends ConsumerState<PlayerCardPage> {
             },
           ),
           const SizedBox(height: 8),
+          OutlinedButton.icon(onPressed:()=>context.push('/cosmetics'),icon:const Icon(Icons.add_a_photo_outlined),label:Text(tr('Photo, avatar et cadre','Photo, avatar & frame'))),
           for (final (label, value, set) in [
+            (tr('Afficher mon portrait','Show my portrait'),_portrait,(bool v)=>_portrait=v),
             (tr('Afficher mon niveau', 'Show my level'), _level, (bool v) => _level = v),
             (tr('Afficher ma précision', 'Show my accuracy'), _accuracy, (bool v) => _accuracy = v),
             (tr('Afficher mes trophées', 'Show my trophies'), _trophies, (bool v) => _trophies = v),
@@ -282,7 +283,7 @@ class _PlayerCardPageState extends ConsumerState<PlayerCardPage> {
               final me = ref.watch(profileProvider);
               return AsyncButton(
                 tr('Partager ma carte', 'Share my card'),
-                me == null ? null : () => _share(me),
+                me == null || (_portrait && !ref.watch(portraitProvider(me['id'].toString())).hasValue) ? null : () => _share(me),
                 icon: Icons.ios_share,
               );
             },

@@ -10,6 +10,7 @@ import '../core/theme.dart';
 import '../core/trophy.dart';
 import '../core/widgets.dart';
 import 'home.dart';
+import 'team_alerts.dart';
 import 'squads.dart';
 
 class ProfilePage extends ConsumerWidget {
@@ -48,7 +49,12 @@ class ProfilePage extends ConsumerWidget {
         const SizedBox(height: 8),
         Row(
           children: [
-            Avatar(me['pseudo'] as String, size: 72, cosmetic: me['cosmetic'] as String?),
+            IconButton(padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(width:72,height:72), tooltip: tr('Modifier ma photo ou mon avatar', 'Change my photo or avatar'),
+              onPressed: () => context.push('/cosmetics'), icon: Stack(children: [
+                MyAvatar(me,size:72),
+                Positioned(bottom:0,right:0,child:CircleAvatar(radius:12,backgroundColor:context.pv.accent,
+                  child:Icon(Icons.edit,size:14,color:Theme.of(context).colorScheme.onPrimary))),
+              ])),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
@@ -83,7 +89,7 @@ class ProfilePage extends ConsumerWidget {
         Card(
           child: Column(
             children: [
-              for (final (icon, label, path) in [(Icons.badge_outlined, tr('Carte joueur partageable', 'Shareable player card'), '/player-card'), (Icons.auto_awesome, tr('Boutique cosmétique', 'Cosmetic shop'), '/cosmetics'), (Icons.auto_awesome_outlined, 'VibeWrapped', '/wrapped'), (Icons.trending_up, tr('Tendances VibeRank', 'VibeRank trends'), '/trends'), (Icons.shield_outlined, tr('Ma division', 'My division'), '/division'), (Icons.emoji_events_outlined, 'Hall of Fame', '/hall-of-fame'), (Icons.auto_awesome, 'VibeAI', '/vibe-ai'), (Icons.leaderboard_outlined, tr('Classement VibeRank', 'VibeRank table'), '/rank'), (Icons.insights_outlined, tr('Mes statistiques', 'My statistics'), '/stats'), (Icons.group_outlined, tr('Mes amis', 'My friends'), '/friends'), (Icons.settings_outlined, tr('Réglages', 'Settings'), '/settings'), (Icons.help_outline, tr('Règles et aide', 'Rules and help'), '/legal/rules')]) ListTile(leading: Icon(icon), title: Text(label), trailing: const Icon(Icons.chevron_right), onTap: () => context.push(path)),
+              for (final (icon, label, path) in [(Icons.badge_outlined, tr('Carte joueur partageable', 'Shareable player card'), '/player-card'), (Icons.auto_awesome, tr('Boutique · avatars et cadres', 'Shop · avatars & frames'), '/cosmetics'), (Icons.auto_awesome_outlined, 'VibeWrapped', '/wrapped'), (Icons.star_outline, tr('Mes équipes', 'My teams'), '/teams'), (Icons.trending_up, tr('Tendances VibeRank', 'VibeRank trends'), '/trends'), (Icons.shield_outlined, tr('Ma division', 'My division'), '/division'), (Icons.emoji_events_outlined, 'Hall of Fame', '/hall-of-fame'), (Icons.auto_awesome, 'VibeAI', '/vibe-ai'), (Icons.leaderboard_outlined, tr('Classement VibeRank', 'VibeRank table'), '/rank'), (Icons.insights_outlined, tr('Mes statistiques', 'My statistics'), '/stats'), (Icons.group_outlined, tr('Mes amis', 'My friends'), '/friends'), (Icons.settings_outlined, tr('Réglages', 'Settings'), '/settings'), (Icons.help_outline, tr('Règles et aide', 'Rules and help'), '/legal/rules')]) ListTile(leading: Icon(icon), title: Text(label), trailing: const Icon(Icons.chevron_right), onTap: () => context.push(path)),
               if (install.installable) ListTile(leading: const Icon(Icons.install_mobile), title: Text(tr('Installer l’app sur l’écran d’accueil', 'Install the app on your home screen')), trailing: const Icon(Icons.chevron_right), onTap: () => installApp(context)),
             ],
           ),
@@ -293,6 +299,10 @@ class NotificationsPage extends ConsumerWidget {
     final (IconData icon, String text, VoidCallback? tap) = switch (n['kind']) {
       'invite' => (Icons.sports_kabaddi, tr('${p['from']} te défie en duel', '${p['from']} challenged you to a duel'), () => joinWithCode(context, ref, p['code'] as String)),
       'friend' => (Icons.person_add_alt, tr('${p['pseudo']} veut t’ajouter en ami', '${p['pseudo']} wants to be friends'), () => context.push('/friends')),
+      'lineups' || 'started' || 'halftime' || 'score' || 'final' || 'postponed' || 'cancelled' || 'incident' => (
+        n['kind']=='lineups'?Icons.groups_outlined:Icons.sensors,
+        matchAlert(n['kind'] as String,p),
+        () => context.push('/match/${p['fixture']}?live=1')),
       'kickoff' => (Icons.notifications_active_outlined, tr('${p['home']} – ${p['away']} commence dans moins d’une heure', '${p['home']} – ${p['away']} starts within an hour'), () => context.push('/match/${p['fixture']}')),
       'challenge' => (Icons.emoji_events_outlined, p['won'] == true ? tr('Tu remportes le défi ${p['name']} !', 'You won the ${p['name']} challenge!') : tr('Le défi ${p['name']} est terminé', 'The ${p['name']} challenge has ended'), () => context.push('/challenge/${p['id']}')),
       'join_request' => (Icons.how_to_reg_outlined, tr('Nouvelle demande pour rejoindre ${p['squad']}', 'New request to join ${p['squad']}'), () => context.push('/squad/${p['id']}')),

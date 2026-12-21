@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test acceptance.test.ts connectors.test.ts",
-    "test:connectors": "node --test connectors.test.ts",
+    "test": "node --test acceptance.test.ts connectors.test.ts fan_live.test.ts",
+    "test:connectors": "node --test connectors.test.ts fan_live.test.ts",
     "dev": "node dev_server.ts"
   },
   "dependencies": { "pg": "^8.16.0" }

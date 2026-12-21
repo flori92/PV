@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -298,40 +299,68 @@ class WalletChip extends ConsumerWidget {
   }
 }
 
-class Avatar extends StatelessWidget {
-  const Avatar(this.name, {super.key, this.size = 40, this.cosmetic});
-  final String? name;
-  final double size;
-  final String? cosmetic;
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Crest._hues[(name ?? '').codeUnits.fold(0, (a, b) => a + b) % 8],
-        border: cosmetic == null || cosmetic == 'classic' ? null : Border.all(color: _cosmeticColor(cosmetic!), width: size < 36 ? 2 : size * .055),
-      ),
-      child: name == null
-          ? Icon(Icons.person_off_outlined, size: size * .5, color: Colors.white)
-          : Text(
-              name!.substring(0, 1).toUpperCase(),
-              textScaler: TextScaler.noScaling,
-              style: TextStyle(fontFamily: 'Montserrat', color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * .42),
-            ),
-    ),
-  );
+// An account's photo never goes into the generic, persistent RPC cache.
+final portraitProvider = FutureProvider.autoDispose.family<String, String>((ref, account) async {
+  final backend = ref.watch(backendProvider);
+  ref.watch(sessionProvider);
+  return (await backend.rpc('my_portrait', const {})) as String? ?? 'initial';
+});
+
+const portraitNames = ['Captain', 'Atlas', 'Nova', 'Apex', 'Onyx', 'Ace', 'Falcon', 'Rio', 'Volt'];
+const frameCodes = ['violet', 'emerald', 'gold', 'diamond'];
+const frameColors = [Color(0xFFBB94FF), Color(0xFF21E9AE), Color(0xFFFFCF61), Color(0xFF65D4FF)];
+Color frameAccent(String? code) {
+  final i = frameCodes.indexOf(code ?? '');
+  return i < 0 ? lime : frameColors[i];
 }
 
-Color _cosmeticColor(String code) => switch (code) {
-  'violet' => const Color(0xFF8B5CF6),
-  'emerald' => const Color(0xFF10B981),
-  'gold' => const Color(0xFFF5B942),
-  'diamond' => const Color(0xFF38BDF8),
-  _ => Colors.transparent,
-};
+class Avatar extends StatelessWidget {
+  const Avatar(this.name, {super.key, this.size = 40, this.cosmetic, this.portrait});
+  final String? name, cosmetic, portrait;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final frame = frameCodes.indexOf(cosmetic ?? '');
+    final face = frame < 0 ? size : size * (frame == 3 ? .598 : .61);
+    final value = portrait ?? 'initial';
+    final preset = int.tryParse(value);
+    Widget fallback() => Center(child: name == null || name!.isEmpty
+      ? Icon(Icons.person_off_outlined, size: face * .5, color: Colors.white)
+      : Text(name!.characters.first.toUpperCase(), textScaler: TextScaler.noScaling,
+          style: TextStyle(fontFamily: 'Montserrat', color: Colors.white, fontWeight: FontWeight.w800, fontSize: face * .42)));
+    Widget image = fallback();
+    if (preset != null && preset >= 0 && preset < portraitNames.length) {
+      image = Image.asset('assets/images/vibe-$preset.webp', fit: BoxFit.cover);
+    } else if (value.startsWith('png:')) {
+      try {
+        image = Image.memory(base64Decode(value.substring(4)), fit: BoxFit.cover, errorBuilder: (_, _, _) => fallback());
+      } on FormatException {
+        image = fallback();
+      }
+    }
+    return ExcludeSemantics(child: SizedBox.square(dimension: size, child: Stack(alignment: Alignment.center, children: [
+      if (frame >= 0)
+        ClipRRect(borderRadius: BorderRadius.circular(size * .22),
+          child: Image.asset('assets/images/aura-$frame.webp', width: size, height: size, fit: BoxFit.cover)),
+      Transform.translate(offset: Offset(0, frame < 0 ? 0 : -size * .036),
+        child: ClipOval(child: SizedBox.square(dimension: face,
+          child: ColoredBox(color: Crest._hues[(name ?? '').codeUnits.fold(0, (a, b) => a + b) % 8], child: image)))),
+    ])));
+  }
+}
+
+class MyAvatar extends ConsumerWidget {
+  const MyAvatar(this.me, {super.key, required this.size, this.hide = false});
+  final Json me;
+  final double size;
+  final bool hide;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final value = hide ? null : ref.watch(portraitProvider(me['id'].toString())).value;
+    return Avatar(me['pseudo'] as String?, size: size, cosmetic: me['cosmetic'] as String?, portrait: value);
+  }
+}
 
 String userName(Json u) => u['pseudo'] as String? ?? tr('Joueur privé', 'Private player');
 

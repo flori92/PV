@@ -181,6 +181,7 @@ class DemoBackend extends Backend {
       'competition': slot.isEven ? 'Super Ligue (démo)' : 'Ligue Nationale (démo)',
       'country': 'Démo',
       'round': matchday,
+      'home_id': h + 1, 'away_id': a + 1,
       'home': _clubs[h],
       'away': _clubs[a],
       'kickoff': ko.toUtc().toIso8601String(),
@@ -225,6 +226,7 @@ class DemoBackend extends Backend {
       'competition': 'Basket Pro (démo)',
       'country': 'Démo',
       'round': null,
+      'home_id': h + 101, 'away_id': a + 101,
       'home': teams[h],
       'away': teams[a],
       'kickoff': ko.toUtc().toIso8601String(),
@@ -534,8 +536,9 @@ class DemoBackend extends Backend {
           {'id': 3, 'name': 'Basket Pro (démo)', 'country': 'Démo', 'sport': 'basketball'},
         ];
       case 'list_fixtures':
+        final follow = (_s['me'] as Json)['fav_teams'] as List? ?? const [];
         final favs = ((_s['me'] as Json)['fav_competitions'] as List?) ?? const [];
-        return _range(DateTime.parse(a['p_from'] as String).toLocal(), DateTime.parse(a['p_to'] as String).toLocal()).where((f) => a['p_competition'] == null || f['competition_id'] == a['p_competition']).where((f) => a['p_sport'] == null || f['sport'] == a['p_sport']).where((f) => a['p_favorites'] != true || f['favorite'] == true || favs.contains(f['competition_id'])).toList();
+        return _range(DateTime.parse(a['p_from'] as String).toLocal(), DateTime.parse(a['p_to'] as String).toLocal()).where((f) => a['p_competition'] == null || f['competition_id'] == a['p_competition']).where((f) => a['p_sport'] == null || f['sport'] == a['p_sport']).where((f) => a['p_favorites'] != true || f['favorite'] == true || follow.contains(f['home_id']) || follow.contains(f['away_id']) || favs.contains(f['competition_id'])).toList();
       case 'list_announcements':
         return [
           {'id': 1, 'text_fr': 'Démonstration : les bandeaux programmés dans le back-office s’affichent ici.', 'text_en': 'Demo: banners scheduled in the back-office show up here.', 'tone': 'event', 'route': '/matches'},
@@ -690,6 +693,27 @@ class DemoBackend extends Backend {
         return _vibeQuiz();
       case 'pick_trends':
         return <dynamic>[];
+      case 'my_portrait':
+        return _s['portrait'] ?? 'initial';
+      case 'set_look':
+        await _run('equip_cosmetic', {'p_code':a['p_frame']});
+        _s['portrait']=a['p_portrait'];
+        return true;
+      case 'team_directory':
+        final teams=<int,Json>{};
+        for(final f in _range(_day(0),_day(15))) {
+          for(final side in ['home','away']) {
+            final id=f['${side}_id'] as int;
+            teams[id]={'id':id,'name':f[side],'sport':f['sport']};
+          }
+        }
+        return teams.values.toList();
+      case 'follow_team':
+        final me=_s['me'] as Json;
+        final list=(me['fav_teams']??=<dynamic>[]) as List;
+        list.remove(a['p_team']);
+        if(a['p_follow']==true)list.add(a['p_team']);
+        return a['p_follow'];
       case 'cosmetic_shop':
         final me = _s['me'] as Json;
         final xp = 50 + 20 * _scored.where((f) => (f['pick'] as Json)['points'] as int > 0).length + 10 * _scored.where((f) => (f['pick'] as Json)['points'] == 5).length;

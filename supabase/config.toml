@@ -76,3 +76,7 @@ verify_jwt = false
 # Public access limited to published editions and normalized sports data.
 # Writes require worker_authorize and x-sync-secret.
 verify_jwt = false
+
+[functions.fan-live]
+# Same Vault-backed request authentication as sync.
+verify_jwt = false

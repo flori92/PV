@@ -10,6 +10,7 @@ import '../core/widgets.dart';
 import 'journal.dart';
 import 'challenges.dart';
 import 'home.dart';
+import 'team_alerts.dart';
 import 'rank.dart';
 import 'ticket.dart';
 
@@ -206,14 +207,16 @@ class _LeagueState extends State<_League> {
 
 // ---------------------------------------------------------------- centre de match
 class MatchPage extends ConsumerWidget {
-  const MatchPage(this.id, {super.key});
+  const MatchPage(this.id, {super.key,this.timeline=false});
+  final bool timeline;
   final String id;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final q = query('get_fixture', {'p_id': id});
     final data = ref.watch(readProvider(q)).value?.data as Json?;
     final f = data == null ? null : Fixture(data);
-    return DefaultTabController(length: 4, child: Scaffold(
+    final timelineEnabled=f?.sport=='football';
+    return DefaultTabController(key: ValueKey(timelineEnabled), length: timelineEnabled ? 5 : 4, initialIndex: timelineEnabled && timeline ? 1 : 0, child: Scaffold(
       appBar: AppBar(title: Text(f?.competition ?? ''), actions: [
         if (f != null) IconButton(tooltip: f.favorite ? tr('Ne plus suivre', 'Unfollow') : tr('Suivre ce match', 'Follow this match'), icon: Icon(f.favorite ? Icons.star_rounded : Icons.star_outline_rounded, color: f.favorite ? context.pv.gold : null),
             onPressed: () => guard(context, () => ref.send('toggle_favorite', {'p_fixture': id}))),
@@ -222,8 +225,8 @@ class MatchPage extends ConsumerWidget {
           ? PageList(children: [Read(q, (_, _) => const SizedBox())])
           : Column(children: [
               _Header(f),
-              TabBar(tabs: [Tab(text: tr('Pronostics', 'Picks')), Tab(text: 'Stats'), Tab(text: tr('Infos', 'Info')), Tab(text: tr('Salon', 'Room'))]),
-              Expanded(child: TabBarView(children: [_Markets(q), _Stats(q), _Info(q), MatchRoom(id)])),
+              TabBar(isScrollable:true,tabAlignment:TabAlignment.start,tabs: [Tab(text: tr('Pronostics', 'Picks')), if(timelineEnabled) Tab(text:tr('Direct & compos','Live & teams')), Tab(text: 'Stats'), Tab(text: tr('Infos', 'Info')), Tab(text: tr('Salon', 'Room'))]),
+              Expanded(child: TabBarView(children: [_Markets(q), if(timelineEnabled)MatchFeed(f), _Stats(q), _Info(q), MatchRoom(id)])),
               const SlipBar(),
             ])),
     ));
@@ -237,17 +240,17 @@ class _Header extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     f.watchExpiry(ref);
     final t = context.text;
-    Widget team(String n, String? logo) => Expanded(child: Column(children: [Crest(n, size: 56, logo: logo), const SizedBox(height: 8), Text(n, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.titleSmall)]));
+    Widget team(String n, String? logo,int? id) => Expanded(child: Column(children: [Crest(n, size: 56, logo: logo), const SizedBox(height: 8), Text(n, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.titleSmall), if(id!=null)FollowTeam(id,n)]));
     final played = f.homeScore != null;
     return Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 14), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      team(f.home, f.homeLogo),
+      team(f.home, f.homeLogo, f.j['home_id'] as int?),
       SizedBox(width: 112, child: Column(children: [
         const SizedBox(height: 6),
         Text(played ? '${f.homeScore} – ${f.awayScore}' : f.status == 'scheduled' ? hour(f.kickoff) : 'VS', style: t.displaySmall!.copyWith(fontSize: 28, fontFeatures: tabular)),
         Text(f.status == 'scheduled' && f.kickoff.isAfter(DateTime.now()) ? dayLabel(f.kickoff) : f.statusLabel, style: t.bodySmall, textAlign: TextAlign.center),
         if (f.status == 'live' && f.liveDetail.isNotEmpty) Text(f.liveDetail, style: t.bodySmall, textAlign: TextAlign.center),
       ])),
-      team(f.away, f.awayLogo),
+      team(f.away, f.awayLogo, f.j['away_id'] as int?),
     ]));
   }
 }
