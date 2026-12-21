@@ -32,3 +32,6 @@ Sous-domaines, transfert d'e-mails, zone durcie, Supabase et modèles d'e-mails 
 
 ## [2026-12-21] livraison | predvibe.app authentifié chez Brevo
 DKIM, SPF et DMARC créés dans Cloudflare, domaine vérifié, expéditeur noreply@predvibe.app actif. Voir [hebergement-domaine](sujets/hebergement-domaine.md).
+
+## [2026-12-21] livraison | Expéditeur noreply@predvibe.app en service
+Sender email changé dans Supabase ; e-mail de test délivré par Brevo depuis noreply@predvibe.app à 9 h 52. État de la protection des comptes noté dans [securite](sujets/securite.md).
