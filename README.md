@@ -48,3 +48,7 @@ cd apps/mobile && flutter analyze && flutter test
 ```
 
 Mise en production : [docs/EXPLOITATION.md](docs/EXPLOITATION.md). Données sportives : [docs/SOURCES.md](docs/SOURCES.md). Écarts avec le cahier des charges : [docs/PERIMETRE.md](docs/PERIMETRE.md).
+
+## Journal et couverture multisport
+
+[Activer les 17 disciplines, le journal et les quotas](docs/JOURNAL-17.md) · [Comparer les consignes avec Gemma sur Colab ou Kaggle](notebooks/PredVibe-Gemma.ipynb)

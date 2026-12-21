@@ -222,6 +222,19 @@ class Loaded {
 typedef Query = ({String fn, String args});
 Query query(String fn, [Json args = const {}]) => (fn: fn, args: jsonEncode(args));
 
+// Keep retired sports out of offline discovery without altering personal history.
+dynamic _visible(String fn, dynamic data) {
+  if (data is! List) return data;
+  final field = switch (fn) {
+    'list_competitions' || 'list_fixtures' || 'next_fixtures' => 'sport',
+    'list_sports' => 'code',
+    _ => null,
+  };
+  if (field == null) return data;
+  const retired = {'afl','netball','field_hockey','snooker','darts','lacrosse','table_tennis','badminton'};
+  return data.where((r) => r is! Json || !retired.contains(r[field])).toList();
+}
+
 /// Toutes les lectures passent ici : réseau d'abord, dernière copie connue en secours.
 final readProvider = FutureProvider.autoDispose.family<Loaded, Query>((ref, q) async {
   final prefs = ref.watch(prefsProvider);
@@ -230,7 +243,7 @@ final readProvider = FutureProvider.autoDispose.family<Loaded, Query>((ref, q) a
   final owner = api.cacheOwner;
   final key = owner == null || q.fn.startsWith('admin_') ? null : 'cache:v2:$owner:${q.fn}:${q.args}';
   try {
-    final data = await api.rpc(q.fn, jsonDecode(q.args) as Json);
+    final data = _visible(q.fn, await api.rpc(q.fn, jsonDecode(q.args) as Json));
     final now = DateTime.now();
     if (key != null && ref.mounted && owner == api.cacheOwner) {
       try {
@@ -251,7 +264,7 @@ final readProvider = FutureProvider.autoDispose.family<Loaded, Query>((ref, q) a
     try {
       final c = jsonDecode(hit);
       if (c is Json && c.containsKey('data') && c['at'] is String) {
-        return Loaded(c['data'], DateTime.parse(c['at'] as String).toLocal(), offline: true);
+        return Loaded(_visible(q.fn, c['data']), DateTime.parse(c['at'] as String).toLocal(), offline: true);
       }
     } on FormatException {
       // Un cache tronqué se reconstruit à la prochaine connexion.

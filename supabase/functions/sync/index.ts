@@ -2,7 +2,7 @@ import { checkKeys, runLive } from "./live.ts";
 import { runSync } from "./sync.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
-const keys = () => ({ sportsdb: env("SPORTSDB_KEY"), footballData: env("FOOTBALL_DATA_KEY"), apiFootball: env("API_FOOTBALL_KEY"), sportmonks: env("SPORTMONKS_KEY") });
+const keys = () => ({ proFeeds: env("PV_PRO_FEEDS").split(",").map(x => x.trim()), sportsdb: env("SPORTSDB_KEY"), footballData: env("FOOTBALL_DATA_KEY"), apiFootball: env("API_FOOTBALL_KEY"), sportmonks: env("SPORTMONKS_KEY") });
 
 async function rpc(fn: string, args: Record<string, unknown>) {
   const key = env("SUPABASE_SERVICE_ROLE_KEY");

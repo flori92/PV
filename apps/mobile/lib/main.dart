@@ -17,6 +17,7 @@ import 'features/cosmetic_shop.dart';
 import 'features/divisions.dart';
 import 'features/history.dart';
 import 'features/home.dart';
+import 'features/journal.dart';
 import 'features/legal.dart';
 import 'features/matches.dart';
 import 'features/player_card.dart';
@@ -62,7 +63,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         return '/splash';
       }
       final at = s.matchedLocation;
-      if (at.startsWith('/legal')) return null;
+      if (at.startsWith('/legal') || at == '/journal' || at.startsWith('/journal/')) return null;
       final session = ref.read(signedInProvider);
       final me = ref.read(meProvider);
       if (!session.hasValue) return at == '/splash' ? null : '/splash';
@@ -88,6 +89,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/signup', builder: (_, _) => const CredentialsPage(signUp: true)),
       GoRoute(path: '/onboarding', builder: (_, _) => const OnboardingPage()),
       GoRoute(path: '/legal/:doc', builder: (_, s) => LegalPage(s.pathParameters['doc']!)),
+      GoRoute(path: '/journal', builder: (_, _) => const DeskPage()),
+      GoRoute(path: '/journal/:slug', builder: (_, s) => DeskPage(key: ValueKey(s.uri.path), slug: s.pathParameters['slug'])),
+      GoRoute(path: '/agenda/:sport', builder: (_, s) => DeskPage(key: ValueKey(s.uri.path), sport: s.pathParameters['sport'])),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => Shell(shell),
         branches: [

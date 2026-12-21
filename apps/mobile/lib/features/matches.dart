@@ -7,6 +7,7 @@ import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
+import 'journal.dart';
 import 'challenges.dart';
 import 'home.dart';
 import 'rank.dart';
@@ -107,14 +108,14 @@ class _MatchesPageState extends ConsumerState<MatchesPage> {
         return Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Semantics(selected: sel, button: true, child: Material(color: sel ? cs.primary : context.pv.card, borderRadius: BorderRadius.circular(10), child: InkWell(borderRadius: BorderRadius.circular(10), onTap: () => setState(() => offset = o),
           child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text(dayLabel(day(o), short: true), style: context.text.labelMedium!.copyWith(color: sel ? cs.onPrimary : null)))))))));
       })),
+      if (sport != null && comp == null) AgendaLink(sport),
       Read(query('list_sports'), rows: 0, (context, d) {
-        if ((d as List).length < 2) return const SizedBox();
         final showArrows = MediaQuery.sizeOf(context).width >= 900;
         return SizedBox(height: 76, child: Row(children: [
           if (showArrows) IconButton(tooltip: tr('Sports précédents', 'Previous sports'), onPressed: () => _scrollSports(-1), icon: const Icon(Icons.chevron_left)),
           Expanded(child: ListView(controller: _sports, scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
-            for (final (code, label) in [(null, tr('Tous', 'All')), for (final s in d.cast<Json>()) (s['code'] as String, s[appLang] as String)])
-              _SportTab(code == null ? Icons.apps : sportIcon(code), label, sport == code, () => setState(() { sport = code; comp = null; })),
+            for (final (code, label) in [(null, tr('Tous', 'All')), ...sportChoices(d as List)])
+              _SportTab(code == null ? Icons.apps : sportIcon(code), label, sport == code, () { if (!openAgenda(context, code)) setState(() { sport = code; comp = null; }); }),
           ])),
           if (showArrows) IconButton(tooltip: tr('Sports suivants', 'More sports'), onPressed: () => _scrollSports(1), icon: const Icon(Icons.chevron_right)),
         ]));

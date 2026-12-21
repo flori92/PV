@@ -1,4 +1,4 @@
-// Scores en direct, sources gratuites uniquement. Affichage en lecture seule : aucun pronostic en cours de match.
+// Scores en direct, cadence accélérée sur les abonnements activés. Affichage en lecture seule : aucun pronostic en cours de match.
 // Chaque source est interrogée seulement pendant une fenêtre de match, dans la limite de son quota.
 import { get, type Keys, normalizeFd, type Rpc, scorePair } from "./sync.ts";
 
@@ -128,7 +128,7 @@ export async function runLive(rpc: Rpc, keys: Keys) {
       if (err.length) throw new Error(String(err[0]));
       return (d.response as Af[]).map(fromApiFootball);
     };
-    if (plan.live && age("api-football", "live") >= 295_000 && (await quota("api-football", "live"))) await send("api-football", await read("live=all"), { live: new Date().toISOString() });
+    if (plan.live && age("api-football", "live") >= (keys.proFeeds?.includes("api-football") ? 55_000 : 295_000) && (await quota("api-football", "live"))) await send("api-football", await read("live=all"), { live: new Date().toISOString() });
     // La veille : relier les matchs du lendemain à froid, pour un direct sans surprise.
     if (age("api-football", "calendar") >= 72_000_000 && (await quota("api-football", "calendar"))) {
       const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
@@ -155,7 +155,7 @@ export async function runLive(rpc: Rpc, keys: Keys) {
     const now = () => new Date().toISOString();
     if (age(p.code, "calendar") >= 43_200_000) {
       for (const d of [0, 1, -1]) if (await quota(p.code, "calendar")) await send(p.code, await read(iso(d)), d === -1 ? { calendar: now() } : {});
-    } else if (p.days.length && age(p.code, "live") >= 590_000) {
+    } else if (p.days.length && age(p.code, "live") >= (keys.proFeeds?.includes(p.code) ? 55_000 : 590_000)) {
       for (const day of p.days.slice(-2)) if (await quota(p.code, "live")) await send(p.code, await read(day), { live: now() });
     }
   });

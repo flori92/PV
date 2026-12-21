@@ -2,7 +2,7 @@
 // Sans dépendance : tourne sous Deno (Edge Function) et Node (tools/dev_server.ts).
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<unknown>;
-export type Keys = { sportsdb?: string; footballData?: string; apiFootball?: string; sportmonks?: string };
+export type Keys = { proFeeds?: string[]; sportsdb?: string; footballData?: string; apiFootball?: string; sportmonks?: string };
 type Round = { competition: number; source: string; source_id: string; season: string; round: number; sport: string; day: string | null };
 type Raw = Record<string, string | null>;
 type CfbRow = Record<string, string>;
