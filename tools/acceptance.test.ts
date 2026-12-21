@@ -368,6 +368,7 @@ test("duel, fil social, discussion et signalement", async () => {
   assert.equal((await call("feed", {}, as(a)))[0].claps, 1);
   const st = await call("my_stats", {}, as(a));
   assert.equal(st.picks.exacts, 1);
+  assert.deepEqual(st.all.map((s: { played: number; won: number }) => [s.played, s.won]), [[1, 1]]); // score classé compté, sans aucun ticket
 });
 
 test("fin de saison : archivage et nouvelle saison", async () => {
@@ -413,7 +414,9 @@ test("multisport : marchés selon le sport, probabilités cohérentes, trophée 
   }
   const g = await fixture(); await bet(u, 100, [sel(g)]); await finish(g.id, 1, 0);
   assert.ok((await call("me", {}, as(u))).trophies.includes("explorer"));
-  assert.equal((await call("my_stats", {}, as(u))).sports.length, 3);
+  const st = await call("my_stats", {}, as(u));
+  assert.equal(st.sports.length, 3);
+  assert.equal(st.all.reduce((n: number, s: { played: number }) => n + s.played, 0), 3);
 });
 
 test("back-office : championnats, équipes, matchs classés", async () => {

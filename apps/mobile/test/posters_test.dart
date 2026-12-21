@@ -8,13 +8,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:predvibe/core/api.dart';
+import 'package:predvibe/core/l10n.dart';
 import 'package:predvibe/core/media.dart';
 import 'package:predvibe/core/photo_catalog.dart';
 import 'package:predvibe/core/posters.dart';
 import 'package:predvibe/core/state.dart';
 import 'package:predvibe/core/theme.dart';
 import 'package:predvibe/core/widgets.dart';
+import 'package:predvibe/features/vibe_wrapped.dart';
 import 'package:predvibe/features/videos.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   Fixture game(String sport, String home, String away) => Fixture({
@@ -127,6 +130,30 @@ void main() {
     expect(find.text('Les buts du soir'), findsOneWidget);
     expect(find.text('Lens – Lille, le résumé'), findsNothing);
     await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('VibeWrapped : un seul total, scores classés et tickets détaillés', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    // Cas réel : 1 score classé juste, et un combiné de 5 choix perdu avec 4 bons.
+    final stats = {
+      'picks': {'played': 1, 'hits': 1, 'exacts': 0, 'points': 3},
+      'tickets': {'settled': 1, 'won': 0, 'staked': 100, 'returned': 0},
+      'all': [{'fr': 'Football', 'en': 'Football', 'played': 6, 'won': 5}],
+    };
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        profileProvider.overrideWithValue({'pseudo': 'Awa'}),
+        readProvider(query('my_stats', {'p_days': 365})).overrideWith((ref) async => Loaded(stats, DateTime.now())),
+      ],
+      child: MaterialApp(theme: buildTheme(Brightness.dark), home: const VibeWrappedPage()),
+    ));
+    await t.pump();
+    await t.pump();
+    expect(find.text(percent(5, 6)), findsNWidgets(2)); // en tête et pour le football : même chiffre
+    expect(find.text('6'), findsOneWidget);
+    expect(find.text('VibeRank : 1 bon résultat sur 1, 3 points'), findsOneWidget);
+    expect(find.text('Tickets : 4 bons choix sur 5, 0 ticket gagné sur 1'), findsOneWidget);
+    expect(find.text('5 justes sur 6'), findsOneWidget);
   });
 
   test('Couverture hors ligne, noms des clubs et crédits', () {

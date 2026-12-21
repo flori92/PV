@@ -681,6 +681,7 @@ class DemoBackend extends Backend {
           'picks': {'played': pts.length, 'hits': pts.where((p) => p > 0).length, 'exacts': pts.where((p) => p == 5).length, 'points': pts.fold(0, (a, b) => a + b)},
           'tickets': {'settled': t.length, 'won': t.where((t) => t['status'] == 'won').length, 'staked': t.fold(0, (a, t) => a + (t['stake'] as int)), 'returned': t.fold(0, (a, t) => a + (t['payout'] as int))},
           'sports': <dynamic>[],
+          'all': <dynamic>[],
           'markets': [
             for (final e in markets.entries) {'market': e.key, 'played': e.value[0], 'won': e.value[1]},
           ],

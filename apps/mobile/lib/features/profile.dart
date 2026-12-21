@@ -157,10 +157,10 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                     ),
                   ),
                   if ((s['sports'] as List? ?? const []).isNotEmpty) ...[
-                    SectionTitle(tr('Par sport', 'By sport')),
+                    SectionTitle(tr('Choix de tes tickets, par sport', 'Ticket selections by sport')),
                     Card(child: Column(children: [for (final m in (s['sports'] as List).cast<Json>()) line(m[appLang] as String, percent(m['won'] as int, m['played'] as int), '${m['won']} / ${m['played']}')])),
                   ],
-                  SectionTitle(tr('Par marché', 'By market')),
+                  SectionTitle(tr('Choix de tes tickets, par marché', 'Ticket selections by market')),
                   if ((s['markets'] as List).isEmpty) Text(tr('Aucun ticket résolu sur la période.', 'No settled ticket in this period.'), style: t.bodySmall) else Card(child: Column(children: [for (final m in (s['markets'] as List).cast<Json>()) line(marketName('${m['market']}:'), percent(m['won'] as int, m['played'] as int), '${m['won']} / ${m['played']}')])),
                   const SizedBox(height: 10),
                   Text(tr('Toi seul vois cette page.', 'Only you can see this page.'), style: t.bodySmall),

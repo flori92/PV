@@ -68,3 +68,6 @@ Rubriques automatiques renouvelées toute la journée, 22 chaînes ajoutées, vi
 
 ## [2026-12-21] décision | Pas de contournement des vidéos réservées à YouTube
 Les vidéos lisibles dans l'app passent d'abord ; les autres s'ouvrent dans une fenêtre intégrée sur mobile. Voir [videos-et-emissions](sujets/videos-et-emissions.md).
+
+## [2026-12-21] bug | VibeWrapped mélangeait scores classés et tickets
+« 1 score, 100 % » en haut, « 5 joués » en bas : deux comptages différents sans légende. `my_stats` renvoie maintenant `all` (tous les pronostics réglés) ; `sports` et `markets` ne comptent que les choix de tickets, et l'app le dit.
