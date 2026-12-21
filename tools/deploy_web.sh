@@ -26,6 +26,19 @@ FLUTTER_CSP="; default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://
 (cd apps/mobile
  flutter build web --no-web-resources-cdn --dart-define-from-file=config/production.json -o "$OUT/app"
  flutter build web --no-web-resources-cdn -t lib/admin/main.dart --dart-define-from-file=config/production.json -o "$OUT/admin")
+# Le back-office s'installe sous son propre nom, sans forcer le mode portrait.
+python - "$OUT/admin" <<'PY'
+import json, sys
+d = sys.argv[1]
+with open(d + '/manifest.json', encoding='utf8') as f: m = json.load(f)
+m.update(name='PredVibe Admin', short_name='PV Admin', description='Back-office PredVibe.')
+m.pop('orientation', None)
+with open(d + '/manifest.json', 'w', encoding='utf8') as f: json.dump(m, f, ensure_ascii=False, indent=2)
+with open(d + '/index.html', encoding='utf8') as f: h = f.read()
+old = 'name="apple-mobile-web-app-title" content="PredVibe"'
+assert old in h
+with open(d + '/index.html', 'w', encoding='utf8') as f: f.write(h.replace(old, old[:-1] + ' Admin"').replace('<title>PredVibe</title>', '<title>PredVibe Admin</title>'))
+PY
 cp -r apps/site "$OUT/site"
 grep -rl '%APP_URL%' "$OUT/site" | xargs sed -i "s#%APP_URL%#$APP_URL#g"
 
