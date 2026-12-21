@@ -11,6 +11,7 @@ Tenu à jour par l'agent (compétence `methode-projet`). Lire d'abord cette page
 - [sujets/hebergement-domaine.md](sujets/hebergement-domaine.md) : Cloudflare Pages, PWA, domaine predvibe.eu.org en attente, e-mails Brevo
 - [sujets/modes-de-jeu.md](sujets/modes-de-jeu.md) : tickets, VibeRank, ligues, défis V2, ce qui reste hors de portée
 - [sujets/sources-donnees.md](sujets/sources-donnees.md) : connecteurs gratuits et leurs limites
+- [sujets/journal-agendas.md](sujets/journal-agendas.md) : journal IA et agendas des 17 disciplines, fusionnés mais inactifs
 - [sujets/livraison-android.md](sujets/livraison-android.md) : clé de publication, APK/AAB, Google Play reporté
 
 ## Décisions

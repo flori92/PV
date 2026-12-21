@@ -14,3 +14,6 @@ Clé créée par l'utilisateur hors du dépôt ; APK, AAB et démo signés (comm
 
 ## [2026-12-19] décision | Google Play reporté, la PWA suffit
 Voir [la décision](decisions/2026-12-19-pwa-avant-stores.md).
+
+## [2026-12-21] revue | Branche Codex « journal et 17 sports » relue, améliorée, fusionnée, supprimée
+Deux tests corrigés. Le journal et les agendas sont masqués tant que PV_DESK n'est pas activé, et le sélecteur se limite aux sports du serveur. Fusion 4a48836. Voir [journal-agendas](sujets/journal-agendas.md).
