@@ -1345,7 +1345,7 @@ test("médias automatiques : plan, photos remplacées, vidéos, joueurs jamais p
   assert.ok((await call("admin_robot", {}, as(op, "aal2"))).players >= 3);
 });
 
-test("publicité : éteinte par défaut, sans pari, jamais pendant une pause, compteurs anonymes", async () => {
+test("publicité : interrupteur, sans pari, jamais pendant une pause, compteurs anonymes", async () => {
   const u = await player(), op = await player(), boss = await player();
   await q("insert into app.staff values ($1, 'operator'), ($2, 'superadmin')", [op, boss]);
   const ad = { advertiser: "Café Mbanga", title_fr: "Un café ?", title_en: "Coffee?", link: "https://exemple.cm/", placement: "home", starts_at: new Date(Date.now() - 1000).toISOString(), ends_at: new Date(Date.now() + 864e5).toISOString(), max_views: 1, no_gambling: true };
@@ -1353,7 +1353,9 @@ test("publicité : éteinte par défaut, sans pari, jamais pendant une pause, co
   await fails(call("admin_save_ad", { p: { ...ad, link: "http://exemple.cm/" } }, as(op, "aal2")), "INVALID_INPUT");
   await fails(call("admin_save_ad", { p: ad }, as(u, "aal2")), "FORBIDDEN");
   const id = await call("admin_save_ad", { p: ad }, as(op, "aal2"));
-  assert.equal(await call("pick_ad", { p_placement: "home" }, as(u)), null);
+  await call("admin_switch_ads", { p_on: false }, as(boss, "aal2"));
+  assert.equal(await call("pick_ad", { p_placement: "home" }, as(u)), null); // interrupteur coupé : rien
+  assert.equal(await call("pick_ad", { p_placement: "sidebar" }, as(u)), null);
   await fails(call("admin_switch_ads", { p_on: true }, as(op, "aal2")), "FORBIDDEN");
   await call("admin_switch_ads", { p_on: true }, as(boss, "aal2"));
   assert.equal((await call("pick_ad", { p_placement: "home" }, as(u))).id, id);
@@ -1362,8 +1364,8 @@ test("publicité : éteinte par défaut, sans pari, jamais pendant une pause, co
   await q("update app.profiles set paused_until = null where id = $1", [u]);
   await call("ad_event", { p_id: id, p_click: false }, as(u));
   assert.equal(await call("pick_ad", { p_placement: "home" }, as(u)), null); // plafond de vues atteint
-  assert.equal((await call("admin_ads", {}, as(op, "aal2"))).ads[0].views, 1);
-  await call("admin_switch_ads", { p_on: false }, as(boss, "aal2"));
+  assert.equal((await call("admin_ads", {}, as(op, "aal2"))).ads.find((x: { id: number }) => x.id === id).views, 1);
+  assert.equal((await call("pick_ad", { p_placement: "sidebar" }, as(u))).advertiser, "PredVibe"); // annonce maison
 });
 
 test("émissions : annoncées 24 h avant, retirées à la fin, liens contrôlés, droits déclarés", async () => {

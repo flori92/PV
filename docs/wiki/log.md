@@ -77,3 +77,6 @@ Les vidéos lisibles dans l'app passent d'abord ; les autres s'ouvrent dans une 
 
 ## [2026-12-22] décision | Interface sobre : plus de violet, affiche du jour fixe
 Palette : noir, vert citron (marque) et ardoise (`slate`) ; le violet est retiré du thème, des bandeaux, de « Ma division » et des notifications (le cadre « Violet » de la boutique reste, c'est un choix du joueur). Écussons de l'affiche du jour : une seule apparition, plus de boucle ni de halo ; filet aux couleurs du club. Portrait de joueur sur le bord droit, 260 px au plus.
+
+## [2026-12-22] livraison | Publicité allumée, VibeWrapped dans l'en-tête
+Emplacement à droite du ticket ouvert avec une annonce maison ; page « Annoncer sur PredVibe » sur le site. Annonces de bookmakers refusées. Voir [publicite](sujets/publicite.md).

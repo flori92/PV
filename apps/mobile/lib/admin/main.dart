@@ -640,7 +640,7 @@ class _Shows extends ConsumerWidget {
   ]);
 }
 
-const _placements = {'home': 'Accueil', 'match': 'Page match, onglet Infos', 'trends': 'Tendances'};
+const _placements = {'sidebar': 'Panneau de droite (ordinateur)', 'home': 'Accueil', 'match': 'Page match, onglet Infos', 'trends': 'Tendances'};
 
 class _Ads extends ConsumerWidget {
   const _Ads(this.role);

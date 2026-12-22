@@ -7,6 +7,7 @@ import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
+import '../core/media.dart';
 import 'history.dart';
 
 /// Barre persistante : le brouillon suit le joueur d'un écran à l'autre.
@@ -226,6 +227,8 @@ class TicketPanel extends ConsumerWidget {
         ));
       }),
       TextButton.icon(onPressed:()=>context.push('/rank'),icon:const Icon(Icons.emoji_events_outlined),label:Text(tr('Jouer gratuitement','Play for free'))),
+      const SizedBox(height:8),
+      const AdSlot('sidebar'),
     ]);
   }
 }

@@ -77,6 +77,7 @@ class AccountActions extends ConsumerWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        IconButton(tooltip: tr('VibeWrapped : ton bilan de l’année', 'VibeWrapped: your year in review'), icon: const Icon(Icons.auto_awesome_outlined), onPressed: () => context.push('/wrapped')),
         IconButton(
           tooltip: tr('Notifications, $unread non lues', 'Notifications, $unread unread'),
           onPressed: () => context.push('/notifications'),
@@ -354,15 +355,6 @@ class _HomePageState extends ConsumerState<HomePage> {
                 OutlinedButton.icon(onPressed: () => context.go('/matches'), icon: const Icon(Icons.calendar_month_outlined), label: Text(tr('Tous les matchs', 'All matches'))),
               if (featured) const AdSlot('home'),
               if (featured) ...[
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.auto_awesome_outlined),
-                    title: const Text('VibeWrapped'),
-                    subtitle: Text(tr('Revis tes 12 derniers mois de pronostics.', 'Your prediction recap for the last 12 months.')),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => context.push('/wrapped'),
-                  ),
-                ),
                 SectionTitle(tr('Mes ligues', 'My leagues'), action: tr('Tout voir', 'See all'), onAction: () => context.go('/squads')),
                 Read(query('my_squads'), rows: 1, (context, d) {
                   final l = (d as List).cast<Json>().where((s) => s['state'] != 'archived' && s['state'] != 'cancelled').take(3).toList();
