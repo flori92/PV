@@ -86,3 +86,6 @@ Pays, ville, sport, équipe, ligue. Habitudes seulement avec l'accord du joueur 
 
 ## [2026-12-22] décision | Toutes les annonces acceptées, paris encadrés
 Fin du refus des annonces de paris, à la demande du propriétaire. Protections gardées : pays agréés, 18+, rien en pause, masquables. Voir [publicite](sujets/publicite.md).
+
+## [2026-12-22] livraison | PWA plus rapide sur mobile
+Cache de l'app, WebAssembly, écran de démarrage, données connues affichées d'abord, polices réduites. Voir [vitesse-pwa](sujets/vitesse-pwa.md).

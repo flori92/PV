@@ -506,6 +506,31 @@ void main() {
     s2.close();
   });
 
+  test('ouverture : copie récente affichée tout de suite, puis remplacée une seule fois par le réseau', () async {
+    SharedPreferences.setMockInitialValues({
+      'cache:v2:player:my_squads:{}': jsonEncode({'at': DateTime.now().subtract(const Duration(hours: 1)).toUtc().toIso8601String(), 'data': ['ancien']}),
+    });
+    final prefs = await SharedPreferences.getInstance(), api = FlakyBackend(prefs)..cacheOwner = 'player';
+    final c = ProviderContainer(retry: (_, _) => null, overrides: [prefsProvider.overrideWithValue(prefs), backendProvider.overrideWithValue(api)]);
+    addTearDown(c.dispose);
+    final session = c.listen(sessionProvider, (_, _) {});
+    addTearDown(session.close);
+    await c.read(sessionProvider.future);
+    final q = readProvider(query('my_squads'));
+    final sub = c.listen(q, (_, _) {});
+    addTearDown(sub.close);
+    final first = await c.read(q.future);
+    expect(first.data, ['ancien']);
+    expect(first.offline, isFalse);
+    expect(api.calls.where((x) => x.$1 == 'my_squads'), isEmpty); // affiché sans attendre le serveur
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(api.calls.where((x) => x.$1 == 'my_squads'), hasLength(1));
+    expect(c.read(q).value!.data, isNot(['ancien']));
+    c.invalidate(q); // après une action du joueur : toujours le serveur, jamais la copie
+    await c.read(q.future);
+    expect(api.calls.where((x) => x.$1 == 'my_squads'), hasLength(2));
+  });
+
   test('cache : aucun accès croisé, cache corrompu écarté, administration exclue', () async {
     SharedPreferences.setMockInitialValues({
       'cache:v2:a:my_squads:{}': jsonEncode({

@@ -24,7 +24,8 @@ SUPA=$(python -c "import json;print(json.load(open('apps/mobile/config/productio
 FLUTTER_CSP="; default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https: ${SUPA/https/wss}; manifest-src 'self'; frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com"
 
 (cd apps/mobile
- flutter build web --no-web-resources-cdn --dart-define-from-file=config/production.json -o "$OUT/app"
+ # WebAssembly : ouverture deux à trois fois plus rapide ; les navigateurs trop anciens reçoivent la version JavaScript.
+ flutter build web --wasm --no-web-resources-cdn --dart-define-from-file=config/production.json -o "$OUT/app"
  flutter build web --no-web-resources-cdn -t lib/admin/main.dart --dart-define-from-file=config/production.json -o "$OUT/admin")
 # Le back-office s'installe sous son propre nom, sans forcer le mode portrait.
 python - "$OUT/admin" <<'PY'
@@ -39,6 +40,9 @@ old = 'name="apple-mobile-web-app-title" content="PredVibe"'
 assert old in h
 with open(d + '/index.html', 'w', encoding='utf8') as f: f.write(h.replace(old, old[:-1] + ' Admin"').replace('<title>PredVibe</title>', '<title>PredVibe Admin</title>'))
 PY
+# Une version de cache par publication ; le back-office reste sans cache.
+sed -i "s/__VERSION__/$(date -u +%Y%m%d%H%M%S)/" "$OUT/app/pv-worker.js"
+rm "$OUT/admin/pv-worker.js"
 cp -r apps/site "$OUT/site"
 grep -rl '%APP_URL%' "$OUT/site" | xargs sed -i "s#%APP_URL%#$APP_URL#g"
 

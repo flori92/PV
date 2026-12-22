@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -45,7 +44,8 @@ String? invitationCode(Uri uri) {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await initializeDateFormatting();
+  // Charge aussi les formats de date : inutile d'embarquer une seconde fois ceux de toutes les langues.
+  await GlobalMaterialLocalizations.delegate.load(const Locale('fr'));
   final prefs = await SharedPreferences.getInstance();
   final backend = await startBackend(prefs);
   runApp(ProviderScope(retry: (_, _) => null, overrides: [prefsProvider.overrideWithValue(prefs), backendProvider.overrideWithValue(backend)], child: const PredVibeApp()));

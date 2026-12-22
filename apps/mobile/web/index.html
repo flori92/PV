@@ -45,19 +45,23 @@
 
   <title>PredVibe</title>
   <link rel="manifest" href="manifest.json">
-  <script src="install.js"></script>
-  <script src="fan-push.js"></script>
-  <script src="captcha.js"></script>
+  <style>
+    /* Affiché tout de suite, avant le moteur : jamais d'écran vide pendant le téléchargement. */
+    body { margin: 0; background: #0B1018; }
+    #boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 22px; }
+    #boot img { width: 88px; height: 88px; border-radius: 20px; }
+    #boot i { width: 120px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, #1F2B3B 35%, #C2FF38 50%, #1F2B3B 65%) 0 / 300% 100%; animation: boot 1.2s linear infinite; }
+    @keyframes boot { from { background-position: 100% 0; } to { background-position: 0 0; } }
+    @media (prefers-reduced-motion: reduce) { #boot i { animation: none; } }
+  </style>
+  <!-- Différés mais dans l'ordre : ils ne retardent plus le premier affichage. -->
+  <script src="boot.js" defer></script>
+  <script src="install.js" defer></script>
+  <script src="fan-push.js" defer></script>
+  <script src="captcha.js" defer></script>
+  <script src="flutter_bootstrap.js" defer></script>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
-  <script src="flutter_bootstrap.js" async></script>
+  <div id="boot" role="status" aria-label="PredVibe"><img src="icons/Icon-192.png" alt=""><i></i></div>
 </body>
 </html>

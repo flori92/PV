@@ -9,6 +9,7 @@ Tenu à jour par l'agent (compétence `methode-projet`). Lire d'abord cette page
 ## Sujets
 - [sujets/architecture.md](sujets/architecture.md) : Flutter, Supabase, schéma `app`, RPC `predvibe_rpc`, quotas, tâche de chaque minute
 - [sujets/hebergement-domaine.md](sujets/hebergement-domaine.md) : Cloudflare Pages, PWA, domaine predvibe.app, e-mails Brevo
+- [sujets/vitesse-pwa.md](sujets/vitesse-pwa.md) : mesures, cache de l'app, WebAssembly, polices, pièges
 - [sujets/modes-de-jeu.md](sujets/modes-de-jeu.md) : tickets, VibeRank, ligues, défis V2, ce qui reste hors de portée
 - [sujets/sources-donnees.md](sujets/sources-donnees.md) : connecteurs gratuits et leurs limites
 - [sujets/photos-cartes.md](sujets/photos-cartes.md) : photos et vidéos automatiques, robot `media`, licences, envoi au back-office

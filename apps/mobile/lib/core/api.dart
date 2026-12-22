@@ -249,13 +249,26 @@ dynamic _visible(String fn, dynamic data) {
   return data.where((r) => r is! Json || !retired.contains(r[field])).toList();
 }
 
-/// Toutes les lectures passent ici : réseau d'abord, dernière copie connue en secours.
+/// Lectures déjà servies depuis la copie locale pendant cette ouverture : une seule fois chacune.
+final _servedProvider = Provider<Set<String>>((ref) => {});
+
+/// Au-delà, les matchs ont trop changé pour être montrés, même un instant.
+const _instant = Duration(hours: 12);
+
+/// Toutes les lectures passent ici. À l'ouverture, la dernière copie connue s'affiche tout de suite et le réseau
+/// la remplace dès qu'il répond ; ensuite, réseau d'abord, copie locale en secours.
 final readProvider = FutureProvider.autoDispose.family<Loaded, Query>((ref, q) async {
   final prefs = ref.watch(prefsProvider);
   final api = ref.watch(backendProvider);
-  ref.watch(sessionProvider);
+  final session = ref.watch(sessionProvider);
   final owner = api.cacheOwner;
   final key = owner == null || q.fn.startsWith('admin_') ? null : 'cache:v2:$owner:${q.fn}:${q.args}';
+  if (key != null && session.hasValue && ref.read(_servedProvider).add(key)) {
+    if (_cached(prefs, q, key) case final c? when DateTime.now().difference(c.at).abs() < _instant) {
+      Future(() { if (ref.mounted) ref.invalidateSelf(); });
+      return Loaded(c.data, c.at);
+    }
+  }
   try {
     final data = _visible(q.fn, await api.rpc(q.fn, jsonDecode(q.args) as Json));
     final now = DateTime.now();
@@ -273,20 +286,25 @@ final readProvider = FutureProvider.autoDispose.family<Loaded, Query>((ref, q) a
       if (e.code == 'FORBIDDEN' || e.code == 'NOT_FOUND' || e.code == 'SUSPENDED') await prefs.remove(key);
       rethrow;
     }
-    final hit = prefs.get(key);
-    if (hit is! String) rethrow;
-    try {
-      final c = jsonDecode(hit);
-      if (c is Json && c.containsKey('data') && c['at'] is String) {
-        return Loaded(_visible(q.fn, c['data']), DateTime.parse(c['at'] as String).toLocal(), offline: true);
-      }
-    } on FormatException {
-      // Un cache tronqué se reconstruit à la prochaine connexion.
-    }
+    if (_cached(prefs, q, key) case final c?) return c;
     await prefs.remove(key);
     rethrow;
   }
 });
+
+Loaded? _cached(SharedPreferences prefs, Query q, String key) {
+  final hit = prefs.get(key);
+  if (hit is! String) return null;
+  try {
+    final c = jsonDecode(hit);
+    if (c is Json && c.containsKey('data') && c['at'] is String) {
+      return Loaded(_visible(q.fn, c['data']), DateTime.parse(c['at'] as String).toLocal(), offline: true);
+    }
+  } on FormatException {
+    // Un cache tronqué se reconstruit à la prochaine connexion.
+  }
+  return null;
+}
 
 Future<void> clearCache(SharedPreferences p) async {
   for (final k in p.getKeys().where((k) => k.startsWith('cache:')).toList()) {
