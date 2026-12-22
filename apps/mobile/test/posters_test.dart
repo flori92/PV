@@ -56,6 +56,7 @@ void main() {
   });
 
   testWidgets('Vidéos et photos de joueurs tiennent sur un petit écran, texte agrandi', (t) async {
+    await initializeDateFormatting();
     t.view.physicalSize = const Size(320, 568);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);

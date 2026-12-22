@@ -21,7 +21,7 @@ class DemoBackend extends Backend {
   late Json _s;
   final _auth = StreamController<bool>.broadcast();
 
-  static Json _fresh() => {'in': false, 'me': null, 'ledger': <dynamic>[], 'tickets': <dynamic>[], 'picks': <String, dynamic>{}, 'favs': <dynamic>[], 'squads': <dynamic>[], 'messages': <String, dynamic>{}, 'forced': <String, dynamic>{}, 'quiz': null};
+  static Json _fresh() => {'in': false, 'me': null, 'ledger': <dynamic>[], 'tickets': <dynamic>[], 'picks': <String, dynamic>{}, 'favs': <dynamic>[], 'squads': <dynamic>[], 'messages': <String, dynamic>{}, 'forced': <String, dynamic>{}, 'ladder': null};
 
   static const _quizBank = [
     {
@@ -691,8 +691,6 @@ class DemoBackend extends Backend {
           ],
           'matchdays': <dynamic>[],
         };
-      case 'vibe_quiz':
-        return _vibeQuiz();
       case 'pick_trends':
         return <dynamic>[];
       case 'my_portrait':
@@ -736,14 +734,8 @@ class DemoBackend extends Backend {
         if (xp < unlocks[code]!) throw const ApiError('COSMETIC_LOCKED');
         me['cosmetic'] = code;
         return _run('cosmetic_shop', const {});
-      case 'submit_vibe_quiz':
-        final answers = (a['p_answers'] as List).cast<int>();
-        final quiz = _vibeQuiz();
-        if (quiz['submitted'] == true) throw const ApiError('QUIZ_ALREADY_SUBMITTED');
-        if (answers.length != _quizBank.length || answers.any((answer) => answer < 0 || answer > 3)) throw const ApiError('INVALID_INPUT');
-        final score = List.generate(_quizBank.length, (i) => answers[i] == _quizBank[i]['answer'] ? 1 : 0).reduce((a, b) => a + b);
-        _s['quiz'] = {'week_start': quiz['week_start'], 'answers': answers, 'score': score};
-        return {'score': score, 'submitted': true, 'week_start': quiz['week_start']};
+      case 'quiz_play':
+        return _quizPlay('${a['p_action']}', a['p_choice'] as int?, now);
       case 'home_hero':
         final next = _range(now, now.add(const Duration(days: 3))).where((f) => f['open'] == true).toList(), ranked = _range(now, _week.add(const Duration(days: 14))).where((f) => f['matchday'] != null && f['open'] == true);
         return {
@@ -842,38 +834,65 @@ class DemoBackend extends Backend {
     }
   }
 
-  Json _vibeQuiz() {
-    final week = _week.toIso8601String().substring(0, 10);
-    final attempt = _s['quiz'] as Json?;
-    final submitted = attempt?['week_start'] == week;
-    final answers = submitted ? (attempt!['answers'] as List).cast<int>() : null;
-    final me = _s['me'] as Json;
-    final questions = [
-      for (final (i, q) in _quizBank.indexed)
-        {
-          'id': q['id'],
-          'sport': q['sport'],
-          'question': q[me['locale'] == 'en' ? 'en' : 'fr'],
-          'choices': q[me['locale'] == 'en' ? 'en_choices' : 'fr_choices'],
-          if (submitted) ...{'selected_index': answers![i], 'correct_index': q['answer'], 'correct': answers[i] == q['answer'], 'explanation': q[me['locale'] == 'en' ? 'en_explanation' : 'fr_explanation']},
-        },
-    ];
+  // Même règle que le serveur, en réduit : cinq questions qui tournent, sans tirage au sort.
+  static const _quizLadder = [100, 200, 300, 500, 1000, 2000, 4000, 8000, 16000, 32000, 64000, 125000, 250000, 500000, 1000000];
+  Json _quizPlay(String action, int? choice, DateTime now) {
+    final day = now.toUtc().toIso8601String().substring(0, 10), en = (_s['me'] as Json)['locale'] == 'en';
+    var g = _s['ladder'] as Json?;
+    if (g != null && g['day'] != day) g = null;
+    int seconds(int step) => step < 5 ? 20 : step < 10 ? 30 : 45;
+    Json card() => _quizBank[((g!['step'] as int) + (g['shift'] as int)) % _quizBank.length];
+    void close(String status) {
+      final step = g!['step'] as int;
+      g.addAll({'status': status, 'points': status != 'lost' ? (step == 0 ? 0 : _quizLadder[step - 1]) : step >= 10 ? _quizLadder[9] : step >= 5 ? _quizLadder[4] : 0});
+    }
+    void ask() => g!.addAll({'status': 'asking', 'end': now.add(Duration(seconds: seconds(g['step'] as int))).toIso8601String(), 'hidden': <int>[], 'twice': false, 'last': null});
+
+    switch (action) {
+      case 'state':
+        break;
+      case 'start':
+        if (g != null) throw const ApiError('QUIZ_ALREADY_SUBMITTED');
+        g = {'day': day, 'step': 0, 'shift': 0, 'status': 'waiting', 'points': 0, 'jokers': <String>[], 'hidden': <int>[], 'twice': false, 'last': null};
+        _s['ladder'] = g;
+      case _ when g == null || !const {'waiting', 'asking'}.contains(g['status']):
+        throw const ApiError('QUIZ_CLOSED');
+      case 'next':
+        ask();
+      case 'leave':
+        close('left');
+      case 'answer':
+        final q = card(), ok = choice == q['answer'];
+        if (!ok && choice != null && g['twice'] == true) {
+          g.addAll({'twice': false, 'hidden': [...g['hidden'] as List, choice]});
+        } else {
+          g.addAll({'status': 'waiting', 'step': (g['step'] as int) + (ok ? 1 : 0), 'last': {'choices': q[en ? 'en_choices' : 'fr_choices'], 'picked': choice, 'answer': q['answer'], 'correct': ok, 'explanation': q[en ? 'en_explanation' : 'fr_explanation']}});
+          if (!ok) close('lost');
+          if (g['step'] == 15) close('won');
+        }
+      default:
+        if ((g['jokers'] as List).contains(action)) throw const ApiError('INVALID_INPUT');
+        g['jokers'] = [...g['jokers'] as List, action];
+        if (action == 'fifty') g['hidden'] = [for (var i = 0; i < 4; i++) if (i != card()['answer']) i].take(2).toList();
+        if (action == 'twice') g['twice'] = true;
+        if (action == 'swap') {
+          g['shift'] = (g['shift'] as int) + 1;
+          ask();
+        }
+    }
+    final asking = g?['status'] == 'asking', over = const {'won', 'lost', 'left'}.contains(g?['status']);
     return {
-      'week_start': week,
-      'ends_at': DateTime.parse(week).add(const Duration(days: 7)).toIso8601String().substring(0, 10),
-      'submitted': submitted,
-      'score': submitted ? attempt!['score'] : null,
-      'questions': questions,
-      'leaderboard': submitted
-          ? [
-              {
-                'rank': 1,
-                'user': {'pseudo': me['pseudo'], 'level': 1, 'grade': 'Rookie'},
-                'score': attempt!['score'],
-                'me': true,
-              },
-            ]
-          : <dynamic>[],
+      'ladder': _quizLadder,
+      'next_at': DateTime.parse('${day}T00:00:00Z').add(const Duration(days: 1)).toIso8601String(),
+      'game': g == null ? null : {
+        for (final k in const ['status', 'step', 'points', 'jokers', 'last']) k: g[k],
+        'seconds': seconds(min(14, g['step'] as int)),
+        'question': !asking ? null : {
+          'sport': card()['sport'], 'text': card()[en ? 'en' : 'fr'], 'choices': card()[en ? 'en_choices' : 'fr_choices'], 'hidden': g['hidden'], 'twice': g['twice'],
+          'ms_left': max(0, DateTime.parse(g['end'] as String).difference(now).inMilliseconds),
+        },
+      },
+      'leaderboard': [if (over && (g!['points'] as int) > 0) {'rank': 1, 'user': {'pseudo': (_s['me'] as Json)['pseudo']}, 'points': g['points'], 'me': true}],
     };
   }
 

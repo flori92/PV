@@ -89,3 +89,6 @@ Fin du refus des annonces de paris, à la demande du propriétaire. Protections 
 
 ## [2026-12-22] livraison | PWA plus rapide sur mobile
 Cache de l'app, WebAssembly, écran de démarrage, données connues affichées d'abord, polices réduites. Voir [vitesse-pwa](sujets/vitesse-pwa.md).
+
+## [2026-12-22] livraison | VibeQuiz en échelle, avec minuteur et jokers
+Quinze questions vers 1 000 000 de points, paliers, une partie par jour, temps tenu par le serveur. Voir [modes-de-jeu](sujets/modes-de-jeu.md).

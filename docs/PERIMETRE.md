@@ -40,7 +40,7 @@ Déjà présents avant ce lot : bannières/carrousel dynamique, prédictions et 
 Fonctions V2 déployées sur les trois sites Cloudflare Pages le 18/12/2026 :
 
 - Carte joueur exportée en PNG et partageable à la demande. Elle ne contient ni solde, ni identifiant de compte, ni ville.
-- VibeQuiz hebdomadaire : cinq questions tirées d'une banque bilingue de 25, une tentative par joueur et par semaine UTC, correction et classement calculés côté serveur. Aucun VC, achat ou avantage de jeu.
+- VibeQuiz : échelle de 15 questions vers 1 000 000 de points, minuteur tenu par le serveur, deux paliers, trois jokers, une partie par jour UTC. Classement au meilleur score de la semaine. Un peu d'XP, aucun VC ni achat.
 - VibeWrapped des 365 derniers jours, fondé sur `my_stats`; le partage est textuel et n'inclut ni solde ni mises.
 - Boutique cosmétique gratuite : cadres de profil déverrouillés avec l'XP, sans achat, monnaie ou avantage compétitif.
 - Palmarès personnel : les rangs, points et divisions des saisons clôturées sont consultables depuis VibeRank.

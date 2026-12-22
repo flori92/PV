@@ -27,11 +27,18 @@ class FlakyBackend extends DemoBackend {
   @override
   String? cacheOwner;
   final fail = <String, ApiError>{};
+  int? quizMs;
   final calls = <(String, Json)>[];
   @override
   Future<dynamic> rpc(String fn, Json args) {
     calls.add((fn, args));
     if (fail[fn] case final e?) return Future.error(e);
+    if (quizMs != null && fn == 'quiz_play') {
+      return super.rpc(fn, args).then((s) {
+        (s['game']?['question'] as Json?)?['ms_left'] = quizMs;
+        return s;
+      });
+    }
     if (empty && fn == 'me') {
       return super.rpc(fn, args).then((j) => j == null ? null : {...j as Json, 'balance': 0, 'unread': unread});
     }
@@ -181,28 +188,43 @@ void main() {
     expect(find.text('10000'), findsNothing);
   });
 
-  testWidgets('le VibeQuiz hebdomadaire accepte une réponse et affiche son résultat', (t) async {
+  testWidgets('VibeQuiz : échelle, joker, bonne réponse, puis départ avec les points', (t) async {
     final api = await boot(t);
+    Future<void> tap(String text) async {
+      await t.ensureVisible(find.text(text));
+      await t.pump();
+      await t.tap(find.text(text));
+      await settle(t);
+    }
+
+    await tap('VibeQuiz');
+    await tap('Commencer la partie');
+    expect(find.text('Question 1 sur 15'), findsOneWidget);
+    expect(find.text('Choisis une réponse'), findsOneWidget);
+    await tap('50/50');
+    await tap('9'); // masquée par le joker : rien ne se passe
+    expect(find.text('Choisis une réponse'), findsOneWidget);
+    await tap('11');
+    await tap('C’est mon dernier choix');
+    expect(find.text('Bonne réponse : 100 points'), findsOneWidget);
+    await tap('Question 2 pour 200 points');
+    await tap('Partir avec 100 points');
+    expect(find.text('Partager mon score'), findsOneWidget);
+    expect((await api.rpc('quiz_play', {'p_action': 'state'}) as Json)['game']['status'], 'left');
+  });
+
+  testWidgets('VibeQuiz : le minuteur arrivé à zéro termine la partie', (t) async {
+    final api = await boot(t);
+    api.quizMs = 1500;
     await t.ensureVisible(find.text('VibeQuiz'));
     await t.tap(find.text('VibeQuiz'));
     await settle(t);
-
-    expect(find.text('Question 1'), findsOneWidget);
-    expect(api.calls.any((call) => call.$1 == 'vibe_quiz'), isTrue);
-    for (var i = 0; i < 5; i++) {
-      final option = find.byType(ChoiceChip).at(i * 4);
-      await t.ensureVisible(option);
-      await t.tap(option);
-      await settle(t);
-    }
-    final submit = find.text('Valider mes réponses');
-    await t.ensureVisible(submit);
-    await t.tap(submit);
+    await t.tap(find.text('Commencer la partie'));
     await settle(t);
-
-    expect(api.calls.any((call) => call.$1 == 'submit_vibe_quiz'), isTrue);
-    expect(find.textContaining('Ton score :'), findsOneWidget);
-    expect((await api.rpc('vibe_quiz', {}) as Json)['submitted'], isTrue);
+    // DateTime.now ne suit pas l'horloge simulée : attente réelle, avec un minuteur raccourci.
+    await t.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
+    await settle(t);
+    expect(find.text('Temps écoulé à la question 1.'), findsOneWidget);
   });
 
   testWidgets('journal inactif : ni carte du journal ni discipline sans service', (t) async {

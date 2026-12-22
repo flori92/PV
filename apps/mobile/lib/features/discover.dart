@@ -40,7 +40,7 @@ class DiscoverPage extends StatelessWidget {
     (tr('Jouer', 'Play'), [
       (Icons.emoji_events_outlined, tr('Défis', 'Challenges'), tr('Last Man Standing, scores parfaits, duels', 'Last Man Standing, perfect scores, battles'), '/challenges'),
       (Icons.leaderboard_outlined, 'VibeRank', tr('Les 5 matchs de la semaine, sans jetons', 'The week’s 5 matches, no tokens'), '/rank'),
-      (Icons.quiz_outlined, 'VibeQuiz', tr('Cinq questions chaque semaine', 'Five questions each week'), '/quiz'),
+      (Icons.quiz_outlined, 'VibeQuiz', tr('Vise le million de points', 'Go for a million points'), '/quiz'),
       (Icons.groups_outlined, tr('Créer une ligue', 'Create a league'), tr('Entre amis ou ouverte à tous', 'With friends or open to all'), '/create-squad'),
     ]),
     (tr('Mon style', 'My style'), [

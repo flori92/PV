@@ -1086,7 +1086,7 @@ test("surface RPC : signatures préservées, schéma interne inaccessible aux cl
   const [{ n }] = await q(`select count(*)::int n from pg_proc where pronamespace='public'::regnamespace
     and not prosecdef and prosqlbody is not null and has_function_privilege('authenticated',oid,'EXECUTE')
     and not has_function_privilege('anon',oid,'EXECUTE')`);
-  assert.equal(n, 149);
+  assert.equal(n, 150);
   assert.deepEqual(await q(`select proname from pg_proc where pronamespace='public'::regnamespace and prosecdef
     and (has_function_privilege('authenticated',oid,'EXECUTE') or has_function_privilege('anon',oid,'EXECUTE'))`), []);
   const c = await pool.connect();
@@ -1466,4 +1466,70 @@ test("paris : 18+, pays agréés, jamais pendant une pause, masquables par le jo
   await call("set_hide_gambling", { p_hide: false }, as(u));
   assert.equal((await pick()).id, id);
   assert.equal((await call("ad_consent", {}, as(u))).personal, false); // masquer les paris ne vaut pas accord pour le ciblage
+});
+
+test("VibeQuiz en échelle : réponses cachées, paliers, jokers, minuteur du serveur, une partie par jour", async () => {
+  const play = (u: string, a: string, c: number | null = null) => call("quiz_play", { p_action: a, p_choice: c }, as(u));
+  const right = async (u: string) => (await q("select (questions -> step ->> 'answer')::int a from app.quiz_games where user_id = $1", [u]))[0].a as number;
+  const climb = async (u: string, n: number) => { let s; for (let i = 0; i < n; i++) { await play(u, "next"); s = await play(u, "answer", await right(u)); } return s; };
+
+  const u = await player("Grimpeur");
+  assert.equal((await play(u, "state")).game, null);
+  await fails(play(u, "next"), "QUIZ_CLOSED");
+  await play(u, "start");
+  const s = await play(u, "next");
+  assert.deepEqual([s.game.status, s.game.seconds, s.game.question.choices.length], ["asking", 20, 4]);
+  assert.ok(s.game.question.ms_left > 18000);
+  assert.ok(!/"answer"|"xfr"|"cfr"/.test(JSON.stringify(s))); // la réponse ne sort jamais avant la fin
+  const first = await play(u, "answer", await right(u));
+  assert.deepEqual([first.game.last.correct, first.game.step, typeof first.game.last.explanation], [true, 1, "string"]);
+  const won = await climb(u, 14);
+  assert.deepEqual([won.game.status, won.game.points, won.leaderboard[0].points, won.leaderboard[0].me], ["won", 1000000, 1000000, true]);
+  assert.equal((await q("select sum(delta)::int x from app.xp_ledger where user_id = $1 and kind = 'quiz'", [u]))[0].x, 100);
+  await fails(play(u, "start"), "QUIZ_ALREADY_SUBMITTED");
+  await fails(play(u, "next"), "QUIZ_CLOSED");
+  const [{ d, n }] = await q("select count(distinct x ->> 'id')::int d, count(*)::int n from app.quiz_games g, jsonb_array_elements(g.questions || g.spares) x where user_id = $1", [u]);
+  assert.deepEqual([d, n], [18, 18]); // aucune question en double
+
+  // Une erreur après la question 7 ramène au palier de la 5e ; avant la 5e, rien.
+  for (const [steps, points] of [[7, 1000], [3, 0], [12, 32000]]) {
+    const v = await player(); await play(v, "start"); await climb(v, steps); await play(v, "next");
+    const lost = await play(v, "answer", (await right(v) + 1) % 4);
+    assert.deepEqual([lost.game.status, lost.game.points, lost.game.last.correct], ["lost", points, false]);
+  }
+  // Partir garde tout, même face à une question.
+  const w = await player(); await play(w, "start"); await climb(w, 7); await play(w, "next");
+  assert.deepEqual([(await play(w, "leave")).game.points], [4000]);
+
+  // Jokers : une fois chacun. La deuxième chance absorbe une seule erreur.
+  const j = await player(); await play(j, "start"); await play(j, "next");
+  const fifty = await play(j, "fifty");
+  assert.equal(fifty.game.question.hidden.length, 2);
+  assert.ok(!fifty.game.question.hidden.includes(await right(j)));
+  await fails(play(j, "fifty"), "INVALID_INPUT");
+  await fails(play(j, "answer", fifty.game.question.hidden[0]), "INVALID_INPUT");
+  const swapped = await play(j, "swap");
+  assert.notEqual(swapped.game.question.text, fifty.game.question.text);
+  assert.deepEqual(swapped.game.question.hidden, []);
+  await play(j, "twice");
+  const saved = await play(j, "answer", (await right(j) + 1) % 4);
+  assert.deepEqual([saved.game.status, saved.game.question.hidden.length, saved.game.question.twice], ["asking", 1, false]);
+  assert.equal((await play(j, "answer", await right(j))).game.step, 1);
+
+  // Temps dépassé : perdu, même avec la bonne réponse, et même en rouvrant l'app plus tard.
+  const slow = await player(); await play(slow, "start"); await play(slow, "next");
+  await q("update app.quiz_games set deadline = now() - interval '10 seconds' where user_id = $1", [slow]);
+  assert.equal((await play(slow, "answer", await right(slow))).game.status, "lost");
+  const gone = await player(); await play(gone, "start"); await climb(gone, 5); await play(gone, "next");
+  await q("update app.quiz_games set deadline = now() - interval '1 hour' where user_id = $1", [gone]);
+  const back = await play(gone, "state");
+  assert.deepEqual([back.game.status, back.game.points, back.game.last.picked], ["lost", 1000, null]);
+
+  // Questions tirées des résultats : le vrai score est la bonne réponse, les trois autres sont différents.
+  const [{ id: comp }] = await q("select id from app.competitions where name = 'Premier League' and sport = 'football' limit 1");
+  const f = await fixture(); await finish(f.id, 0, 0);
+  await q("update app.fixtures set competition_id = $2, kickoff = now() - interval '1 day' where id = $1", [f.id, comp]);
+  const [{ r }] = await q("select app.quiz_results(50, '12 days', '3 hours') r");
+  const mine = r.find((x: { id: string }) => x.id === "r:" + f.id);
+  assert.deepEqual([mine.cfr[mine.answer], new Set(mine.cfr).size], ["0-0", 4]);
 });
