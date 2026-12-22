@@ -353,7 +353,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               }),
               if (!live)
                 OutlinedButton.icon(onPressed: () => context.go('/matches'), icon: const Icon(Icons.calendar_month_outlined), label: Text(tr('Tous les matchs', 'All matches'))),
-              if (featured) const AdSlot('home'),
+              if (featured || sport != null) AdSlot('home', context: {'sport': ?sport}),
               if (featured) ...[
                 SectionTitle(tr('Mes ligues', 'My leagues'), action: tr('Tout voir', 'See all'), onAction: () => context.go('/squads')),
                 Read(query('my_squads'), rows: 1, (context, d) {

@@ -294,11 +294,51 @@ class _VideoRailState extends State<VideoRail> {
   }
 }
 
+/// Explique la cible de l'annonce, critère par critère, et donne la main sur les annonces selon les habitudes.
+Future<void> whyThisAd(BuildContext context, Json ad) => showDialog<void>(context: context, builder: (c) => AlertDialog(
+  title: Text(tr('Pourquoi cette annonce ?', 'Why this ad?')),
+  content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+    Text((ad['why'] as List? ?? const []).isEmpty ? tr('Elle s’adresse à tous les joueurs.', 'It is shown to every player.') : tr('L’annonceur a choisi :', 'The advertiser chose:')),
+    for (final w in (ad['why'] as List? ?? const []).cast<String>()) Padding(padding: const EdgeInsets.only(top: 6), child: Text('• ${switch (w) {
+      'country' => tr('ton pays déclaré', 'your stated country'),
+      'city' => tr('ta ville déclarée', 'your stated city'),
+      'sport' => tr('le sport affiché à l’écran', 'the sport on screen'),
+      'team' => tr('une équipe du match affiché', 'a team in the match on screen'),
+      'squad' => tr('cette ligue', 'this league'),
+      'habit_sport' => tr('les sports que tu joues', 'sports you play'),
+      'habit_team' => tr('les équipes que tu suis', 'teams you follow'),
+      _ => tr('tes ligues', 'your leagues'),
+    }}')),
+    const SizedBox(height: 12),
+    const AdConsentTile(),
+  ])),
+  actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Fermer', 'Close')))],
+));
+
+/// Accord pour les annonces selon les habitudes. Désactivé tant que le joueur n'a rien choisi.
+class AdConsentTile extends ConsumerWidget {
+  const AdConsentTile({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final on = (ref.watch(readProvider(query('ad_consent'))).value?.data as Json?)?['personal'] == true;
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      value: on,
+      onChanged: (v) => guard(context, () => ref.send('set_ad_consent', {'p_personal': v})),
+      title: Text(tr('Annonces selon mes habitudes', 'Ads based on my activity')),
+      subtitle: Text(tr('Sports joués, équipes suivies et ligues, dans PredVibe seulement. Rien n’est transmis aux annonceurs.', 'Sports you play, teams you follow and your leagues, inside PredVibe only. Nothing is passed on to advertisers.')),
+    );
+  }
+}
+
 /// Emplacement publicitaire : vide tant que la régie du back-office est éteinte.
 /// Jamais à côté d'un choix de pronostic ni d'un bulletin ; toujours marqué « Publicité ».
 class AdSlot extends ConsumerStatefulWidget {
-  const AdSlot(this.placement, {super.key});
+  const AdSlot(this.placement, {super.key, this.context = const {}});
   final String placement;
+
+  /// Ce que montre l'écran : sport, équipes, ligue. Sert au ciblage sans rien savoir du joueur.
+  final Json context;
   @override
   ConsumerState<AdSlot> createState() => _AdSlotState();
 }
@@ -322,7 +362,7 @@ class _AdSlotState extends ConsumerState<AdSlot> {
   }
 
   Future<void> _load() async {
-    final a = await _rpc('pick_ad', {'p_placement': widget.placement});
+    final a = await _rpc('pick_ad', {'p_placement': widget.placement, 'p_context': widget.context});
     if (a is! Json || !mounted) return;
     setState(() => ad = a);
     unawaited(_rpc('ad_event', {'p_id': a['id'], 'p_click': false}));
@@ -341,7 +381,10 @@ class _AdSlotState extends ConsumerState<AdSlot> {
           openLink(context, a['link'] as String);
         },
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 6), child: Text('${tr('Publicité', 'Advertisement')} · ${a['advertiser']}', style: context.text.bodySmall)),
+          Padding(padding: const EdgeInsets.fromLTRB(12, 2, 0, 0), child: Row(children: [
+            Expanded(child: Text('${tr('Publicité', 'Advertisement')} · ${a['advertiser']}', style: context.text.bodySmall)),
+            IconButton(tooltip: tr('Pourquoi cette annonce ?', 'Why this ad?'), icon: const Icon(Icons.info_outline, size: 18), onPressed: () => whyThisAd(context, a)),
+          ])),
           if (a['image'] is String) AspectRatio(aspectRatio: 2, child: CachedNetworkImage(imageUrl: a['image'] as String, fit: BoxFit.cover, errorWidget: (_, _, _) => const SizedBox())),
           ListTile(title: Text(a['title_$appLang'] as String), subtitle: (a['body_$appLang'] as String).isEmpty ? null : Text(a['body_$appLang'] as String), trailing: const Icon(Icons.open_in_new, size: 18)),
         ]),

@@ -640,20 +640,29 @@ class _Shows extends ConsumerWidget {
   ]);
 }
 
-const _placements = {'sidebar': 'Panneau de droite (ordinateur)', 'home': 'Accueil', 'match': 'Page match, onglet Infos', 'trends': 'Tendances'};
+const _placements = {'sidebar': 'Panneau de droite (ordinateur)', 'squad': 'Page d’une ligue', 'home': 'Accueil', 'match': 'Page match, onglet Infos', 'trends': 'Tendances'};
 
 class _Ads extends ConsumerWidget {
   const _Ads(this.role);
   final String role;
 
   Future<void> _add(BuildContext context, WidgetRef ref) async {
-    final f = {for (final k in const ['advertiser', 'title_fr', 'title_en', 'body_fr', 'body_en', 'link', 'max_views']) k: TextEditingController()};
+    final f = {for (final k in const ['advertiser', 'title_fr', 'title_en', 'body_fr', 'body_en', 'link', 'max_views', 'countries', 'cities', 'teams', 'squads']) k: TextEditingController()};
+    final sports = <String>{};
     var placement = 'home', days = 7, weight = 1, clean = false;
     String? image;
     final ok = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c, set) => AlertDialog(title: const Text('Nouvelle publicité'), content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
       for (final (k, l, n) in const [('advertiser', 'Annonceur', 60), ('title_fr', 'Titre en français', 60), ('title_en', 'Titre en anglais', 60), ('body_fr', 'Texte en français (facultatif)', 120), ('body_en', 'Texte en anglais (facultatif)', 120), ('link', 'Adresse ouverte au toucher (https://…)', 500)])
         TextField(controller: f[k], maxLength: n, decoration: InputDecoration(labelText: l)),
       TextField(controller: f['max_views'], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Nombre d’affichages au plus (facultatif)')),
+      const SizedBox(height: 12),
+      Align(alignment: Alignment.centerLeft, child: Text('Cible (facultatif : vide = tout le monde)', style: Theme.of(c).textTheme.titleSmall)),
+      TextField(controller: f['countries'], decoration: const InputDecoration(labelText: 'Pays', hintText: 'CM, CI, SN')),
+      TextField(controller: f['cities'], decoration: const InputDecoration(labelText: 'Villes', hintText: 'Douala, Yaoundé')),
+      TextField(controller: f['teams'], decoration: const InputDecoration(labelText: 'Équipes (noms exacts)', hintText: 'Real Madrid, Coton Sport')),
+      TextField(controller: f['squads'], decoration: const InputDecoration(labelText: 'Ligues (noms exacts)')),
+      Read(query('list_sports'), rows: 0, (context, d) => Wrap(spacing: 6, children: [for (final (code, name) in sportChoices(d as List)) FilterChip(label: Text(name), selected: sports.contains(code), onSelected: (v) => set(() => v ? sports.add(code) : sports.remove(code)))])),
+      Text('Pays et villes : ceux que les joueurs ont déclarés. Sports, équipes, ligues : le match ou la ligue affichés, ou les habitudes des joueurs qui l’ont accepté.', style: Theme.of(c).textTheme.bodySmall),
       const SizedBox(height: 8),
       DropdownButtonFormField<String>(initialValue: placement, decoration: const InputDecoration(labelText: 'Emplacement'), items: [for (final e in _placements.entries) DropdownMenuItem(value: e.key, child: Text(e.value))], onChanged: (v) => set(() => placement = v!)),
       DropdownButtonFormField<int>(initialValue: days, decoration: const InputDecoration(labelText: 'Durée'), items: const [DropdownMenuItem(value: 1, child: Text('1 jour')), DropdownMenuItem(value: 7, child: Text('1 semaine')), DropdownMenuItem(value: 30, child: Text('30 jours')), DropdownMenuItem(value: 90, child: Text('90 jours'))], onChanged: (v) => set(() => days = v!)),
@@ -671,7 +680,9 @@ class _Ads extends ConsumerWidget {
       actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Retour')), FilledButton(onPressed: clean ? () => Navigator.pop(c, true) : null, child: const Text('Enregistrer'))])));
     if (ok != true || !context.mounted) return;
     final now = DateTime.now().toUtc();
-    await guard(context, () => ref.send('admin_save_ad', {'p': {for (final e in f.entries) if (e.key != 'max_views') e.key: e.value.text.trim(), 'max_views': int.tryParse(f['max_views']!.text.trim()), 'placement': placement, 'weight': weight, 'image': image, 'no_gambling': clean,
+    await guard(context, () => ref.send('admin_save_ad', {'p': {for (final e in f.entries) if (!const {'max_views', 'countries', 'cities', 'teams', 'squads'}.contains(e.key)) e.key: e.value.text.trim(),
+      'target': {for (final k in const ['countries', 'cities', 'teams', 'squads']) k: [for (final x in f[k]!.text.split(',')) if (x.trim().isNotEmpty) x.trim()], 'sports': sports.toList()},
+      'max_views': int.tryParse(f['max_views']!.text.trim()), 'placement': placement, 'weight': weight, 'image': image, 'no_gambling': clean,
       'starts_at': now.toIso8601String(), 'ends_at': now.add(Duration(days: days)).toIso8601String()}}));
   }
 
@@ -693,7 +704,7 @@ class _Ads extends ConsumerWidget {
         if (ads.isEmpty) const EmptyState(Icons.ads_click, 'Aucune publicité', 'Préparez une annonce à tout moment : elle reste invisible tant que l’interrupteur est éteint.'),
         for (final a in ads) Card(child: ListTile(
           title: Text('${a['advertiser']} · ${a['title_fr']}'),
-          subtitle: Text('${_placements[a['placement']]} · jusqu’au ${dateTime(localDate(a['ends_at'] as String))} · ${a['views']} affichage(s) · ${a['clicks']} clic(s)${a['active'] == true ? '' : ' · arrêtée'}'),
+          subtitle: Text('${[for (final k in const ['countries', 'cities', 'sports', 'team_names', 'squad_names']) ...(a[k] as List? ?? const [])].join(', ').replaceFirst(RegExp(r'^$'), 'Tout le monde')} · ${_placements[a['placement']]} · jusqu’au ${dateTime(localDate(a['ends_at'] as String))} · ${a['views']} affichage(s) · ${a['clicks']} clic(s)${a['active'] == true ? '' : ' · arrêtée'}'),
           trailing: a['active'] == true && can(role, 'operator') ? TextButton(onPressed: () => guard(context, () => ref.send('admin_stop_ad', {'p_id': a['id']})), child: const Text('Arrêter')) : null,
         )),
       ]);

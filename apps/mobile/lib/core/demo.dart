@@ -825,6 +825,8 @@ class DemoBackend extends Backend {
         return {'photos': <dynamic>[], 'home_star': null, 'away_star': null, 'videos': <dynamic>[]};
       case 'video_feed':
         return {'resume': <dynamic>[], 'buts': <dynamic>[], 'emission': <dynamic>[]};
+      case 'ad_consent':
+        return null;
       case 'pick_ad':
         return null;
       case 'live_shows' || 'list_videos' || 'photo_credits' || 'list_challenges' || 'nation_leaderboard' || 'squad_requests':

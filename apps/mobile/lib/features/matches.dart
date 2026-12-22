@@ -361,7 +361,7 @@ class _Info extends StatelessWidget {
     final na = tr('Non communiqué', 'Not provided');
     return Column(children: [
       Read(query('match_media', {'p_id': f.id}), rows: 0, (context, m) => VideoRail(((m as Json?)?['videos'] as List? ?? const []).cast<Json>())),
-      const AdSlot('match'),
+      AdSlot('match', context: {'sport': f.sport, 'teams': [?f.j['home_id'], ?f.j['away_id']]}),
       Card(child: Column(children: [
       for (final (icon, k, v) in [
         (Icons.schedule, tr('Coup d’envoi (heure locale)', 'Kick-off (local time)'), '${dayLabel(f.kickoff)}, ${hour(f.kickoff)}'),

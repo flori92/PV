@@ -7,6 +7,13 @@ Mis à jour le 22/12/2026. **Allumée le 22/12** à la demande de l'utilisateur,
 - Quatre emplacements (`AdSlot`) : panneau de droite à côté du ticket (`sidebar`, ordinateur), accueil, page match (onglet Infos), tendances. Rien ne s'affiche tant que `ads_enabled` est à `false`.
 - Seul un superadmin allume ou éteint.
 
+## Ciblage (22/12)
+Au back-office : pays, villes, sports, équipes et ligues (noms exacts). Vide = tout le monde ; la cible la plus précise passe d'abord.
+- **Toujours** : le contexte de l'écran (`p_context` : sport, équipes du match, ligue ouverte) et le pays ou la ville déclarés. Pas de profilage.
+- **Seulement avec l'accord du joueur** (`ad_consents`, désactivé par défaut, dans Réglages et dans « Pourquoi cette annonce ? ») : sports joués sur 90 jours, compétitions favorites, équipes suivies, ligues.
+- « Pourquoi cette annonce ? » liste chaque critère retenu. Les annonceurs ne reçoivent aucune donnée.
+- **Pas fait : suivi sur d'autres sites façon Meta.** Il faudrait une régie externe (Google Ad Manager, Meta Audience Network), un bandeau de consentement, des cookies tiers, et revoir la politique de confidentialité. La loi camerounaise de 2024 et le RGPD imposent un accord préalable. Leurs règles sur les jeux qui imitent le pari sont aussi à vérifier.
+
 ## Règles tenues par le serveur
 - Ni pari, ni casino, ni argent réel : déclaration obligatoire, gardée dans l'audit.
 - Aucune annonce pour un joueur en pause, ni près des pronostics ou d'un bulletin.

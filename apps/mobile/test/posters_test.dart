@@ -178,6 +178,18 @@ void main() {
     expect(find.text('Déjà perdu'), findsOneWidget);
   });
 
+  testWidgets('Pourquoi cette annonce : critères lisibles, accord désactivé par défaut', (t) async {
+    await t.pumpWidget(ProviderScope(
+      overrides: [readProvider(query('ad_consent')).overrideWith((ref) async => Loaded(null, DateTime.now()))],
+      child: MaterialApp(theme: buildTheme(Brightness.dark), home: Builder(builder: (c) => Scaffold(body: TextButton(onPressed: () => whyThisAd(c, {'why': ['city', 'team']}), child: const Text('ouvrir'))))),
+    ));
+    await t.tap(find.text('ouvrir'));
+    await t.pumpAndSettle();
+    expect(find.text('• ta ville déclarée'), findsOneWidget);
+    expect(find.text('• une équipe du match affiché'), findsOneWidget);
+    expect(t.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
+  });
+
   test('Couverture hors ligne, noms des clubs et crédits', () {
     final catalog = jsonDecode(
       File('../../docs/photo-licenses.json').readAsStringSync(),

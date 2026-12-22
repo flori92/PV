@@ -1086,7 +1086,7 @@ test("surface RPC : signatures préservées, schéma interne inaccessible aux cl
   const [{ n }] = await q(`select count(*)::int n from pg_proc where pronamespace='public'::regnamespace
     and not prosecdef and prosqlbody is not null and has_function_privilege('authenticated',oid,'EXECUTE')
     and not has_function_privilege('anon',oid,'EXECUTE')`);
-  assert.equal(n, 146);
+  assert.equal(n, 148);
   assert.deepEqual(await q(`select proname from pg_proc where pronamespace='public'::regnamespace and prosecdef
     and (has_function_privilege('authenticated',oid,'EXECUTE') or has_function_privilege('anon',oid,'EXECUTE'))`), []);
   const c = await pool.connect();
@@ -1414,4 +1414,34 @@ test("combiné, une seule erreur : 50, 40, 25 ou 0 % rendus ; deux erreurs, matc
   const [k] = await call("my_tickets", {}, as(u));
   assert.deepEqual([k.status, k.payout], ["won", Math.floor(150 * 1.5 ** 5)]);
   assert.equal(await balance(u), 9850 + k.payout);
+});
+
+test("annonces ciblées : contexte et lieu sans accord, habitudes seulement avec accord", async () => {
+  const u = await player(), op = await player(), boss = await player();
+  await q("insert into app.staff values ($1, 'operator'), ($2, 'superadmin')", [op, boss]);
+  await call("admin_switch_ads", { p_on: true }, as(boss, "aal2"));
+  await q("update app.profiles set country = 'CM', city = 'Douala' where id = $1", [u]);
+  const f = await fixture();
+  const [{ home_id: h, away_id: a, name }] = await q("select f.home_id, f.away_id, t.name from app.fixtures f join app.teams t on t.id = f.home_id where f.id = $1", [f.id]);
+  const base = { advertiser: "Marque", title_fr: "Titre", title_en: "Title", link: "https://exemple.cm/", placement: "match", starts_at: new Date(Date.now() - 1000).toISOString(), ends_at: new Date(Date.now() + 864e5).toISOString(), no_gambling: true };
+  const save = (target: object, x = {}) => call("admin_save_ad", { p: { ...base, ...x, target } }, as(op, "aal2"));
+  await fails(save({ teams: ["Équipe qui n'existe pas"] }), "INVALID_INPUT");
+  await fails(save({ countries: ["ZZ"] }), "INVALID_INPUT");
+  const yaounde = await save({ cities: ["Yaoundé"] }, { weight: 10 });
+  const douala = await save({ countries: ["cm"], cities: [" douala "] });
+  const club = await save({ teams: [name], countries: ["CM"] }, { placement: "home" });
+  const pick = (placement: string, ctx = {}, who = u) => call("pick_ad", { p_placement: placement, p_context: ctx }, as(who));
+  for (let i = 0; i < 5; i++) assert.equal((await pick("match")).id, douala); // Douala, jamais l'annonce de Yaoundé
+  assert.equal(await pick("home"), null); // équipe ciblée, ni affichée ni suivie
+  assert.deepEqual((await pick("home", { teams: [h, a] })).why, ["country", "team"]); // match de cette équipe : contexte, sans accord
+  await q("insert into app.team_follows (user_id, team_id) values ($1, $2)", [u, h]);
+  assert.equal(await pick("home"), null); // suivie, mais pas d'accord
+  assert.equal((await call("ad_consent", {}, as(u))), null);
+  await call("set_ad_consent", { p_personal: true }, as(u));
+  const r = await pick("home");
+  assert.deepEqual([r.id, r.personal, r.why], [club, true, ["country", "habit_team"]]);
+  await call("set_ad_consent", { p_personal: false }, as(u));
+  assert.equal(await pick("home"), null);
+  assert.equal((await call("admin_ads", {}, as(op, "aal2"))).ads.find((x: { id: number }) => x.id === club).team_names[0], name);
+  assert.ok(yaounde);
 });

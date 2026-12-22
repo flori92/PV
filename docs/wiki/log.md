@@ -80,3 +80,6 @@ Palette : noir, vert citron (marque) et ardoise (`slate`) ; le violet est retir�
 
 ## [2026-12-22] livraison | Publicité allumée, VibeWrapped dans l'en-tête
 Emplacement à droite du ticket ouvert avec une annonce maison ; page « Annoncer sur PredVibe » sur le site. Annonces de bookmakers refusées. Voir [publicite](sujets/publicite.md).
+
+## [2026-12-22] livraison | Annonces ciblées par lieu, contexte et habitudes
+Pays, ville, sport, équipe, ligue. Habitudes seulement avec l'accord du joueur (désactivé par défaut). Emplacement « Page d'une ligue » ajouté. Voir [publicite](sujets/publicite.md).

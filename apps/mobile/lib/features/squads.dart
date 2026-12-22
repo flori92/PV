@@ -9,6 +9,7 @@ import '../core/countries.dart';
 import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
+import '../core/media.dart';
 import '../core/widgets.dart';
 import 'home.dart';
 import 'rank.dart';
@@ -447,6 +448,7 @@ class _Board extends ConsumerWidget {
         if ((s['description'] as String).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(s['description'] as String)),
         if (s['winner'] != null) Padding(padding: const EdgeInsets.only(top: 12), child: NoticeBar(Icons.emoji_events, tr('Vainqueur : ${s['winner']}', 'Winner: ${s['winner']}'))),
         const SizedBox(height: 12),
+        AdSlot('squad', context: {'squad': s['id']}),
         Read(
           q,
           (context, d) => Card(
