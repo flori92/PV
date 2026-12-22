@@ -189,7 +189,7 @@ class TicketPanel extends ConsumerWidget {
           Text('${slip.picks.length}',style:t.titleLarge!.copyWith(color:context.pv.accent)),
         ]),
         if(slip.picks.isEmpty) ...[
-          const SizedBox(height:32),const Icon(Icons.touch_app_outlined,size:44,color:violet),
+          const SizedBox(height:32),Icon(Icons.touch_app_outlined,size:44,color:context.pv.muted),
           const SizedBox(height:12),Text(tr('Choisis un multiplicateur sur un match à venir.','Pick a multiplier on an upcoming match.'),textAlign:TextAlign.center,style:t.bodyMedium),
           const SizedBox(height:8),const MultiplierHelp(),const SizedBox(height:8),
         ] else ...[
@@ -215,7 +215,7 @@ class TicketPanel extends ConsumerWidget {
         final division=d;
         return Material(color:midnight,borderRadius:BorderRadius.circular(16),child:InkWell(
           borderRadius:BorderRadius.circular(16),onTap:()=>context.go('/standings'),
-          child:Ink(decoration:BoxDecoration(borderRadius:BorderRadius.circular(16),gradient:const LinearGradient(colors:[Color(0xff29234a),Color(0xff5733ac)])),
+          child:Ink(decoration:BoxDecoration(borderRadius:BorderRadius.circular(16),color:carbon,border:Border.all(color:const Color(0xFF2A384A))),
           padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text(tr('Ma division','My division'),style:t.titleMedium!.copyWith(color:ice)),
             const SizedBox(height:10),

@@ -109,7 +109,7 @@ class _HeroCard extends ConsumerWidget {
       return ClipRRect(borderRadius: BorderRadius.circular(18), child: Material(color: midnight, child: Stack(fit: StackFit.expand, children: [
         // Les couleurs des deux clubs gagnent les bords ; le stade reste visible au centre.
         MatchPoster(f, drift: true, veils: [
-          LinearGradient(colors: [home.withValues(alpha: .5), home.withValues(alpha: 0), away.withValues(alpha: 0), away.withValues(alpha: .5)], stops: const [0, .4, .6, 1]),
+          LinearGradient(colors: [home.withValues(alpha: .28), home.withValues(alpha: 0), away.withValues(alpha: 0), away.withValues(alpha: .28)], stops: const [0, .35, .65, 1]),
           const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x4D0B1018), Color(0x1A0B1018), Color(0x990B1018), Color(0xE60B1018)], stops: [0, .28, .6, 1]),
         ]),
         Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -198,7 +198,7 @@ class _AnnouncementBarState extends State<AnnouncementBar> {
     final n = widget.items.length, a = widget.items[i % n], route = a['route'] as String?;
     final (icon, bg, fg) = switch (a['tone']) {
       'alert' => (Icons.warning_amber_rounded, const Color(0xFF5A1F1A), const Color(0xFFFFD9D3)),
-      'event' => (Icons.campaign_outlined, violet, Colors.white),
+      'event' => (Icons.campaign_outlined, context.pv.raised, context.pv.accent),
       _ => (Icons.info_outline, context.pv.card, context.text.bodyMedium!.color!),
     };
     return Semantics(container: true, child: Material(color: bg, borderRadius: BorderRadius.circular(12), child: InkWell(

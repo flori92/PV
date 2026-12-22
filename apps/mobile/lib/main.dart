@@ -332,7 +332,7 @@ class _DemoBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    color: violet,
+    color: carbon,
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
     child: Text(
       tr('Démonstration : clubs et résultats fictifs', 'Demo: fictional clubs and results'),

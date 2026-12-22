@@ -368,7 +368,8 @@ class _Pinned extends ConsumerWidget {
     padding: const EdgeInsets.fromLTRB(20, 16, 8, 20),
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(20),
-      gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xff29234a), Color(0xff5733ac)]),
+      color: carbon,
+      border: Border.all(color: const Color(0xFF2A384A)),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -59,7 +59,7 @@ String posterName(Fixture f) {
 
 Color competitionAccent(Fixture f) {
   const league = {
-    'Premier League': 0xff9f74ff,
+    'Premier League': 0xff8a94a6,
     'La Liga': 0xffff724c,
     'Ligue 1': 0xff48abff,
     'Bundesliga': 0xffff556b,
@@ -76,7 +76,7 @@ Color competitionAccent(Fixture f) {
           'hockey' => 0xff58c1ff,
           'fighting' || 'boxing' => 0xffff596c,
           'rugby' || 'cricket' => 0xff36dca3,
-          'nfl' || 'esports' => 0xffae85ff,
+          'nfl' || 'esports' => 0xff8a94a6,
           _ => 0xff96c2ff,
         },
   );
@@ -122,11 +122,12 @@ class MatchPoster extends StatelessWidget {
         // Un portrait en hauteur, fondu dans l'affiche du sport plutôt que coupé au milieu du visage.
         ? Stack(fit: StackFit.expand, children: [
             drawn(),
-            Center(child: FractionallySizedBox(widthFactor: .6, heightFactor: 1, child: ShaderMask(
+            // Sur le bord droit, fondu, sans jamais dépasser 260 px : le portrait ne doit pas couvrir les écussons.
+            Align(alignment: Alignment.centerRight, child: LayoutBuilder(builder: (context, box) => SizedBox(width: (box.maxWidth * .42).clamp(0, 260), height: double.infinity, child: Opacity(opacity: .7, child: ShaderMask(
               blendMode: BlendMode.dstIn,
-              shaderCallback: (r) => const LinearGradient(colors: [Colors.transparent, Colors.white, Colors.white, Colors.transparent], stops: [0, .22, .78, 1]).createShader(r),
+              shaderCallback: (r) => const LinearGradient(colors: [Colors.transparent, Colors.white], stops: [0, .45]).createShader(r),
               child: CachedNetworkImage(imageUrl: photoUrl(photo['url'] as String), fit: BoxFit.cover, alignment: Alignment.topCenter, placeholder: (_, _) => const SizedBox.expand(), errorWidget: (_, _, _) => const SizedBox.expand()),
-            ))),
+            ))))),
           ])
         : CachedNetworkImage(imageUrl: photoUrl(photo['url'] as String), fit: BoxFit.cover, placeholder: (_, _) => drawn(), errorWidget: (_, _, _) => drawn());
     if (drift && !MediaQuery.disableAnimationsOf(context)) {

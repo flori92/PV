@@ -759,7 +759,7 @@ void main() {
         }
       }
       expect(ratio(cs.onPrimary, cs.primary), greaterThanOrEqualTo(4.5), reason: '$b bouton');
-      expect(ratio(Colors.white, violet), greaterThanOrEqualTo(4.5), reason: 'bandeau violet');
+      expect(ratio(Colors.white, carbon), greaterThanOrEqualTo(4.5), reason: 'bandeau de démonstration');
     }
   });
 

@@ -82,8 +82,8 @@ class AccountActions extends ConsumerWidget {
           onPressed: () => context.push('/notifications'),
           icon: Badge(
             isLabelVisible: unread > 0,
-            backgroundColor: violet,
-            label: Text('$unread', style: const TextStyle(color: Colors.white)),
+            backgroundColor: lime,
+            label: Text('$unread', style: const TextStyle(color: midnight, fontWeight: FontWeight.w700)),
             child: const Icon(Icons.notifications_outlined),
           ),
         ),

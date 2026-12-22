@@ -171,92 +171,61 @@ const _kits = <String, KitLook>{
 };
 
 
-/// Affiche du jour : les deux écussons, agrandis, avec VS au centre. Aucun personnage.
-class HeroDuel extends StatefulWidget {
+/// Affiche du jour : les deux écussons face à face. Une seule apparition, puis plus rien ne bouge :
+/// une boucle continue détourne l'œil des multiplicateurs et fait gadget.
+class HeroDuel extends StatelessWidget {
   const HeroDuel({super.key, required this.home, required this.away, this.homeLogo, this.awayLogo});
   final String home, away;
   final String? homeLogo, awayLogo;
 
   @override
-  State<HeroDuel> createState() => _HeroDuelState();
-}
-
-class _HeroDuelState extends State<HeroDuel> with SingleTickerProviderStateMixin {
-  late final AnimationController _motion = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final still = MediaQuery.disableAnimationsOf(context) || MediaQuery.accessibleNavigationOf(context);
-    if (still) {
-      _motion.stop();
-      _motion.value = .5;
-    } else if (!_motion.isAnimating) {
-      _motion.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _motion.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final home = kitFor(widget.home), away = kitFor(widget.away);
-    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final scale = MediaQuery.textScalerOf(context).scale(1), still = MediaQuery.disableAnimationsOf(context);
     return ExcludeSemantics(
-      child: AnimatedBuilder(
-        animation: _motion,
-        builder: (context, _) {
-          final wave = (_motion.value - .5) * 2;
-          return LayoutBuilder(builder: (context, box) {
-            final crest = (box.maxHeight * .58).clamp(48.0, scale >= 1.6 ? 60.0 : 84.0);
-            return Row(children: [
-              Expanded(child: _Side(name: widget.home, logo: widget.homeLogo, kit: home, size: crest, lift: wave * 5, pulse: 1 + wave.abs() * .045)),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4),
-                child: Text('VS', textScaler: TextScaler.noScaling, style: TextStyle(fontFamily: 'Montserrat', fontSize: 22, fontWeight: FontWeight.w800, fontStyle: FontStyle.italic, color: Color(0xFFC2FF38), letterSpacing: 1)),
-              ),
-              Expanded(child: _Side(name: widget.away, logo: widget.awayLogo, kit: away, size: crest, lift: -wave * 5, pulse: 1 + (1 - wave.abs()) * .045)),
-            ]);
-          });
-        },
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: still ? 1 : 0, end: 1),
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeOutCubic,
+        builder: (context, t, _) => LayoutBuilder(builder: (context, box) {
+          final crest = (box.maxHeight * .52).clamp(44.0, scale >= 1.6 ? 56.0 : 76.0);
+          Widget side(String name, String? logo, double from) => Expanded(child: Opacity(
+            opacity: t,
+            child: Transform.translate(offset: Offset(from * (1 - t) * 14, 0), child: _Side(name: name, logo: logo, kit: kitFor(name), size: crest)),
+          ));
+          return Row(children: [
+            side(home, homeLogo, -1),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Opacity(opacity: t, child: const Text('VS', textScaler: TextScaler.noScaling, style: TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xB3F5F7FA), letterSpacing: 2))),
+            ),
+            side(away, awayLogo, 1),
+          ]);
+        }),
       ),
     );
   }
 }
 
 class _Side extends StatelessWidget {
-  const _Side({required this.name, required this.kit, required this.size, required this.lift, required this.pulse, this.logo});
+  const _Side({required this.name, required this.kit, required this.size, this.logo});
   final String name;
   final String? logo;
   final KitLook kit;
-  final double size, lift, pulse;
+  final double size;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) => FittedBox(
     fit: BoxFit.scaleDown,
     child: SizedBox(width: box.maxWidth, child: Column(mainAxisSize: MainAxisSize.min, children: [
-    Transform.translate(
-      offset: Offset(0, lift),
-      child: Transform.scale(
-        scale: pulse,
-        child: Container(
-          padding: EdgeInsets.all(size * .08),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: RadialGradient(colors: [kit.primary.withValues(alpha: .95), kit.primary.withValues(alpha: .2)]),
-            border: Border.all(color: kit.trim.withValues(alpha: .95), width: 2),
-            boxShadow: [BoxShadow(color: kit.primary.withValues(alpha: .55), blurRadius: 18, spreadRadius: 1)],
-          ),
-          child: Crest(name, size: size, logo: logo),
-        ),
+      Container(
+        padding: EdgeInsets.all(size * .14),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xCC0B1018), border: Border.all(color: const Color(0x33F5F7FA))),
+        child: Crest(name, size: size, logo: logo),
       ),
-    ),
-    const SizedBox(height: 6),
-    Text(name, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall!.copyWith(color: const Color(0xFFF5F7FA), fontWeight: FontWeight.w700, height: 1.05)),
+      const SizedBox(height: 8),
+      Text(name, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall!.copyWith(color: const Color(0xFFF5F7FA), fontWeight: FontWeight.w700, height: 1.05)),
+      // La couleur du club, en simple filet sous le nom.
+      Container(margin: const EdgeInsets.only(top: 6), width: 28, height: 3, decoration: BoxDecoration(color: kit.primary, borderRadius: BorderRadius.circular(2))),
     ])),
   ));
 }

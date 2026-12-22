@@ -74,3 +74,6 @@ Les vidéos lisibles dans l'app passent d'abord ; les autres s'ouvrent dans une 
 
 ## [2026-12-21] décision | Combiné : une seule erreur rend une partie des jetons
 50 % sur 5 matchs, 40 % sur 4, 25 % sur 3. Aide « C'est quoi un multiplicateur ? » ajoutée. Voir [la décision](decisions/2026-12-21-combine-une-erreur.md).
+
+## [2026-12-22] décision | Interface sobre : plus de violet, affiche du jour fixe
+Palette : noir, vert citron (marque) et ardoise (`slate`) ; le violet est retiré du thème, des bandeaux, de « Ma division » et des notifications (le cadre « Violet » de la boutique reste, c'est un choix du joueur). Écussons de l'affiche du jour : une seule apparition, plus de boucle ni de halo ; filet aux couleurs du club. Portrait de joueur sur le bord droit, 260 px au plus.

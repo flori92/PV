@@ -3,11 +3,12 @@ import 'package:material_ui/material_ui.dart';
 const midnight = Color(0xFF0B1018);
 const carbon = Color(0xFF151E2B);
 const lime = Color(0xFFC2FF38);
-const violet = Color(0xFF7955FF);
+/// Ardoise : la seule couleur secondaire, pour rester sobre. Le vert citron reste la marque.
+const slate = Color(0xFF64748B);
 const goldColor = Color(0xFFF6C453);
 const ice = Color(0xFFF5F7FA);
 
-/// Couleurs hors ColorScheme. [accent] est la version du vert (ou violet) lisible en texte sur le fond du thème.
+/// Couleurs hors ColorScheme. [accent] est la version du vert lisible en texte sur le fond du thème.
 class Pv extends ThemeExtension<Pv> {
   const Pv({required this.accent, required this.muted, required this.card, required this.raised, required this.line, required this.gold, required this.good, required this.bad});
   final Color accent, muted, card, raised, line, gold, good, bad;
@@ -17,7 +18,7 @@ class Pv extends ThemeExtension<Pv> {
     gold: goldColor, good: Color(0xFF7BE39A), bad: Color(0xFFFF9C8F),
   );
   static const light = Pv(
-    accent: Color(0xFF5733E0), muted: Color(0xFF52607A), card: Colors.white, raised: Color(0xFFE8ECF2), line: Color(0xFFD3DAE4),
+    accent: Color(0xFF3B6E00), muted: Color(0xFF52607A), card: Colors.white, raised: Color(0xFFE8ECF2), line: Color(0xFFD3DAE4),
     gold: Color(0xFF8A5B00), good: Color(0xFF12703A), bad: Color(0xFFB3261E),
   );
 
@@ -38,9 +39,9 @@ ThemeData buildTheme(Brightness b) {
   final dark = b == Brightness.dark;
   final pv = dark ? Pv.dark : Pv.light;
   final ink = dark ? ice : midnight;
-  final scheme = ColorScheme.fromSeed(seedColor: violet, brightness: b).copyWith(
-    primary: dark ? lime : violet, onPrimary: dark ? midnight : Colors.white,
-    secondary: violet, onSecondary: Colors.white,
+  final scheme = ColorScheme.fromSeed(seedColor: slate, brightness: b, dynamicSchemeVariant: DynamicSchemeVariant.neutral).copyWith(
+    primary: dark ? lime : midnight, onPrimary: dark ? midnight : Colors.white,
+    secondary: slate, onSecondary: Colors.white,
     surface: dark ? midnight : ice, onSurface: ink, onSurfaceVariant: pv.muted,
     surfaceContainer: pv.card, surfaceContainerHigh: pv.card, surfaceContainerHighest: pv.raised, surfaceContainerLow: pv.card,
     outline: pv.muted, outlineVariant: pv.line, error: pv.bad, onError: dark ? midnight : Colors.white,
