@@ -21,3 +21,5 @@ Mis à jour le 22/12/2026. Mesures : Chrome, processeur ralenti 4 fois, 1,6 Mb/s
 - Deux mesures en parallèle se faussent. Le navigateur intégré à l'outil bloque les caches d'app : mesurer dans un vrai Chrome.
 - **Retirer le cache en urgence** : publier un `pv-worker.js` qui vide les caches et se désinscrit. Supprimer le fichier ne suffit pas.
 - WebAssembly traite `1` et `1.0` comme deux types, comme Android : lire les nombres du serveur en `num` s'ils peuvent avoir des décimales.
+- **Mise à jour visible sans intervention (22/12)** : `boot.js` recharge la page dès que la nouvelle version est installée, sauf si le joueur a déjà touché l'écran. Au retour après cinq minutes d'absence, l'app cherche une mise à jour, ou recharge celle déjà prête. Avant, il fallait ouvrir l'app deux fois.
+- **Piège du domaine** : la zone Cloudflare impose quatre heures de cache navigateur aux `.js` de `app.predvibe.app`, pas à `pages.dev`. D'où `Cache-Control: no-cache` sur `/*.js` dans `tools/deploy_web.sh`.
