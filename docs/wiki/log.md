@@ -83,3 +83,6 @@ Emplacement à droite du ticket ouvert avec une annonce maison ; page « Annonce
 
 ## [2026-12-22] livraison | Annonces ciblées par lieu, contexte et habitudes
 Pays, ville, sport, équipe, ligue. Habitudes seulement avec l'accord du joueur (désactivé par défaut). Emplacement « Page d'une ligue » ajouté. Voir [publicite](sujets/publicite.md).
+
+## [2026-12-22] décision | Toutes les annonces acceptées, paris encadrés
+Fin du refus des annonces de paris, à la demande du propriétaire. Protections gardées : pays agréés, 18+, rien en pause, masquables. Voir [publicite](sujets/publicite.md).

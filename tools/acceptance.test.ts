@@ -1086,7 +1086,7 @@ test("surface RPC : signatures préservées, schéma interne inaccessible aux cl
   const [{ n }] = await q(`select count(*)::int n from pg_proc where pronamespace='public'::regnamespace
     and not prosecdef and prosqlbody is not null and has_function_privilege('authenticated',oid,'EXECUTE')
     and not has_function_privilege('anon',oid,'EXECUTE')`);
-  assert.equal(n, 148);
+  assert.equal(n, 149);
   assert.deepEqual(await q(`select proname from pg_proc where pronamespace='public'::regnamespace and prosecdef
     and (has_function_privilege('authenticated',oid,'EXECUTE') or has_function_privilege('anon',oid,'EXECUTE'))`), []);
   const c = await pool.connect();
@@ -1345,11 +1345,12 @@ test("médias automatiques : plan, photos remplacées, vidéos, joueurs jamais p
   assert.ok((await call("admin_robot", {}, as(op, "aal2"))).players >= 3);
 });
 
-test("publicité : interrupteur, sans pari, jamais pendant une pause, compteurs anonymes", async () => {
+test("publicité : interrupteur, paris encadrés, compteurs anonymes", async () => {
   const u = await player(), op = await player(), boss = await player();
   await q("insert into app.staff values ($1, 'operator'), ($2, 'superadmin')", [op, boss]);
-  const ad = { advertiser: "Café Mbanga", title_fr: "Un café ?", title_en: "Coffee?", link: "https://exemple.cm/", placement: "home", starts_at: new Date(Date.now() - 1000).toISOString(), ends_at: new Date(Date.now() + 864e5).toISOString(), max_views: 1, no_gambling: true };
-  await fails(call("admin_save_ad", { p: { ...ad, no_gambling: false } }, as(op, "aal2")), "INVALID_INPUT");
+  const ad = { advertiser: "Café Mbanga", title_fr: "Un café ?", title_en: "Coffee?", link: "https://exemple.cm/", placement: "home", starts_at: new Date(Date.now() - 1000).toISOString(), ends_at: new Date(Date.now() + 864e5).toISOString(), max_views: 1 };
+  await fails(call("admin_save_ad", { p: { ...ad, gambling: true, licensed: true } }, as(op, "aal2")), "INVALID_INPUT"); // paris : pays obligatoires
+  await fails(call("admin_save_ad", { p: { ...ad, gambling: true, target: { countries: ["CM"] } } }, as(op, "aal2")), "INVALID_INPUT"); // et licence déclarée
   await fails(call("admin_save_ad", { p: { ...ad, link: "http://exemple.cm/" } }, as(op, "aal2")), "INVALID_INPUT");
   await fails(call("admin_save_ad", { p: ad }, as(u, "aal2")), "FORBIDDEN");
   const id = await call("admin_save_ad", { p: ad }, as(op, "aal2"));
@@ -1360,7 +1361,7 @@ test("publicité : interrupteur, sans pari, jamais pendant une pause, compteurs 
   await call("admin_switch_ads", { p_on: true }, as(boss, "aal2"));
   assert.equal((await call("pick_ad", { p_placement: "home" }, as(u))).id, id);
   await q("update app.profiles set paused_until = now() + interval '1 day' where id = $1", [u]);
-  assert.equal(await call("pick_ad", { p_placement: "home" }, as(u)), null);
+  assert.equal((await call("pick_ad", { p_placement: "home" }, as(u))).id, id); // annonce ordinaire : visible même en pause
   await q("update app.profiles set paused_until = null where id = $1", [u]);
   await call("ad_event", { p_id: id, p_click: false }, as(u));
   assert.equal(await call("pick_ad", { p_placement: "home" }, as(u)), null); // plafond de vues atteint
@@ -1423,7 +1424,7 @@ test("annonces ciblées : contexte et lieu sans accord, habitudes seulement avec
   await q("update app.profiles set country = 'CM', city = 'Douala' where id = $1", [u]);
   const f = await fixture();
   const [{ home_id: h, away_id: a, name }] = await q("select f.home_id, f.away_id, t.name from app.fixtures f join app.teams t on t.id = f.home_id where f.id = $1", [f.id]);
-  const base = { advertiser: "Marque", title_fr: "Titre", title_en: "Title", link: "https://exemple.cm/", placement: "match", starts_at: new Date(Date.now() - 1000).toISOString(), ends_at: new Date(Date.now() + 864e5).toISOString(), no_gambling: true };
+  const base = { advertiser: "Marque", title_fr: "Titre", title_en: "Title", link: "https://exemple.cm/", placement: "match", starts_at: new Date(Date.now() - 1000).toISOString(), ends_at: new Date(Date.now() + 864e5).toISOString() };
   const save = (target: object, x = {}) => call("admin_save_ad", { p: { ...base, ...x, target } }, as(op, "aal2"));
   await fails(save({ teams: ["Équipe qui n'existe pas"] }), "INVALID_INPUT");
   await fails(save({ countries: ["ZZ"] }), "INVALID_INPUT");
@@ -1444,4 +1445,25 @@ test("annonces ciblées : contexte et lieu sans accord, habitudes seulement avec
   assert.equal(await pick("home"), null);
   assert.equal((await call("admin_ads", {}, as(op, "aal2"))).ads.find((x: { id: number }) => x.id === club).team_names[0], name);
   assert.ok(yaounde);
+});
+
+test("paris : 18+, pays agréés, jamais pendant une pause, masquables par le joueur", async () => {
+  const u = await player(), op = await player(), boss = await player();
+  await q("insert into app.staff values ($1, 'operator'), ($2, 'superadmin')", [op, boss]);
+  await call("admin_switch_ads", { p_on: true }, as(boss, "aal2"));
+  const ad = { advertiser: "Bookmaker", title_fr: "Pariez", title_en: "Bet", link: "https://exemple.cm/", placement: "trends", starts_at: new Date(Date.now() - 1000).toISOString(), ends_at: new Date(Date.now() + 864e5).toISOString(), gambling: true, licensed: true };
+  const id = await call("admin_save_ad", { p: { ...ad, target: { countries: ["CM"] } } }, as(op, "aal2"));
+  const pick = () => call("pick_ad", { p_placement: "trends" }, as(u));
+  assert.deepEqual([(await pick()).id, (await pick()).gambling], [id, true]);
+  await q("update app.profiles set country = 'SN' where id = $1", [u]);
+  assert.equal(await pick(), null); // hors des pays ciblés
+  await q("update app.profiles set country = 'CM', paused_until = now() + interval '1 day' where id = $1", [u]);
+  assert.equal(await pick(), null); // pause en cours
+  await q("update app.profiles set paused_until = null where id = $1", [u]);
+  await call("set_hide_gambling", { p_hide: true }, as(u));
+  assert.equal(await pick(), null);
+  assert.equal((await call("ad_consent", {}, as(u))).hide_gambling, true);
+  await call("set_hide_gambling", { p_hide: false }, as(u));
+  assert.equal((await pick()).id, id);
+  assert.equal((await call("ad_consent", {}, as(u))).personal, false); // masquer les paris ne vaut pas accord pour le ciblage
 });

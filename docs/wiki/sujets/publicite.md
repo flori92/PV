@@ -27,5 +27,7 @@ Au back-office : pays, villes, sports, équipes et ligues (noms exacts). Vide = 
 ## Plus tard : AdSense ou AdMob
 Non branchés. Il faudra un compte, un écran de consentement, `ads.txt`, et ouvrir la règle de sécurité du site (CSP). À vérifier d'abord : leurs conditions pour les jeux qui imitent les paris, même gratuits.
 
-## Demande refusée le 22/12 : publicités Winamax, Betclic
-Refusé : contraire à la [règle zéro argent réel](../decisions/2026-12-17-zero-argent-reel.md), publicité pour les paris très encadrée (en France, opérateurs agréés seulement), risque pour Google Play et l'App Store, et une annonce sous la marque d'un tiers sans contrat serait fausse. Changer cette règle est une décision du propriétaire, à prendre avec un avis juridique, pays par pays.
+## Toutes les annonces acceptées (22/12)
+Décision du propriétaire : aucune catégorie refusée. Pour les paris et jeux d'argent (`ads.gambling`) : au moins un pays ciblé, licence de l'annonceur déclarée (audit), mention « 18+ · Jouer comporte des risques », jamais pendant une pause, masquables par chaque joueur (`ad_consents.hide_gambling`).
+- Une annonce n'est créée qu'avec un vrai contrat : ne jamais afficher la marque d'un bookmaker sans son accord.
+- **À vérifier avant la première annonce de paris** : loi de chaque pays ciblé ; règles de Google Play et de l'App Store sur la publicité pour les jeux d'argent dans une app qui imite le pari. Voir aussi la [règle zéro argent réel](../decisions/2026-12-17-zero-argent-reel.md), qui reste vraie pour le jeu lui-même.

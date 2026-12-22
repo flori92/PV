@@ -649,7 +649,7 @@ class _Ads extends ConsumerWidget {
   Future<void> _add(BuildContext context, WidgetRef ref) async {
     final f = {for (final k in const ['advertiser', 'title_fr', 'title_en', 'body_fr', 'body_en', 'link', 'max_views', 'countries', 'cities', 'teams', 'squads']) k: TextEditingController()};
     final sports = <String>{};
-    var placement = 'home', days = 7, weight = 1, clean = false;
+    var placement = 'home', days = 7, weight = 1, gambling = false, licensed = false;
     String? image;
     final ok = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c, set) => AlertDialog(title: const Text('Nouvelle publicité'), content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
       for (final (k, l, n) in const [('advertiser', 'Annonceur', 60), ('title_fr', 'Titre en français', 60), ('title_en', 'Titre en anglais', 60), ('body_fr', 'Texte en français (facultatif)', 120), ('body_en', 'Texte en anglais (facultatif)', 120), ('link', 'Adresse ouverte au toucher (https://…)', 500)])
@@ -657,7 +657,7 @@ class _Ads extends ConsumerWidget {
       TextField(controller: f['max_views'], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Nombre d’affichages au plus (facultatif)')),
       const SizedBox(height: 12),
       Align(alignment: Alignment.centerLeft, child: Text('Cible (facultatif : vide = tout le monde)', style: Theme.of(c).textTheme.titleSmall)),
-      TextField(controller: f['countries'], decoration: const InputDecoration(labelText: 'Pays', hintText: 'CM, CI, SN')),
+      TextField(controller: f['countries'], onChanged: (_) => set(() {}), decoration: const InputDecoration(labelText: 'Pays', hintText: 'CM, CI, SN')),
       TextField(controller: f['cities'], decoration: const InputDecoration(labelText: 'Villes', hintText: 'Douala, Yaoundé')),
       TextField(controller: f['teams'], decoration: const InputDecoration(labelText: 'Équipes (noms exacts)', hintText: 'Real Madrid, Coton Sport')),
       TextField(controller: f['squads'], decoration: const InputDecoration(labelText: 'Ligues (noms exacts)')),
@@ -675,14 +675,16 @@ class _Ads extends ConsumerWidget {
           if (url != null) set(() => image = url);
         }),
       ]),
-      CheckboxListTile(contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading, value: clean, onChanged: (v) => set(() => clean = v!), title: const Text('Cette publicité ne promeut ni pari, ni casino, ni jeu d’argent.')),
+      SwitchListTile(contentPadding: EdgeInsets.zero, value: gambling, onChanged: (v) => set(() => gambling = v), title: const Text('Paris ou jeux d’argent'),
+        subtitle: const Text('Affichée avec « 18+ · Jouer comporte des risques », jamais pendant une pause ni aux joueurs qui les masquent. Ciblez au moins un pays.')),
+      if (gambling) CheckboxListTile(contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading, value: licensed, onChanged: (v) => set(() => licensed = v!), title: const Text('L’annonceur est agréé dans chaque pays ciblé.')),
     ]))),
-      actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Retour')), FilledButton(onPressed: clean ? () => Navigator.pop(c, true) : null, child: const Text('Enregistrer'))])));
+      actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Retour')), FilledButton(onPressed: !gambling || licensed && f['countries']!.text.trim().isNotEmpty ? () => Navigator.pop(c, true) : null, child: const Text('Enregistrer'))])));
     if (ok != true || !context.mounted) return;
     final now = DateTime.now().toUtc();
     await guard(context, () => ref.send('admin_save_ad', {'p': {for (final e in f.entries) if (!const {'max_views', 'countries', 'cities', 'teams', 'squads'}.contains(e.key)) e.key: e.value.text.trim(),
       'target': {for (final k in const ['countries', 'cities', 'teams', 'squads']) k: [for (final x in f[k]!.text.split(',')) if (x.trim().isNotEmpty) x.trim()], 'sports': sports.toList()},
-      'max_views': int.tryParse(f['max_views']!.text.trim()), 'placement': placement, 'weight': weight, 'image': image, 'no_gambling': clean,
+      'max_views': int.tryParse(f['max_views']!.text.trim()), 'placement': placement, 'weight': weight, 'image': image, 'gambling': gambling, 'licensed': licensed,
       'starts_at': now.toIso8601String(), 'ends_at': now.add(Duration(days: days)).toIso8601String()}}));
   }
 
@@ -703,7 +705,7 @@ class _Ads extends ConsumerWidget {
         if (can(role, 'operator')) Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: () => _add(context, ref), icon: const Icon(Icons.add), label: const Text('Publicité'))),
         if (ads.isEmpty) const EmptyState(Icons.ads_click, 'Aucune publicité', 'Préparez une annonce à tout moment : elle reste invisible tant que l’interrupteur est éteint.'),
         for (final a in ads) Card(child: ListTile(
-          title: Text('${a['advertiser']} · ${a['title_fr']}'),
+          title: Text('${a['gambling'] == true ? '18+ · ' : ''}${a['advertiser']} · ${a['title_fr']}'),
           subtitle: Text('${[for (final k in const ['countries', 'cities', 'sports', 'team_names', 'squad_names']) ...(a[k] as List? ?? const [])].join(', ').replaceFirst(RegExp(r'^$'), 'Tout le monde')} · ${_placements[a['placement']]} · jusqu’au ${dateTime(localDate(a['ends_at'] as String))} · ${a['views']} affichage(s) · ${a['clicks']} clic(s)${a['active'] == true ? '' : ' · arrêtée'}'),
           trailing: a['active'] == true && can(role, 'operator') ? TextButton(onPressed: () => guard(context, () => ref.send('admin_stop_ad', {'p_id': a['id']})), child: const Text('Arrêter')) : null,
         )),

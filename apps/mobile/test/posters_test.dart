@@ -187,7 +187,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('• ta ville déclarée'), findsOneWidget);
     expect(find.text('• une équipe du match affiché'), findsOneWidget);
-    expect(t.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
+    expect(t.widgetList<SwitchListTile>(find.byType(SwitchListTile)).map((s) => s.value), [false, false]); // habitudes et masquage des paris : rien d'activé d'office
+    expect(find.text('Masquer les annonces de paris'), findsOneWidget);
   });
 
   test('Couverture hors ligne, noms des clubs et crédits', () {

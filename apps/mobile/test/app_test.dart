@@ -387,9 +387,11 @@ void main() {
     await settle(t);
     final reminder = find.text('Rappel avant les matchs favoris');
     await t.dragUntilVisible(reminder, find.byType(ListView).last, const Offset(0, -300));
+    await t.ensureVisible(reminder);
+    await settle(t);
     await t.tap(reminder);
     await settle(t);
-    expect(api.calls.any((call) => call.$1 == 'update_settings' && ((call.$2['p'] as Json)['notif'] as Json)['kickoff'] == false), isTrue);
+    expect(api.calls.any((call) => call.$1 == 'update_settings' && ((call.$2['p'] as Json)['notif'] as Json)['kickoff'] == false), isTrue, reason: api.calls.map((c) => c.$1).toList().reversed.take(6).join(', '));
   });
 
   testWidgets('inscription : mineur refusé, adulte crédité de 10 000 VC', (t) async {

@@ -321,13 +321,20 @@ class AdConsentTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final on = (ref.watch(readProvider(query('ad_consent'))).value?.data as Json?)?['personal'] == true;
-    return SwitchListTile(
+    final hide = (ref.watch(readProvider(query('ad_consent'))).value?.data as Json?)?['hide_gambling'] == true;
+    return Column(mainAxisSize: MainAxisSize.min, children: [SwitchListTile(
       contentPadding: EdgeInsets.zero,
       value: on,
       onChanged: (v) => guard(context, () => ref.send('set_ad_consent', {'p_personal': v})),
       title: Text(tr('Annonces selon mes habitudes', 'Ads based on my activity')),
       subtitle: Text(tr('Sports joués, équipes suivies et ligues, dans PredVibe seulement. Rien n’est transmis aux annonceurs.', 'Sports you play, teams you follow and your leagues, inside PredVibe only. Nothing is passed on to advertisers.')),
-    );
+    ), SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      value: hide,
+      onChanged: (v) => guard(context, () => ref.send('set_hide_gambling', {'p_hide': v})),
+      title: Text(tr('Masquer les annonces de paris', 'Hide betting ads')),
+      subtitle: Text(tr('Jamais affichées non plus pendant une pause.', 'Never shown during a break either.')),
+    )]);
   }
 }
 
@@ -382,7 +389,7 @@ class _AdSlotState extends ConsumerState<AdSlot> {
         },
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(padding: const EdgeInsets.fromLTRB(12, 2, 0, 0), child: Row(children: [
-            Expanded(child: Text('${tr('Publicité', 'Advertisement')} · ${a['advertiser']}', style: context.text.bodySmall)),
+            Expanded(child: Text('${tr('Publicité', 'Advertisement')} · ${a['advertiser']}${a['gambling'] == true ? tr(' · 18+ · Jouer comporte des risques', ' · 18+ · Gambling involves risks') : ''}', style: context.text.bodySmall)),
             IconButton(tooltip: tr('Pourquoi cette annonce ?', 'Why this ad?'), icon: const Icon(Icons.info_outline, size: 18), onPressed: () => whyThisAd(context, a)),
           ])),
           if (a['image'] is String) AspectRatio(aspectRatio: 2, child: CachedNetworkImage(imageUrl: a['image'] as String, fit: BoxFit.cover, errorWidget: (_, _, _) => const SizedBox())),
