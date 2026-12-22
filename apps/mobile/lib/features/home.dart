@@ -69,6 +69,13 @@ Future<void> installApp(BuildContext context) async {
   );
 }
 
+/// Dans l'app, le symbole seul ramène à l'accueil. Le nom complet reste sur l'écran d'entrée et la connexion.
+class HomeLogo extends StatelessWidget {
+  const HomeLogo({super.key});
+  @override
+  Widget build(BuildContext context) => IconButton(tooltip: tr('PredVibe, retour à l’accueil', 'PredVibe, back to home'), onPressed: () => context.go('/home'), icon: const Logo(wordmark: false, size: 28));
+}
+
 class AccountActions extends ConsumerWidget {
   const AccountActions({super.key});
   @override
@@ -88,7 +95,8 @@ class AccountActions extends ConsumerWidget {
             child: const Icon(Icons.notifications_outlined),
           ),
         ),
-        if (install.installable) IconButton(tooltip: tr('Installer l’app sur l’écran d’accueil', 'Install the app on your home screen'), icon: const Icon(Icons.install_mobile), onPressed: () => installApp(context)),
+        // Sur téléphone, l'installation est dans les raccourcis de l'accueil : l'en-tête garde la place du solde.
+        if (install.installable && MediaQuery.sizeOf(context).width >= 1000) IconButton(tooltip: tr('Installer l’app sur l’écran d’accueil', 'Install the app on your home screen'), icon: const Icon(Icons.install_mobile), onPressed: () => installApp(context)),
         IconButton(tooltip: tr('Profil', 'Profile'), icon: const Icon(Icons.account_circle_outlined), onPressed: () => context.go('/profile')),
       ],
     );
@@ -230,15 +238,13 @@ class _HomePageState extends ConsumerState<HomePage> {
             padding: const EdgeInsets.only(left: 12, right: 4, top: 4),
             child: Row(
               children: [
+                const HomeLogo(),
+                const SizedBox(width: 4),
                 const Expanded(
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: FittedBox(fit: BoxFit.scaleDown, child: Logo(size: 26)),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: WalletChip()),
                   ),
-                ),
-                const Flexible(
-                  flex: 1,
-                  child: FittedBox(fit: BoxFit.scaleDown, child: WalletChip()),
                 ),
                 IconButton(tooltip: search, onPressed: () => context.go('/matches?search=1'), icon: const Icon(Icons.search)),
                 const AccountActions(),

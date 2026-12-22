@@ -1,10 +1,12 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/install.dart' as install;
 import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
+import 'home.dart' show installApp;
 
 typedef _Entry = (IconData icon, String name, String help, String path);
 
@@ -15,6 +17,11 @@ class DiscoverStrip extends StatelessWidget {
   Widget build(BuildContext context) => SingleChildScrollView(
     scrollDirection: Axis.horizontal,
     child: Row(children: [
+      if (install.installable && MediaQuery.sizeOf(context).width < 1000)
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ActionChip(avatar: Icon(Icons.install_mobile, size: 18, color: context.pv.accent), label: Text(tr('Installer l’app', 'Install the app')), onPressed: () => installApp(context)),
+        ),
       for (final (icon, label, path) in [
         (Icons.explore_outlined, tr('Tout découvrir', 'Discover all'), '/discover'),
         (Icons.ondemand_video, tr('Vidéos', 'Videos'), '/videos'),

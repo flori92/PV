@@ -92,3 +92,6 @@ Cache de l'app, WebAssembly, écran de démarrage, données connues affichées d
 
 ## [2026-12-22] livraison | VibeQuiz en échelle, avec minuteur et jokers
 Quinze questions vers 1 000 000 de points, paliers, une partie par jour, temps tenu par le serveur. Voir [modes-de-jeu](sujets/modes-de-jeu.md).
+
+## [2026-12-22] livraison | En-tête allégé
+Dans l’app, symbole seul (`HomeLogo`), qui ramène à l’accueil ; nom complet gardé sur l’entrée et la connexion. Sur téléphone, « Installer l’app » passe dans les raccourcis de l’accueil pour laisser le solde lisible. Ne pas resserrer les icônes sous 48 px (test AC11).

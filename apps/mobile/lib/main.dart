@@ -285,8 +285,8 @@ class _ShellState extends ConsumerState<Shell> {
                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
                   child: Row(
                     children: [
-                      const Logo(size: 28),
-                      const SizedBox(width: 22),
+                      const HomeLogo(),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
@@ -304,7 +304,7 @@ class _ShellState extends ConsumerState<Shell> {
                         ),
                       ),
                       IconButton(tooltip: tr('Découvrir', 'Discover'), onPressed: () => context.push('/discover'), icon: const Icon(Icons.explore_outlined)),
-                      IconButton(tooltip: tr('Calendrier', 'Calendar'), onPressed: () => context.go('/matches'), icon: const Icon(Icons.sports_soccer_outlined)),
+                      IconButton(tooltip: tr('Calendrier', 'Calendar'), onPressed: () => context.go('/matches'), icon: const Icon(Icons.calendar_month_outlined)),
                       const WalletChip(),
                       const AccountActions(),
                     ],

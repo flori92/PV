@@ -188,6 +188,21 @@ void main() {
     expect(find.text('10000'), findsNothing);
   });
 
+  for (final width in [320.0, 390.0, 1280.0]) {
+    testWidgets('en-tête à ${width.toInt()} px : symbole seul, il ramène à l’accueil', (t) async {
+      await boot(t, size: Size(width, 844));
+      final logo = find.byTooltip('PredVibe, retour à l’accueil');
+      expect(logo, findsOneWidget);
+      expect(t.takeException(), isNull);
+      // À 390 px, « 10 000 VC » s'affiche sans être réduit.
+      final wallet = find.byType(WalletChip).first;
+      if (width == 390) expect(t.getRect(wallet).height, closeTo(t.getSize(wallet).height, .5));
+      await t.tap(logo);
+      await settle(t);
+      expect(logo, findsOneWidget);
+    });
+  }
+
   testWidgets('VibeQuiz : échelle, joker, bonne réponse, puis départ avec les points', (t) async {
     final api = await boot(t);
     Future<void> tap(String text) async {
