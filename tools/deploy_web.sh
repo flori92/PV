@@ -46,8 +46,8 @@ rm "$OUT/admin/pv-worker.js"
 cp -r apps/site "$OUT/site"
 grep -rl '%APP_URL%' "$OUT/site" | xargs sed -i "s#%APP_URL%#$APP_URL#g"
 
-# Le domaine impose sinon quatre heures de cache navigateur aux scripts : une mise à jour restait invisible.
-printf '%s%s\n/*.js\n  Cache-Control: no-cache\n/stades/*\n  Cache-Control: public, max-age=2592000\n' "$HEADERS" "$FLUTTER_CSP" > "$OUT/app/_headers"
+# « private » : sinon le domaine impose quatre heures de cache navigateur aux scripts, même avec « no-cache » seul.
+printf '%s%s\n/*.js\n  Cache-Control: private, no-cache\n/stades/*\n  Cache-Control: public, max-age=2592000\n' "$HEADERS" "$FLUTTER_CSP" > "$OUT/app/_headers"
 printf "%s; default-src 'self'; script-src 'none'; frame-src 'none'; connect-src 'none'\n" "$HEADERS" > "$OUT/site/_headers"
 printf '%s%s\n  X-Robots-Tag: noindex, nofollow\n' "$HEADERS" "$FLUTTER_CSP" > "$OUT/admin/_headers"
 printf 'User-agent: *\nDisallow: /\n' > "$OUT/admin/robots.txt"
