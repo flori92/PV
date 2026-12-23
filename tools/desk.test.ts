@@ -86,6 +86,11 @@ test("Wikimedia : reprise après un refus 429, abandon sur une autre erreur", as
   assert.deepEqual(waits, [2500, 3000, 2500]);
   await assert.rejects(get("b"), /wiki_404/);
 });
+test("brèves : le même duel raconté par deux médias ne paraît qu'une fois", async () => {
+  const duel = [{ ...short[0], title: "Alpha affronte Beta", subject: "Alpha" }, { ...short[1], title: "Beta face à Alpha", subject: "Beta" }];
+  const base = replies(), e = await compose(morning, now, rows, async (system) => system.includes("12 brèves") ? { items: structuredClone(duel) } : base(system));
+  assert.deepEqual(e.briefs.map((x) => x.title), [duel[0].title]);
+});
 test("stade : le club doit être le bon, l'ancien stade est écarté", async () => {
   const claim = (value: unknown, end = false) => ({ rank: "normal", mainsnak: { datavalue: { value } }, ...(end ? { qualifiers: { P582: [] } } : {}) });
   const get = async (url: string) => url.includes("wikipedia") ? { query: { pages: [{ title: "Udinese Calcio", extract: "Udinese Calcio is an Italian football club.", pageprops: { wikibase_item: "Q1" } }] } }

@@ -129,7 +129,7 @@ const REPAIR = COMMON + `Les textes de "texts" ont été refusés. "copied_text"
 Réponds en JSON strict : {"items":[…]}, dans le même ordre.`;
 const CHECK = GUARD + `Tu es vérificateur, sévère. Pour chaque texte de "texts", compare chaque phrase avec les dépêches de "facts" citées dans ses refs. Signale chaque phrase qui contient un fait, un nom, un score, une date, une relation ou une interprétation absents ou contredits, un contresens de traduction, ou du remplissage sans fait. Signale aussi un titre inexact, un sport mal classé, un pari ou un texte qui n'est pas en français. Une reformulation fidèle est acceptée.
 "sentence" : la phrase fautive recopiée à l'identique. Réponds en JSON strict : {"issues":[{"id":0,"sentence":"","reason":"court"}]}, liste vide si tout est exact.`;
-const PROOF = GUARD + `Tu es correcteur dans un grand quotidien sportif français. Corrige chaque texte de "texts" : orthographe, accords, conjugaison, prépositions, anglicismes et calques (« rebondir un tir », « mise hors jeu » pour une blessure), mots impropres ou maladroits (« sacrifie » pour « bat », « l'intéressement »), phrases creuses. Le titre doit sonner comme un vrai titre de presse, sans point final, 90 caractères au plus. Garde tous les faits, noms et nombres ; n'ajoute aucune information ; ne raccourcis pas les articles et garde leurs paragraphes.
+const PROOF = GUARD + `Tu es correcteur dans un grand quotidien sportif français. Corrige chaque texte de "texts" : orthographe, accords, conjugaison, prépositions, anglicismes et calques (« rebondir un tir », « mise hors jeu » pour une blessure), mots impropres ou maladroits (« sacrifie » pour « bat », « l'intéressement », « cruiserweight » pour « lourds-légers »), phrases creuses. Le titre doit sonner comme un vrai titre de presse, sans point final, 90 caractères au plus. Garde tous les faits, noms et nombres ; n'ajoute aucune information ; ne raccourcis pas les articles et garde leurs paragraphes.
 "sport" : la discipline réellement pratiquée par le sujet, parmi ${disciplines.join(", ")} (un cycliste : Cyclisme, un pilote : Sports mécaniques).
 Réponds en JSON strict : {"items":[…]}, tous les textes, avec les mêmes champs et le même id.`;
 const FRONT = GUARD + `Tu composes la une d'un quotidien sportif lu au Cameroun et en Afrique francophone. Classe les articles de "texts" du plus au moins fort pour le grand public : titres, grandes affiches, grandes vedettes, exploits et décisions majeures d'abord ; contrats de jeunes joueurs, retraites et recrues peu connues à la fin. Réponds en JSON strict : {"order":[ids]}.`;
@@ -210,7 +210,13 @@ export async function compose(s: Slot, now: Date, rows: Source[], ask: Ask, rece
     articles = articles.toSorted((a, b) => rank(a) - rank(b));
   } catch { /* l'ordre du rédacteur reste valable */ }
   const covered = new Set(articles.map((x) => fold(String(x.subject ?? ""))).filter(Boolean));
-  breves = breves.filter((x) => !covered.has(fold(String(x.subject ?? ""))));
+  // Un même sujet ne paraît qu'une fois, même vu par deux médias : « Doumbé affronte Paul », puis « Paul face à Doumbé ».
+  breves = breves.filter((x) => {
+    const name = fold(String(x.subject ?? "")), title = " " + fold(x.title) + " ";
+    if (covered.has(name) || [...covered].some((c) => title.includes(" " + c + " "))) return false;
+    if (name) covered.add(name);
+    return true;
+  });
   const finish = <T extends Item>({ refs, subject, club, ...x }: T) => {
     const cited = fold(refs.map((i) => sources[i].title + " " + sources[i].snippet).join(" "));
     // Une photo ne part que d'un nom réellement cité par la presse.
