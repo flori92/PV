@@ -15,7 +15,7 @@ Tenu à jour par l'agent (compétence `methode-projet`). Lire d'abord cette page
 - [sujets/photos-cartes.md](sujets/photos-cartes.md) : photos et vidéos automatiques, robot `media`, licences, envoi au back-office
 - [sujets/videos-et-emissions.md](sujets/videos-et-emissions.md) : lecteur intégré, erreur 153, émissions YouTube et TikTok sur l'accueil
 - [sujets/publicite.md](sujets/publicite.md) : régie prête mais éteinte, règles, ce qu'il faut faire avant d'allumer
-- [sujets/journal-agendas.md](sujets/journal-agendas.md) : journal IA et agendas des 17 disciplines, fusionnés mais inactifs
+- [sujets/journal-agendas.md](sujets/journal-agendas.md) : journal IA en service (deux éditions par jour) et agendas des 17 disciplines
 - [sujets/securite.md](sujets/securite.md) : bilan Supabase, fonctions, en-têtes web ; ce qui reste
 - [sujets/livraison-android.md](sujets/livraison-android.md) : clé de publication, APK/AAB, Google Play reporté
 

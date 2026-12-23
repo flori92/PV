@@ -6,12 +6,13 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/l10n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
+import '../core/widgets.dart';
+import 'press.dart';
 
 const _feeds = {
   'tennis': ['tennis'],
@@ -25,24 +26,44 @@ const _feeds = {
   'esports': ['esports'],
 };
 
+Future<Json> _desk(Json body) async =>
+  (await Supabase.instance.client.functions.invoke('vibe-desk', body: body).timeout(const Duration(seconds: 15))).data as Json;
+
 bool openAgenda(BuildContext context, String? code) {
   if (!calendarOnlySports.contains(code)) return false;
   context.push('/agenda/$code');
   return true;
 }
 
-class JournalTile extends StatelessWidget {
+/// Accueil : la une du jour. En panne ou avant la première édition, une simple entrée vers le journal.
+class JournalTile extends StatefulWidget {
   const JournalTile({super.key});
   @override
-  Widget build(BuildContext context) => Card(
-    child: ListTile(
-      leading: Icon(Icons.newspaper_outlined, color: context.pv.accent),
-      title: Text(tr('Le journal de PredVibe AI', 'PredVibe AI news')),
-      subtitle: Text(tr('Le monde en 24h  ·  Le débrief du soir', 'Morning and evening editions in French')),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => context.push('/journal'),
-    ),
-  );
+  State<JournalTile> createState() => _JournalTileState();
+}
+
+class _JournalTileState extends State<JournalTile> {
+  late final Future<Json> _data = _desk({'action': 'list'});
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Json>(future: _data, builder: (context, snap) {
+    final latest = snap.data?['latest'] as Json?, lead = (latest?['stories'] as List?)?.first as Json?;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: InkWell(
+        onTap: () => context.push('/journal'),
+        child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
+          if (lead == null) Icon(Icons.newspaper_outlined, color: context.pv.accent) else SizedBox(width: 108, child: PressImage(lead, ratio: 4 / 3)),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(latest == null ? tr('Le journal PredVibe', 'PredVibe news') : '${tr('Le journal', 'News')} · ${editionName(latest['slug'] as String)}', style: context.text.labelSmall!.copyWith(color: context.pv.accent)),
+            const SizedBox(height: 4),
+            Text(lead?['title'] as String? ?? tr('Articles et brèves, matin et soir', 'Morning and evening editions in French'), maxLines: 3, overflow: TextOverflow.ellipsis, style: context.text.titleMedium),
+          ])),
+          const Icon(Icons.chevron_right),
+        ])),
+      ),
+    );
+  });
 }
 
 class AgendaLink extends StatelessWidget {
@@ -58,8 +79,9 @@ class AgendaLink extends StatelessWidget {
 }
 
 class DeskPage extends StatefulWidget {
-  const DeskPage({super.key, this.slug, this.sport});
+  const DeskPage({super.key, this.slug, this.story, this.sport});
   final String? slug;
+  final int? story;
   final String? sport;
   @override
   State<DeskPage> createState() => _DeskPageState();
@@ -97,11 +119,7 @@ class _DeskPageState extends State<DeskPage> {
 
   Future<Json> _load() async {
     if (isDemo || (widget.sport != null && _feed == null)) return {};
-    final result = await Supabase.instance.client.functions.invoke('vibe-desk', body:
-      _feed != null ? {'action': 'sport', 'feed': _feed} :
-      widget.slug == null ? {'action': 'list'} : {'action': 'article', 'slug': widget.slug},
-    ).timeout(const Duration(seconds: 15));
-    return result.data as Json;
+    return _desk(_feed != null ? {'action': 'sport', 'feed': _feed} : widget.slug == null ? {'action': 'list'} : {'action': 'article', 'slug': widget.slug});
   }
 
   void _refresh() => setState(() => _data = _load());
@@ -109,7 +127,7 @@ class _DeskPageState extends State<DeskPage> {
   String get _url {
     const site = String.fromEnvironment('PV_APP_URL', defaultValue: 'https://app.predvibe.app');
     final base = kIsWeb ? Uri.base.origin : site;
-    return '$base/#/journal/${Uri.encodeComponent(widget.slug!)}';
+    return '$base/#/journal/${[?widget.slug, ?widget.story].join('/')}';
   }
 
   Future<void> _copy() async {
@@ -129,69 +147,11 @@ class _DeskPageState extends State<DeskPage> {
     }
   }
 
-  Future<void> _open(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return;
-    try {
-      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
-    } on Exception {
-      // Give the reader an alternative if no external browser is available.
-    }
-    await Clipboard.setData(ClipboardData(text: url));
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Adresse de la source copiée', 'Source URL copied'))));
-  }
-
-  List<Widget> _archive(Json data) {
-    final ids = (data['editions'] as List? ?? []).cast<String>();
-    return [
-      Text(tr('La presse sportive en moins de 5 minutes', 'Sports headlines in under 5 minutes'), style: context.text.headlineSmall),
-      const SizedBox(height: 8),
-      Text(tr('Deux rendez-vous en français à 7 h et 18 h, heure de Douala.', 'French editions at 07:00 and 18:00 Douala time.')),
-      const SizedBox(height: 18),
-      if (ids.isEmpty) Text(tr('Aucune édition publiée pour le moment.', 'No published editions yet.')),
-      for (final id in ids)
-        Card(child: ListTile(
-          leading: Icon(id.endsWith('matin') ? Icons.wb_sunny_outlined : Icons.dark_mode_outlined, color: context.pv.accent),
-          title: Text(id.endsWith('matin') ? 'Le monde en 24h' : 'Le débrief du soir'),
-          subtitle: Text(id.substring(0, 10).split('-').reversed.join('/')),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.push('/journal/$id'),
-        )),
-    ];
-  }
-
-  List<Widget> _article(Json data) {
-    final title = data['title'] as String;
-    return [
-      Text('PREDVIBE AI   /   FR', style: context.text.labelLarge!.copyWith(color: context.pv.accent)),
-      const SizedBox(height: 12),
-      Text(title, style: context.text.headlineMedium),
-      const SizedBox(height: 8),
-      Text('${dateTime(localDate(data['publishedAt']))}   ·   ${data['minutes']} min'),
-      Wrap(spacing: 12, children: [
-        TextButton.icon(onPressed: () => _share(title), icon: const Icon(Icons.share_outlined), label: Text(tr('Partager', 'Share'))),
-        TextButton.icon(onPressed: _copy, icon: const Icon(Icons.link), label: Text(tr('Copier le lien', 'Copy link'))),
-      ]),
-      Text(tr('Synthèse générée par IA. Consulte les sources pour les détails et les mises à jour.',
-          'AI-generated summary. Check the original sources for details and updates.'), style: context.text.bodySmall),
-      for (final story in (data['stories'] as List).cast<Json>()) ...[
-        const Divider(height: 36),
-        Text(story['sport'] as String, style: context.text.labelLarge!.copyWith(color: context.pv.accent)),
-        const SizedBox(height: 6),
-        Text(story['title'] as String, style: context.text.titleLarge),
-        const SizedBox(height: 10),
-        SelectableText(story['body'] as String, style: context.text.bodyLarge!.copyWith(height: 1.55)),
-        Wrap(children: [
-          for (final source in (story['sources'] as List).cast<Json>())
-            TextButton.icon(
-              icon: const Icon(Icons.open_in_new, size: 15),
-              onPressed: () => _open(source['url'] as String),
-              label: Text([source['publisher'], (source['date'] as String).split('T').first].join(' · ')),
-            ),
-        ]),
-      ],
-      OutlinedButton(onPressed: () => context.go('/journal'), child: Text(tr('Toutes les éditions', 'All editions'))),
-    ];
+  List<Widget> _journal(Json data) {
+    final ids = (data['editions'] as List? ?? []).cast<String>(), edition = widget.slug == null ? data['latest'] as Json? : data, story = widget.story;
+    if (edition == null || edition['stories'] == null) return [EmptyState(Icons.newspaper_outlined, tr('Première édition en préparation', 'First edition coming'), tr('Le journal paraît à 7 h et à 18 h, heure de Douala.', 'Published in French at 07:00 and 18:00 Douala time.'))];
+    if (story != null && story >= 0 && story < (edition['stories'] as List).length) return [StoryPage(edition, story, onShare: _share)];
+    return [FrontPage(edition, others: ids.skip(1).toList())];
   }
 
   String _feedName(String f) => switch (f) {
@@ -252,7 +212,7 @@ class _DeskPageState extends State<DeskPage> {
           context.go(widget.slug != null ? '/journal' : '/home');
         }
       }),
-      title: Text(sportNames()[widget.sport] ?? 'PredVibe AI'),
+      title: Text(sportNames()[widget.sport] ?? tr('Le journal', 'News')),
       actions: [IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh), tooltip: tr('Actualiser', 'Refresh'))],
     ),
     body: SafeArea(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720),
@@ -265,8 +225,7 @@ class _DeskPageState extends State<DeskPage> {
         return ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 48), children: [
           if (isDemo) Text(tr('Mode démo · les flux externes sont désactivés.', 'Demo mode · external feeds are off.')),
           if (_feed != null) ..._agenda(data)
-          else if (widget.slug == null) ..._archive(data)
-          else if (data.isNotEmpty) ..._article(data),
+          else ..._journal(data),
         ]);
       }),
     ))),

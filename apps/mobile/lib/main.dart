@@ -107,6 +107,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/onboarding', builder: (_, _) => const OnboardingPage()),
       GoRoute(path: '/legal/:doc', builder: (_, s) => LegalPage(s.pathParameters['doc']!)),
       GoRoute(path: '/journal', builder: (_, _) => const DeskPage()),
+      GoRoute(path: '/journal/:slug/:story', builder: (_, s) => DeskPage(key: ValueKey(s.uri.path), slug: s.pathParameters['slug'], story: int.tryParse(s.pathParameters['story']!))),
       GoRoute(path: '/journal/:slug', builder: (_, s) => DeskPage(key: ValueKey(s.uri.path), slug: s.pathParameters['slug'])),
       GoRoute(path: '/agenda/:sport', builder: (_, s) => DeskPage(key: ValueKey(s.uri.path), sport: s.pathParameters['sport'])),
       StatefulShellRoute.indexedStack(

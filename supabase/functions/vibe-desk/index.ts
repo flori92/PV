@@ -1,8 +1,10 @@
 import { calendarLeagues, type Calendar, schedule } from "./agenda.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
-import { type Article, compose, publish, validSlug } from "./engine.ts";
+import { compose, type Edition, feeds as press, parseFeed, parseReply, type Photo, publish, type Score, validSlug } from "./engine.ts";
+import { portrait } from "./photos.ts";
 import { collect, due, feeds, leagues } from "./sports.ts";
 
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 const env = (name: string) => Deno.env.get(name) ?? "";
 const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -91,11 +93,59 @@ async function readCalendar(feed: Calendar){
   return data;
 }
 
-async function newsroom(now: Date) {
-  const search = env("PERPLEXITY_API_KEY"), model = env("GEMINI_API_KEY");
-  if (!search || !model || env("PV_NEWS") !== "on") return "off";
+const agent = { "User-Agent": "PredVibe/1.0 (revue de presse, deux lectures par jour)" };
+const get = async (url: string) => {
+  const r = await fetch(url, { headers: agent, signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw Error("wiki_" + r.status);
+  return r.json();
+};
+/** Un média en panne ne bloque pas les autres. */
+const dispatches = async () => (await Promise.all(press.map(async ([publisher, url]) => {
   try {
-    return await publish(now, { read: read<Article>, write }, (s, morning) => compose(s, now, search, model, morning));
+    const r = await fetch(url, { headers: agent, signal: AbortSignal.timeout(12000) });
+    if (r.ok) return parseFeed((await r.text()).slice(0, 600_000), publisher);
+  } catch { /* média suivant */ }
+  console.error("vibe-desk press feed failed", publisher);
+  return [];
+}))).flat();
+async function ask(system: string, data: unknown, maxTokens: number) {
+  const r = await fetch(env("PV_AI_URL"), { method: "POST", headers: { Authorization: "Bearer " + env("PV_AI_KEY"), "Content-Type": "application/json" },
+    body: JSON.stringify({ system, data, maxTokens }), signal: AbortSignal.timeout(120000), redirect: "error" });
+  if (!r.ok) throw Error("ai_" + r.status);
+  return parseReply(await r.text());
+}
+async function photo(name: string, sport: string): Promise<Photo | null> {
+  if (!name) return null;
+  try {
+    const known = await db.rpc("worker_desk_photo", { p_name: name });
+    if (known.data) return known.data as Photo;
+    const s = await portrait(get, name, sport);
+    if (!s) return null;
+    // Copie chez nous : ni lien fragile, ni adresse des lecteurs transmise à un tiers.
+    const r = await fetch(s.thumb, { headers: agent, signal: AbortSignal.timeout(15000) });
+    const type = r.headers.get("content-type")?.split(";")[0] ?? "", bytes = await r.arrayBuffer();
+    if (!r.ok || !["image/jpeg", "image/png", "image/webp"].includes(type) || bytes.byteLength > 2_000_000) return null;
+    const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s.page)))].slice(0, 10).map((b) => b.toString(16).padStart(2, "0")).join("");
+    const path = `journal/${hash}.${type.slice(6).replace("jpeg", "jpg")}`, banners = db.storage.from("banners");
+    const { error } = await banners.upload(path, bytes, { contentType: type, cacheControl: "31536000", upsert: true });
+    return error ? null : { url: banners.getPublicUrl(path).data.publicUrl, caption: s.caption, credit: s.credit, page: s.page };
+  } catch { return null; } // Sans photo, l'app affiche l'affiche du sport.
+}
+async function illustrate(e: Edition) {
+  const used = new Set<string>();
+  for (const x of [...e.stories, ...e.briefs]) { // l'un après l'autre : Wikimedia limite les appels groupés
+    const p = await photo(x.subject, x.sport);
+    if (p && !used.has(p.url)) { x.photo = p; used.add(p.url); }
+  }
+  const scores = await db.rpc("worker_desk_scores");
+  if (!scores.error) e.scores = scores.data as Score[];
+  return e;
+}
+
+async function newsroom(now: Date) {
+  if (!env("PV_AI_URL") || !env("PV_AI_KEY") || env("PV_NEWS") !== "on") return "off";
+  try {
+    return await publish(now, { read: read<Edition>, write }, async (s, recent) => illustrate(await compose(s, now, await dispatches(), ask, recent, (m) => console.log("vibe-desk refus", m))));
   } catch (e) {
     const reason = e instanceof Error && /^[a-z_0-9]{1,32}$/.test(e.message) ? e.message : "unavailable";
     console.error("vibe-desk publication stopped", reason);
@@ -110,10 +160,12 @@ Deno.serve(async req => {
     if (args?.action === "list") {
       const { data, error } = await storage.list("published", { limit: 28, sortBy: { column: "name", order: "desc" } });
       if (error) throw error;
-      return json({ editions: data.map(x => x.name.replace(/\.json$/, "")).filter(x => validSlug.test(x)) });
+      // « 2026-12-23-soir » suit « -matin » dans l'ordre alphabétique inverse aussi : s > m.
+      const editions = data.map(x => x.name.replace(/\.json$/, "")).filter(x => validSlug.test(x));
+      return json({ editions, latest: editions.length ? await read<Edition>("published/" + editions[0]) : null });
     }
     if (args?.action === "article" && typeof args.slug === "string" && validSlug.test(args.slug)) {
-      const article = await read<Article>("published/" + args.slug);
+      const article = await read<Edition>("published/" + args.slug);
       return article ? json(article) : json({}, 404);
     }
     if (args?.action === "sport" && feeds.includes(args.feed)) {
@@ -140,12 +192,13 @@ Deno.serve(async req => {
     }
     const now = new Date();
     if(args.action==="calendars")return json({calendars:await refreshCalendars(now)});
-    const [news, results, calendars] = await Promise.all([
-      newsroom(now),
+    // Une édition demande deux minutes, plus que l'attente de pg_net : elle continue après la réponse.
+    EdgeRuntime.waitUntil(newsroom(now).then((news) => console.log("vibe-desk journal", news)));
+    const [results, calendars] = await Promise.all([
       Promise.all(feeds.filter(f=>enabled(f)&&!["mma","formula1"].includes(f)).map(async f => [f, await refresh(f, now)])),
       refreshCalendars(now),
     ]);
-    return json({ news, calendars, sports: Object.fromEntries(results) });
+    return json({ calendars, sports: Object.fromEntries(results) });
   } catch {
     return json({ error: "desk_unavailable" }, 503);
   }

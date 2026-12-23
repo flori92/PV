@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compose, disciplines, publish, shortlist, slot, validate, validSlug, type Article } from "../supabase/functions/vibe-desk/engine.ts";
+import { strike, compose, disciplines, feeds, parseFeed, publish, refusal, shortlist, slot, unsupported, validSlug, type Edition } from "../supabase/functions/vibe-desk/engine.ts";
+import { sameSubject } from "../supabase/functions/vibe-desk/photos.ts";
 import { collect, due, normalize, leagues } from "../supabase/functions/vibe-desk/sports.ts";
 import { runLive } from "../supabase/functions/sync/live.ts";
 import { readFileSync } from "node:fs";
@@ -8,16 +9,18 @@ import { readFileSync } from "node:fs";
 const now = new Date("2026-12-19T06:00:00Z");
 const morning = slot(now)!;
 const evening = new Date("2026-12-19T17:00:00Z");
-const articles = ["bbc.com", "espn.com", "lemonde.fr"].map((host,i) => ({
-  title: "Test " + i, url: "https://www." + host + "/sport/news-" + i + "?utm=foo",
-  date: "2026-12-19T01:00:00Z",
-  snippet: "Synthetic evidence for deterministic tests only. A victory at the end of the final match was reported after an intense but fair competition.",
+const hosts = feeds.map(([p]) => p);
+const rows = Array.from({ length: 12 }, (_, i) => ({
+  title: "Test " + i, url: "https://www." + hosts[i % hosts.length] + "/sport/news-" + i + "?utm=foo", publisher: hosts[i % hosts.length],
+  date: "Sat, 19 Dec 2026 01:00:00 GMT",
+  snippet: "Synthetic evidence for deterministic tests only. Fictional club " + i + " won at the end of the final match after an intense but fair competition.",
 }));
-const sources = shortlist(articles, now);
-const stories = ["Football", "Tennis", "Boxe"].map((sport,i) => ({
-  sport, title: "Actualité " + sport, refs: [i],
-  body: "Pour cette rencontre fictive, les spectateurs ont attendu les dernières minutes avant de connaître le résultat. Cette épreuve de test sert uniquement à contrôler la longueur de la revue de presse et la validation de chaque lien publié.",
-}));
+const sources = shortlist(rows, now);
+const text = "Pour cette rencontre fictive, les spectateurs ont attendu les dernières minutes avant de connaître le résultat. Cette épreuve sert uniquement à contrôler la longueur de la revue de presse. ";
+const item = (sport: string, i: number, n = 3) => ({ sport, title: "Actualité " + i, chapo: "Un résumé court de la rencontre fictive.", subject: "Fictional club " + i, refs: [i], body: text.repeat(n).trim() });
+const long = ["Football", "Tennis", "Boxe", "Football"].map((s, i) => item(s, i)), short = ["Rugby", "Golf"].map((s, i) => ({ ...item(s, i + 4, 1), chapo: undefined }));
+const replies = (rejected: object[] = [], first: object[] = long, checked: object = { issues: rejected }) => async (system: string) => structuredClone(
+  system.includes("Tu es vérificateur") ? checked : system.includes("ont été refusés") ? { items: [long[3]] } : system.includes("Tu composes la une") ? { order: [1, 0] } : system.includes("12 brèves") ? { items: short } : { items: first });
 
 test("17 sports, les deux créneaux de Douala et aucun chemin arbitraire", () => {
   assert.equal(new Set(disciplines).size,17);
@@ -29,54 +32,70 @@ test("17 sports, les deux créneaux de Douala et aucun chemin arbitraire", () =>
   assert.equal(morning.slug,"2026-12-19-matin");
   assert.equal(slot(evening)?.slug,"2026-12-19-soir");
   assert.equal(slot(new Date(+now-1)),null);
-  assert.equal(slot(new Date(+now+3600000)),null);
+  assert.equal(slot(new Date(+now+3600000))?.attempt,2);
+  assert.equal(slot(new Date(+now+5*3600000)),null);
+  assert.deepEqual(slot(evening)?.previous,["2026-12-19-matin","2026-12-18-soir"]);
   assert.ok(!validSlug.test("../attempts/2026-12-19-matin"));
 });
-test("sources datées, récentes, uniques, autorisées, sans tracking ni reprise du matin", () => {
-  const x = articles[0];
-  assert.deepEqual(shortlist([...articles, x, {...x,title:"bis"}, {...x,url:"https://bbc.com.evil.example/news",title:"faux"},
-    {...x,url:"https://bbc.com/x",date:"2026-12-18T05:59Z",title:"ancien"},
-    {...x,url:"https://bbc.com/y",date:"2026-12-20",title:"futur"}],now,[sources[0].url]),sources.slice(1));
-  assert.equal(sources[0].url,"https://www.bbc.com/sport/news-0");
+test("sources datées, récentes, uniques, du bon domaine, sans tracking ni reprise", () => {
+  const x = rows[0];
+  assert.deepEqual(shortlist([...rows, x, {...x,title:"bis"}, {...x,url:"https://rfi.fr.evil.example/news",title:"faux"},
+    {...x,url:"https://rfi.fr/x",date:"Thu, 17 Dec 2026 17:00:00 GMT",title:"ancien"}, {...x,url:"https://rfi.fr/y",date:"Sun, 20 Dec 2026 00:00:00 GMT",title:"futur"},
+    {...x,url:"https://rfi.fr/z",title:"Best betting odds"}],now,[sources[0].url]),sources.slice(1));
+  assert.ok(!sources[0].url.includes("utm"));
 });
-test("texte court et sourcé, aucune copie des extraits ou des données de travail", () => {
-  const edition = validate(morning,now,stories,sources);
-  assert.ok(edition.minutes<=4);
-  assert.ok(!JSON.stringify(edition).includes("snippet"));
-  for (const change of [{sport:"Darts"},{refs:[-1]},{title:"Score 98-92"},{title:"<script>"},
-    {body:stories[0].body+" "+sources[0].snippet}]) {
-    assert.throws(()=>validate(morning,now,[{...stories[0],...change},...stories.slice(1)],sources));
-  }
-  assert.throws(()=>validate(morning,now,stories.map(x=>({...x,refs:[0]})),sources),/diversity/);
-  assert.throws(()=>validate(morning,now,stories.map(x=>({...x,body:"test ".repeat(201)})),sources),/too_long/);
+test("flux RSS : CDATA, HTML échappé et accents", () => {
+  const [r] = parseFeed("<rss><item><title><![CDATA[L&#39;OM gagne]]></title><link>https://rfi.fr/a</link><description>&lt;p&gt;R&eacute;sum&eacute; &amp;amp; suite&lt;/p&gt;</description><pubDate>Sat, 19 Dec 2026 01:00:00 GMT</pubDate></item></rss>", "rfi.fr");
+  assert.equal(r.title, "L'OM gagne");
+  assert.equal(r.snippet, "Résumé & suite");
 });
-test("recherche, rédaction puis contrôle indépendant obligatoire", async t => {
-  const responses = [{results:articles},{stories},{approved:false}];
-  t.mock.method(globalThis,"fetch",async () => {
-    const next = responses.shift();
-    return Response.json(next && "results" in next ? next :
-      {candidates:[{finishReason:"STOP",content:{parts:[{text:JSON.stringify(next)}]}}]});
-  });
-  await assert.rejects(compose(morning,now,"demo","demo"),/review_failed/);
-  assert.equal(responses.length,0);
+test("texte refusé : sport inconnu, source inventée, chiffre absent, balise, pari, copie", () => {
+  assert.equal(refusal(long[0], sources, [55, 210]), null);
+  for (const [change, why] of [[{sport:"Darts"},"sport"],[{refs:[-1]},"refs"],[{refs:[99]},"refs"],[{title:"Score 98-92"},"unsupported_number"],[{title:"<script>"},"plain_text"],
+    [{chapo:"Les cotes du bookmaker"},"betting"],[{body:"Trop court."},"length"],[{body:long[0].body+" "+sources[0].snippet},"copied_text"]] as const)
+    assert.equal(refusal({...long[0],...change} as typeof long[0], sources, [55, 210]), why);
 });
-test("concurrence, reprise, arrêt après succès et exclusion de l’édition du matin", async () => {
+test("édition : le texte rejeté disparaît seul, le contrôle est obligatoire, la photo exige un nom cité", async () => {
+  const e = await compose(morning, now, rows, replies([{ id: 3, reason: "test" }]));
+  assert.deepEqual([e.stories.length, e.briefs.length], [3, 2]);
+  assert.equal(e.stories[0].subject, "Fictional club 1");
+  assert.ok(!JSON.stringify(e).includes("Synthetic evidence"));
+  await assert.rejects(compose(morning, now, rows, replies([0, 1, 2].map((id) => ({ id })))), /too_few_stories/);
+  await assert.rejects(compose(morning, now, rows, replies([], long, {})), /review_failed/);
+  await assert.rejects(compose(morning, now, rows, replies(), [e]), /insufficient_sources/);
+});
+test("phrase non prouvée : retirée du corps, sinon le sujet tombe ; texte copié : une réécriture", async () => {
+  const x = { ...item("Football", 0), body: "Un fait vérifié ouvre le texte. Les fans attendent avec impatience.\n\nUn second fait." };
+  assert.ok(strike(x, "Les fans attendent avec impatience.", 5));
+  assert.equal(x.body, "Un fait vérifié ouvre le texte.\n\nUn second fait.");
+  assert.ok(strike(x, "vérifié ouvre", 3));
+  assert.equal(x.body, "Un second fait.");
+  assert.ok(!strike(x, "Phrase absente du corps.", 5));
+  const copy = { ...long[3], body: long[3].body + " " + sources[3].snippet };
+  assert.equal((await compose(morning, now, rows, replies([], [...long.slice(0, 3), copy]))).stories.length, 4);
+});
+test("nombres : date de parution, saison abrégée et nombre en toutes lettres admis, le reste nommé", () => {
+  assert.deepEqual(unsupported("Le 19, trois buts : 3 en 2030, puis 45.", [{ ...sources[0], snippet: "Trois buts lors de la saison 2029-30." }]), ["45"]);
+});
+test("photo : homonyme ou autre sport refusés", () => {
+  assert.ok(sameSubject("Kylian Mbappé", "Football", { title: "Kylian Mbappé", extract: "Kylian Mbappé is a French professional footballer." }));
+  assert.ok(!sameSubject("Danny Murphy", "Boxe", { title: "Danny Murphy", extract: "Danny Murphy is an English former footballer." }));
+  assert.ok(!sameSubject("Paul", "Boxe", { title: "Paul the Apostle", extract: "Paul boxed." }));
+});
+test("concurrence, reprise, arrêt après succès, éditions précédentes transmises", async () => {
   const files = new Map<string,unknown>();
   const store = {
-    read: async (k:string)=>files.get(k) as Article|undefined,
+    read: async (k:string)=>files.get(k) as Edition|undefined,
     write: async (k:string,v:unknown)=>{ if(files.has(k))return false;files.set(k,v);return true; },
   };
   let n=0;
   const fail=async ()=>{n++;throw new Error("offline");};
   await Promise.allSettled(Array.from({length:10},()=>publish(now,store,fail)));
   assert.equal(n,1);
-  const article=validate(morning,now,stories,sources);
-  assert.equal(await publish(new Date(+now+1200000),store,async()=>article),"published");
-  assert.equal(await publish(new Date(+now+2400000),store,fail),"idle");
-  await publish(evening,store,async(s,previous)=>{
-    assert.deepEqual(previous,article);
-    return validate(s,evening,stories,sources);
-  });
+  const edition=await compose(morning,now,rows,replies());
+  assert.equal(await publish(new Date(+now+1800000),store,async()=>edition),"published");
+  assert.equal(await publish(new Date(+now+3600000),store,fail),"idle");
+  await publish(evening,store,async(_,recent)=>{ assert.deepEqual(recent,[edition]); return edition; });
   assert.equal([...files.keys()].filter(x=>x.startsWith("published/")).length,2);
 });
 test("tennis, MMA, F1, e-sport et sept calendriers de ligues", () => {

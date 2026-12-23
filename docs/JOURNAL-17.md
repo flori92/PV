@@ -34,11 +34,11 @@ Les codes historiques fighting, hockey et nfl sont conservés. Le script [scope1
 | [API-Basketball Pro](https://api-sports.io/sports/basketball) | 13 |
 | [TheSportsDB Small Business](https://www.thesportsdb.com/pricing) | 20 |
 | [Live Tennis Basic](https://livetennisapi.com/pricing) | 9,99 |
-| [Perplexity Search](https://docs.perplexity.ai/docs/getting-started/pricing) et [Gemini](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite) | 5 |
+| Journal : Workers AI, compris dans les 10 000 neurones gratuits par jour | 0 |
 | Supabase, provision selon la documentation du dépôt | 10 |
-| Total estimé | 73,99 |
+| Total estimé | 68,99 |
 
-Hypothèses de simulation de 1 € par dollar et 20 % de taxes, soit 88,79 € et une marge de 11,21 €. Revoir devis, devise du basket, taxes, frais de change, hébergement réel, quotas et droits d’affichage avant tout achat. Remplacer les hypothèses dans la commande ci-dessous. Le script sort en erreur au-delà de 100 €. Il ne bloque pas une facture externe. Fixer les plafonds et couper la recharge automatique côté fournisseurs. Les droits de reproduction des images, les licences de presse, les droits sur les données et le cas des jeux de pronostics demandent une vérification distincte. [PandaScore](https://www.pandascore.co/pricing) reste facultatif. Ne pas l’activer sans confirmation de l’éligibilité de PredVibe.
+Hypothèses de simulation de 1 € par dollar et 20 % de taxes, soit 82,79 € et une marge de 17,21 €. Revoir devis, devise du basket, taxes, frais de change, hébergement réel, quotas et droits d’affichage avant tout achat. Remplacer les hypothèses dans la commande ci-dessous. Le script sort en erreur au-delà de 100 €. Il ne bloque pas une facture externe. Fixer les plafonds et couper la recharge automatique côté fournisseurs. Les droits de reproduction des images, les licences de presse, les droits sur les données et le cas des jeux de pronostics demandent une vérification distincte. [PandaScore](https://www.pandascore.co/pricing) reste facultatif. Ne pas l’activer sans confirmation de l’éligibilité de PredVibe.
 
 ```sh
 EUR_PER_USD=1 TAX_PERCENT=20 SUPABASE_USD=10 EXTRA_EUR=0 node tools/budget.mjs
@@ -60,7 +60,7 @@ node --test tools/connectors.test.ts tools/desk.test.ts
 | PANDASCORE_TOKEN | esports, programme toutes les 30 minutes |
 | PV_EXTRA_SPORTS | Exemple après validation des licences → tennis,cricket,motorsport,formula1,ufc,mma,boxing,athletics,cycling,golf,esports |
 | PV_NEWS | on pour publier, off pour arrêter |
-| PERPLEXITY_API_KEY et GEMINI_API_KEY | Recherche et rédaction |
+| PV_AI_URL et PV_AI_KEY | Adresse du Worker predvibe-redaction et clé partagée, identique à son secret DESK_KEY |
 | PV_PRO_FEEDS | api-football,api-basketball uniquement si abonnés. Le worker sync conserve son contrôle worker_quota |
 
 Après confirmation de chaque abonnement Pro, relever séparément la limite dans app.providers pour le code concerné. Exemple pour le football uniquement, à exécuter manuellement après confirmation de 7 500 requêtes par jour.
@@ -73,11 +73,16 @@ Un retour au gratuit implique de retirer le code de PV_PRO_FEEDS et de restaurer
 
 ## Journal
 
-À 07 h et 18 h de Douala, le serveur recherche les nouvelles sur dix domaines de presse présélectionnés dont Reuters, AP, BBC, ESPN, The Guardian, Le Monde, France 24 et RFI. Le filtre de recherche porte sur la journée écoulée. Les dates sans heure sont évaluées à minuit UTC, ce qui peut écarter des contenus récents. Le soir, le système exclut les liens déjà utilisés le matin et demande un angle complémentaire, notamment africain. Aucun accès aux paywalls ni stockage des extraits de travail. Utiliser uniquement des sources dont les conditions permettent cet usage.
+À 7 h et 18 h de Douala, `vibe-desk` lit les flux RSS publics d'une quinzaine de médias (liste `feeds` dans [engine.ts](../supabase/functions/vibe-desk/engine.ts)), écrit une édition et la range dans le bucket privé. Aucun abonnement.
 
-Gemini 3.1 Flash-Lite rédige en français. Une seconde passe du même modèle vérifie les faits sur les extraits. Ces vérifications peuvent manquer une erreur. Relire les premières éditions et retirer immédiatement tout objet erroné du dossier published. Pour suspendre les publications, passer PV_NEWS à off. Un objet est créé par édition. Chaque plage de vingt minutes possède un verrou de création unique, soit trois tentatives au maximum par édition et 186 sur 31 jours. Si les contrôles ne passent pas, l’édition peut manquer. Une alerte d’exploitation est à prévoir en l’absence du fichier à 08 h ou 19 h.
+1. **Tri** : dépêches de moins de 36 heures, cinq par média au plus, sans pari ni lien déjà utilisé dans les deux éditions précédentes.
+2. **Rédaction** : les dépêches longues donnent jusqu'à six articles, les courtes jusqu'à huit brèves. Modèle `gpt-oss-120b` sur Cloudflare, appelé par le Worker [predvibe-redaction](../workers/redaction/index.js), fermé par clé.
+3. **Contrôles du code** : chaque nombre doit figurer dans les dépêches citées, dix mots consécutifs identiques à la source valent refus, pari et sport hors liste aussi. Un texte refusé est réécrit une fois.
+4. **Relecture par l'IA** : chaque phrase sans preuve est retirée. Si l'erreur est dans le titre ou qu'il reste trop peu de texte, le sujet disparaît. Si moins de cinq articles restent, un second lot est écrit.
+5. **Photos** : photo déjà connue de l'app, sinon photo libre de Wikimedia avec auteur et licence, sinon affiche du sport. Jamais les photos des médias.
+6. **Parution** : trois articles, deux sports et deux médias au minimum. Sinon nouvel essai à la demi-heure suivante, pendant cinq heures.
 
-Le contrôle impose trois à six sujets, deux sports et deux médias minimum, 600 mots maximum. Les liens sont reconstruits côté serveur. Les 28 dernières éditions sont listées. Les liens directs restent valides tant que le fichier publié existe. En natif, définir PV_APP_URL à la compilation pour changer le domaine de partage. Le web utilise son origine courante.
+Ces vérifications peuvent manquer une erreur : relire les éditions de temps en temps. Pour en retirer une, supprimer son fichier du dossier `published`. Pour tout suspendre, passer PV_NEWS à off. Une édition coûte environ 2 000 neurones ; au-delà de 10 000 par jour, Cloudflare facture 0,011 USD les 1 000. Les conditions d'usage des flux restent celles de chaque média : l'app cite la source et renvoie vers l'article d'origine.
 
 ### Vérification et arrêt
 
@@ -88,7 +93,7 @@ select name,created_at from storage.objects where bucket_id='predvibe-desk' and 
 -- select cron.unschedule('predvibe-desk');
 ```
 
-Contrôler aussi les logs Edge et les réponses HTTP de pg_net. Un cron réussi prouve uniquement la mise en file. Les quotas de recherche et de génération sont indépendants des API sportives. Les deux appels Gemini sont plafonnés à 2 400 puis 500 jetons de sortie. Adapter la provision de 5 USD après les premiers relevés et couper le service avant dépassement.
+Contrôler aussi les logs Edge et les réponses HTTP de pg_net. Un cron réussi prouve uniquement la mise en file. Les refus et leur motif sont dans les logs de `vibe-desk` (« vibe-desk refus »).
 
 ### Colab et Kaggle
 

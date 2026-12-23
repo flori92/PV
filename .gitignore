@@ -6,3 +6,4 @@ supabase/.temp/
 supabase/.branches/
 /archive-v0.1/
 apps/mobile/android/build/
+workers/redaction/.dev.vars
