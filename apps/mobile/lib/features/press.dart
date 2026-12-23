@@ -29,19 +29,21 @@ String _sources(Json x) => {for (final s in _list(x['sources'])) _papers[s['publ
 
 /// Photo libre avec son auteur, ou affiche du sport si le sujet n'en a pas.
 class PressImage extends StatelessWidget {
-  const PressImage(this.story, {super.key, this.ratio = 16 / 9, this.credit = false});
+  const PressImage(this.story, {super.key, this.ratio = 16 / 9, this.credit = false, this.icon = false});
   final Json story;
   final double ratio;
   final bool credit;
+  /// Sans photo, une icône au lieu de l'affiche : à côté d'un nom, un joueur anonyme passerait pour lui.
+  final bool icon;
   @override
   Widget build(BuildContext context) {
     final photo = story['photo'] as Json?;
-    Widget poster() => Image.asset('assets/images/poster-${_codes[story['sport']]}.webp', fit: BoxFit.cover, alignment: Alignment.topCenter, errorBuilder: (_, _, _) => ColoredBox(color: context.pv.raised));
+    Widget poster() => icon ? ColoredBox(color: context.pv.raised, child: Icon(sportIcon(_codes[story['sport']] ?? ''), size: 34, color: context.pv.muted)) : Image.asset('assets/images/poster-${_codes[story['sport']]}.webp', fit: BoxFit.cover, alignment: Alignment.topCenter, errorBuilder: (_, _, _) => ColoredBox(color: context.pv.raised));
     final image = ClipRRect(
       borderRadius: BorderRadius.circular(6),
       child: AspectRatio(
         aspectRatio: ratio,
-        child: photo == null ? poster() : CachedNetworkImage(imageUrl: photoUrl(photo['url'] as String), fit: BoxFit.cover, alignment: const Alignment(0, -.6), placeholder: (_, _) => ColoredBox(color: context.pv.raised), errorWidget: (_, _, _) => poster()),
+        child: photo == null ? poster() : CachedNetworkImage(imageUrl: photoUrl(photo['url'] as String), fit: BoxFit.cover, alignment: Alignment.topCenter, placeholder: (_, _) => ColoredBox(color: context.pv.raised), errorWidget: (_, _, _) => poster()),
       ),
     );
     if (!credit || photo == null) return ExcludeSemantics(child: image);
@@ -103,7 +105,7 @@ class FrontPage extends StatelessWidget {
           const SizedBox(height: 6),
           Text(lead['title'] as String, style: context.text.headlineMedium),
           const SizedBox(height: 8),
-          Text(lead['chapo'] as String, style: context.text.bodyLarge),
+          Text(lead['chapo'] as String? ?? '', style: context.text.bodyLarge),
           const SizedBox(height: 6),
           Text(_sources(lead), style: context.text.bodySmall),
         ])),
@@ -118,7 +120,7 @@ class FrontPage extends StatelessWidget {
               const SizedBox(height: 4),
               Text(s['title'] as String, style: context.text.titleLarge),
               const SizedBox(height: 6),
-              Text(s['chapo'] as String, style: context.text.bodyMedium),
+              Text(s['chapo'] as String? ?? '', style: context.text.bodyMedium),
               const SizedBox(height: 6),
               Text(_sources(s), style: context.text.bodySmall),
             ]))),
@@ -167,7 +169,7 @@ class _Brief extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.only(bottom: 18),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 92, child: PressImage(brief, ratio: 1)),
+          SizedBox(width: 92, child: PressImage(brief, ratio: 1, icon: true)),
           const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _Kicker(brief['sport'] as String),
@@ -198,7 +200,7 @@ class StoryPage extends StatelessWidget {
       const SizedBox(height: 8),
       Semantics(header: true, child: Text(title, style: context.text.headlineMedium)),
       const SizedBox(height: 10),
-      Text(s['chapo'] as String, style: context.text.titleMedium!.copyWith(height: 1.45)),
+      Text(s['chapo'] as String? ?? '', style: context.text.titleMedium!.copyWith(height: 1.45)),
       const SizedBox(height: 10),
       Row(children: [
         Expanded(child: Text('PredVibe AI · ${dateTime(localDate(edition['publishedAt'] as String))}', style: context.text.bodySmall)),

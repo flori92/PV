@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { strike, compose, disciplines, feeds, parseFeed, publish, refusal, shortlist, slot, unsupported, validSlug, type Edition } from "../supabase/functions/vibe-desk/engine.ts";
-import { sameSubject } from "../supabase/functions/vibe-desk/photos.ts";
+import { ground, patient, sameSubject } from "../supabase/functions/vibe-desk/photos.ts";
 import { collect, due, normalize, leagues } from "../supabase/functions/vibe-desk/sports.ts";
 import { runLive } from "../supabase/functions/sync/live.ts";
 import { readFileSync } from "node:fs";
@@ -20,7 +20,7 @@ const text = "Pour cette rencontre fictive, les spectateurs ont attendu les dern
 const item = (sport: string, i: number, n = 3) => ({ sport, title: "Actualité " + i, chapo: "Un résumé court de la rencontre fictive.", subject: "Fictional club " + i, refs: [i], body: text.repeat(n).trim() });
 const long = ["Football", "Tennis", "Boxe", "Football"].map((s, i) => item(s, i)), short = ["Rugby", "Golf"].map((s, i) => ({ ...item(s, i + 4, 1), chapo: undefined }));
 const replies = (rejected: object[] = [], first: object[] = long, checked: object = { issues: rejected }) => async (system: string) => structuredClone(
-  system.includes("Tu es vérificateur") ? checked : system.includes("ont été refusés") ? { items: [long[3]] } : system.includes("Tu composes la une") ? { order: [1, 0] } : system.includes("12 brèves") ? { items: short } : { items: first });
+  system.includes("Tu es vérificateur") ? checked : system.includes("ont été refusés") ? { items: [long[3]] } : system.includes("Tu es correcteur") ? { items: [{ ...long[0], id: 0, sport: "Cyclisme" }, { ...long[1], id: 1, title: "Score 98-92" }] } : system.includes("Tu composes la une") ? { order: [1, 0] } : system.includes("12 brèves") ? { items: short } : { items: first });
 
 test("17 sports, les deux créneaux de Douala et aucun chemin arbitraire", () => {
   assert.equal(new Set(disciplines).size,17);
@@ -73,6 +73,27 @@ test("phrase non prouvée : retirée du corps, sinon le sujet tombe ; texte copi
   assert.ok(!strike(x, "Phrase absente du corps.", 5));
   const copy = { ...long[3], body: long[3].body + " " + sources[3].snippet };
   assert.equal((await compose(morning, now, rows, replies([], [...long.slice(0, 3), copy]))).stories.length, 4);
+});
+test("article sans chapeau refusé ; relecture : rubrique corrigée, correction douteuse ignorée", async () => {
+  assert.equal(refusal({ ...long[0], chapo: undefined } as unknown as typeof long[0], sources, [55, 210], true), "chapo");
+  const e = await compose(morning, now, rows, replies());
+  assert.deepEqual(e.stories.map((x) => [x.title, x.sport]).slice(0, 2), [["Actualité 1", "Tennis"], ["Actualité 0", "Cyclisme"]]);
+});
+test("Wikimedia : reprise après un refus 429, abandon sur une autre erreur", async () => {
+  const waits: number[] = [], replies = [new Response("", { status: 429, headers: { "retry-after": "3" } }), Response.json({ ok: 1 }), new Response("", { status: 404 })];
+  const get = patient(async () => replies.shift()!, async (ms) => { waits.push(ms); });
+  assert.deepEqual(await get("a"), { ok: 1 });
+  assert.deepEqual(waits, [2500, 3000, 2500]);
+  await assert.rejects(get("b"), /wiki_404/);
+});
+test("stade : le club doit être le bon, l'ancien stade est écarté", async () => {
+  const claim = (value: unknown, end = false) => ({ rank: "normal", mainsnak: { datavalue: { value } }, ...(end ? { qualifiers: { P582: [] } } : {}) });
+  const get = async (url: string) => url.includes("wikipedia") ? { query: { pages: [{ title: "Udinese Calcio", extract: "Udinese Calcio is an Italian football club.", pageprops: { wikibase_item: "Q1" } }] } }
+    : url.includes("commons") ? { query: { pages: [{ imageinfo: [{ mime: "image/jpeg", width: 2000, height: 1200, url: "https://x/a.jpg", descriptionurl: "https://x/p", extmetadata: { LicenseShortName: { value: "CC BY 4.0" }, Artist: { value: "Ana" } } }] }] } }
+    : url.endsWith("Q1") ? { entities: { Q1: { claims: { P115: [claim({ id: "Q2" }), claim({ id: "Q3" }, true)] } } } } : { entities: { Q2: { labels: { fr: { value: "Stade du Frioul" } }, claims: { P18: [claim("Friuli.jpg")] } } } };
+  assert.equal((await ground(get, "Udinese", "Football"))?.caption, "Stade du Frioul · Udinese Calcio");
+  assert.equal(await ground(get, "Udinese", "Boxe"), null);
+  assert.equal(await ground(get, "Juventus", "Football"), null);
 });
 test("nombres : date de parution, saison abrégée et nombre en toutes lettres admis, le reste nommé", () => {
   assert.deepEqual(unsupported("Le 19, trois buts : 3 en 2030, puis 45.", [{ ...sources[0], snippet: "Trois buts lors de la saison 2029-30." }]), ["45"]);

@@ -1,7 +1,7 @@
 import { calendarLeagues, type Calendar, schedule } from "./agenda.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
 import { compose, type Edition, feeds as press, parseFeed, parseReply, type Photo, publish, type Score, validSlug } from "./engine.ts";
-import { portrait } from "./photos.ts";
+import { ground, patient, portrait } from "./photos.ts";
 import { collect, due, feeds, leagues } from "./sports.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
@@ -94,11 +94,7 @@ async function readCalendar(feed: Calendar){
 }
 
 const agent = { "User-Agent": "PredVibe/1.0 (revue de presse, deux lectures par jour)" };
-const get = async (url: string) => {
-  const r = await fetch(url, { headers: agent, signal: AbortSignal.timeout(10000) });
-  if (!r.ok) throw Error("wiki_" + r.status);
-  return r.json();
-};
+const get = patient((url) => fetch(url, { headers: agent, signal: AbortSignal.timeout(10000) }));
 /** Un média en panne ne bloque pas les autres. */
 const dispatches = async () => (await Promise.all(press.map(async ([publisher, url]) => {
   try {
@@ -114,12 +110,12 @@ async function ask(system: string, data: unknown, maxTokens: number) {
   if (!r.ok) throw Error("ai_" + r.status);
   return parseReply(await r.text());
 }
-async function photo(name: string, sport: string): Promise<Photo | null> {
+async function photo(name: string, sport: string, find: typeof portrait): Promise<Photo | null> {
   if (!name) return null;
   try {
     const known = await db.rpc("worker_desk_photo", { p_name: name });
     if (known.data) return known.data as Photo;
-    const s = await portrait(get, name, sport);
+    const s = await find(get, name, sport);
     if (!s) return null;
     // Copie chez nous : ni lien fragile, ni adresse des lecteurs transmise à un tiers.
     const r = await fetch(s.thumb, { headers: agent, signal: AbortSignal.timeout(15000) });
@@ -129,13 +125,16 @@ async function photo(name: string, sport: string): Promise<Photo | null> {
     const path = `journal/${hash}.${type.slice(6).replace("jpeg", "jpg")}`, banners = db.storage.from("banners");
     const { error } = await banners.upload(path, bytes, { contentType: type, cacheControl: "31536000", upsert: true });
     return error ? null : { url: banners.getPublicUrl(path).data.publicUrl, caption: s.caption, credit: s.credit, page: s.page };
-  } catch { return null; } // Sans photo, l'app affiche l'affiche du sport.
+  } catch (e) { console.log("vibe-desk photo", name, String(e).slice(0, 60)); return null; } // Sans photo, l'app affiche l'affiche du sport.
 }
 async function illustrate(e: Edition) {
-  const used = new Set<string>();
+  const used = new Set<string>(), end = Date.now() + 210_000; // la fonction s'arrête à 400 s : l'édition paraît même sans toutes ses photos
   for (const x of [...e.stories, ...e.briefs]) { // l'un après l'autre : Wikimedia limite les appels groupés
-    const p = await photo(x.subject, x.sport);
-    if (p && !used.has(p.url)) { x.photo = p; used.add(p.url); }
+    for (const [name, find] of [[x.subject, portrait], [x.club || x.subject, ground]] as const) {
+      if (Date.now() > end) break;
+      const p = await photo(name, x.sport, find);
+      if (p && !used.has(p.url)) { x.photo = p; used.add(p.url); break; }
+    }
   }
   const scores = await db.rpc("worker_desk_scores");
   if (!scores.error) e.scores = scores.data as Score[];
