@@ -98,3 +98,6 @@ Dans l’app, symbole seul (`HomeLogo`), qui ramène à l’accueil ; nom comple
 
 ## [2026-12-23] livraison | Journal illustré, matin et soir
 Articles et brèves écrits par une IA à partir des flux publics de la presse, vérifiés puis publiés sans intervention. La toute première édition a révélé un article sans chapeau qui faisait planter la page : corrigé des deux côtés. Voir [journal-agendas](sujets/journal-agendas.md).
+
+## [2026-12-24] bug | Journal : une brève inventée à partir d'une amorce coupée
+L'édition du 24/12 au matin annonçait à tort le passage de Pierre Gasly en Formule E : le flux de Motorsport ne donne qu'une amorce (« … Continuez de lire ») et l'IA a écrit la suite. Édition corrigée à la main le jour même (brève retirée, six textes repris). Dans `engine.ts` : `whole()` retire la phrase coupée et la formule de fin, les amorces d'articles payants sont écartées, et le vérificateur relit désormais un texte par appel.

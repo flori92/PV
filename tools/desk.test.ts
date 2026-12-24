@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { strike, compose, disciplines, feeds, parseFeed, publish, refusal, shortlist, slot, unsupported, validSlug, type Edition } from "../supabase/functions/vibe-desk/engine.ts";
+import { strike, whole, compose, disciplines, feeds, parseFeed, publish, refusal, shortlist, slot, unsupported, validSlug, type Edition } from "../supabase/functions/vibe-desk/engine.ts";
 import { ground, patient, sameSubject } from "../supabase/functions/vibe-desk/photos.ts";
 import { collect, due, normalize, leagues } from "../supabase/functions/vibe-desk/sports.ts";
 import { runLive } from "../supabase/functions/sync/live.ts";
@@ -175,4 +175,12 @@ test("agendas · vérifier la compétition et ne pas inventer une heure",()=>{
  assert.throws(()=>fromSchedule('golf',4425,{events:[e]},now));
  assert.deepEqual(fromSchedule('ufc',4443,{events:null},now),[]);
  assert.deepEqual(fromSchedule('ufc',4443,{events:[e]},new Date('2027-02-01')),[]);
+});
+
+test("une amorce coupée ne fournit que ses phrases entières", () => {
+  assert.equal(whole("Le pilote a gagné la course. Son équipe a souvent fait ... Continuez de lire"), "Le pilote a gagné la course.");
+  assert.equal(whole("Le jeune latéral gauche camerounais […]"), "");
+  assert.equal(whole("USA lost 4-1 against Belgium anyway. Continue reading..."), "USA lost 4-1 against Belgium anyway.");
+  assert.equal(whole("Il a signé jusqu’en 2031. The post Benfica : il prolonge jusqu’en 2031 appeared first on AfricaFootUnited ."), "Il a signé jusqu’en 2031.");
+  assert.equal(whole("Le club a gagné 2-1."), "Le club a gagné 2-1.");
 });
