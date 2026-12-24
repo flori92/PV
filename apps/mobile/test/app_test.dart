@@ -422,7 +422,7 @@ void main() {
     await settle(t);
     await t.tap(find.byTooltip('Réglages'));
     await settle(t);
-    final reminder = find.text('Rappel avant les matchs favoris');
+    final reminder = find.text('Rappel avant mes matchs');
     await t.dragUntilVisible(reminder, find.byType(ListView).last, const Offset(0, -300));
     await t.ensureVisible(reminder);
     await settle(t);

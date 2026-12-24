@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {normalizeMatch, message, acceptedEndpoint, fetchMatches} from "../supabase/functions/fan-live/events.ts";
+import {normalizeMatch, normalizeStats, normalizeTimeline, message, acceptedEndpoint, fetchMatches, sameMatch} from "../supabase/functions/fan-live/events.ts";
 
 const fixture = {id:123,status:{elapsed:55}};
 const team = {name:"Stars", id:1};
@@ -30,6 +30,31 @@ test("actions · ignorer les doublons et les penalties manqués",()=>{
   const payload={home:"A",away:"B",fixture:"123",event:data.events[1]};
   assert.match(message("incident",payload,"fr").body,/Carton rouge.*Abel/);
   assert.match(message("incident",payload,"en").body,/Red card/);
+});
+
+test("direct gratuit · statistiques, domination et actions partielles",()=>{
+  const s=(strStat:string,intHome:string|null,intAway:string|null)=>({strStat,intHome,intAway});
+  const full=normalizeStats([s("Passes accurate","513","206"),s("Shots insidebox","14","5"),s("Shots outsidebox","5","4"),s("expected_goals","1.47","1.48"),s("Inconnu","1","2"),s("Fouls",null,"3")]);
+  assert.equal(full.rows.length,4);
+  assert.equal(full.home,63);
+  assert.deepEqual(normalizeStats([s("Passes accurate","10","5")]),{rows:[{key:"passes",home:10,away:5}]});
+  assert.deepEqual(normalizeStats(null),{rows:[]});
+  const line=normalizeTimeline([
+    {strTimeline:"Goal",strTimelineDetail:"Normal Goal",strHome:"No",intTime:"9",strPlayer:"Alysson"},
+    {strTimeline:"Goal",strTimelineDetail:"Missed Penalty",strHome:"No",intTime:"12",strPlayer:"X"},
+    {strTimeline:"Card",strTimelineDetail:"Red Card",strHome:"Yes",intTime:"44",strPlayer:"Iñaki"},
+    {strTimeline:"Goal",strTimelineDetail:"Normal Goal",strHome:null,intTime:"50"}]);
+  assert.deepEqual(line.map(e=>[e.kind,e.home,e.minute,e.red]),[["goal",false,9,false],["card",true,44,true]]);
+  const base={home:"Lions",away:"Tigres",fixture:"1",score:"1–0",minute:"62",domination:36};
+  assert.equal(message("score",{...base,goal:{team:"Lions",player:"Abel"}},"fr").body,"But pour Lions ! · 1–0 · 62′ · Abel · Tigres domine à 64\u00a0%");
+});
+
+test("direct gratuit · retrouver le bon match, jamais un autre",()=>{
+  const p={fixture:"x",id:null,home:"Atalanta BC",away:"FC Köln",kickoff:"2026-12-27T16:30:00+00:00"};
+  const e={strSport:"Soccer",idEvent:"12",strEvent:"Atalanta BC vs FC Koln",strTimestamp:"2026-12-27T16:30:00"};
+  assert.equal(sameMatch([e],p),"12");
+  for(const bad of [{...e,strTimestamp:"2026-12-27T19:30:00"},{...e,strEvent:"Atalanta BC vs FC Koln Women"},{...e,strSport:"Basketball"}])assert.equal(sameMatch([bad],p),null);
+  assert.equal(message("journal",{slug:"2026-12-24-soir",title:"Le débrief du soir",lead:"Titre",stories:5,briefs:7} as never,"fr").body,"Titre · 5 articles et 7 brèves");
 });
 
 test("Web Push · refuser les hôtes non reconnus et appels hors limite",async()=>{

@@ -1,5 +1,5 @@
 import webpush from "npm:web-push@3.6.7";
-import {acceptedEndpoint,fetchMatches,message} from "./events.ts";
+import {acceptedEndpoint,fetchFeed,fetchMatches,message,type Plan} from "./events.ts";
 
 const env=(key:string)=>Deno.env.get(key)??"";
 async function rpc(name:string,args:Record<string,unknown>={}){
@@ -19,7 +19,8 @@ async function deliver(job:Job,keys:Keys){
     if(!acceptedEndpoint(subscription.endpoint)) return {id,device,status:410};
     const data={...message(job.kind,job.payload,job.locale),id};
     const request=webpush.generateRequestDetails(subscription,JSON.stringify(data),{
-      TTL:300,urgency:"normal",vapidDetails:{...keys,subject:"https://predvibe.app"},
+      // Un téléphone éteint reçoit encore le journal des heures plus tard, mais pas un but dépassé.
+      TTL:({journal:21600,final:7200,kickoff:2400} as Record<string,number>)[job.kind]??600,urgency:job.kind==="journal"?"normal":"high",vapidDetails:{...keys,subject:"https://predvibe.app"},
     });
     const headers=new Headers(request.headers);
     headers.delete("Content-Length");
@@ -46,6 +47,14 @@ Deno.serve(async req=>{
       }
     }
   }catch{console.error("fan-live: provider unavailable");}
+  try{
+    const plan:Plan[]=await rpc("worker_feed_plan");
+    for(const p of plan){
+      const feed=await fetchFeed(p,env("SPORTSDB_KEY")||"123");
+      await rpc("worker_feed_store",{p_fixture:p.fixture,p_source:feed.source,p_events:feed.events,p_stats:feed.stats});
+      matches++;
+    }
+  }catch(e){console.error("fan-live: feed",(e as Error).message);}
   const jobs:Job[]=await rpc("worker_fan_outbox");
   let delivered=0;
   for(let i=0;i<jobs.length;i+=15){

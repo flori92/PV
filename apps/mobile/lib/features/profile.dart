@@ -10,6 +10,7 @@ import '../core/theme.dart';
 import '../core/trophy.dart';
 import '../core/widgets.dart';
 import 'home.dart';
+import 'settings.dart';
 import 'team_alerts.dart';
 import 'squads.dart';
 
@@ -284,6 +285,7 @@ class NotificationsPage extends ConsumerWidget {
       body: SafeArea(
         child: PageList(
           children: [
+            const DevicePush(),
             Read(query('my_notifications'), (context, d) {
               if ((d as List).isEmpty) return EmptyState(Icons.notifications_none, tr('Rien de neuf', 'Nothing new'), tr('Invitations, résultats et classements arriveront ici.', 'Invitations, results and tables will show here.'));
               return Card(child: Column(children: [for (final n in d.cast<Json>()) _tile(context, ref, n)]));
@@ -303,6 +305,7 @@ class NotificationsPage extends ConsumerWidget {
         n['kind']=='lineups'?Icons.groups_outlined:Icons.sensors,
         matchAlert(n['kind'] as String,p),
         () => context.push('/match/${p['fixture']}?live=1')),
+      'journal' => (Icons.newspaper_outlined, tr('${p['title']} · ${p['lead']} · ${p['stories']} articles et ${p['briefs']} brèves', '${p['title']} · ${p['lead']} · ${p['stories']} stories and ${p['briefs']} briefs'), () => context.push('/journal/${p['slug']}')),
       'kickoff' => (Icons.notifications_active_outlined, tr('${p['home']} – ${p['away']} commence dans moins d’une heure', '${p['home']} – ${p['away']} starts within an hour'), () => context.push('/match/${p['fixture']}')),
       'challenge' => (Icons.emoji_events_outlined, p['won'] == true ? tr('Tu remportes le défi ${p['name']} !', 'You won the ${p['name']} challenge!') : tr('Le défi ${p['name']} est terminé', 'The ${p['name']} challenge has ended'), () => context.push('/challenge/${p['id']}')),
       'join_request' => (Icons.how_to_reg_outlined, tr('Nouvelle demande pour rejoindre ${p['squad']}', 'New request to join ${p['squad']}'), () => context.push('/squad/${p['id']}')),

@@ -144,7 +144,13 @@ async function illustrate(e: Edition) {
 async function newsroom(now: Date) {
   if (!env("PV_AI_URL") || !env("PV_AI_KEY") || env("PV_NEWS") !== "on") return "off";
   try {
-    return await publish(now, { read: read<Edition>, write }, async (s, recent) => illustrate(await compose(s, now, await dispatches(), ask, recent, (m) => console.log("vibe-desk refus", m))));
+    let issue: Edition | undefined;
+    const news = await publish(now, { read: read<Edition>, write }, async (s, recent) => illustrate(await compose(s, now, await dispatches(), ask, recent, (m) => console.log("vibe-desk refus", m))).then((e) => issue = e));
+    if (news === "published" && issue) {
+      const { error } = await db.rpc("worker_desk_notice", { p_slug: issue.slug, p_title: issue.title, p_lead: issue.stories[0]?.title ?? "", p_stories: issue.stories.length, p_briefs: issue.briefs.length });
+      if (error) console.error("vibe-desk notice failed");
+    }
+    return news;
   } catch (e) {
     const reason = e instanceof Error && /^[a-z_0-9]{1,32}$/.test(e.message) ? e.message : "unavailable";
     console.error("vibe-desk publication stopped", reason);

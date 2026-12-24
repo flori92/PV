@@ -101,3 +101,6 @@ Articles et brèves écrits par une IA à partir des flux publics de la presse, 
 
 ## [2026-12-24] bug | Journal : une brève inventée à partir d'une amorce coupée
 L'édition du 24/12 au matin annonçait à tort le passage de Pierre Gasly en Formule E : le flux de Motorsport ne donne qu'une amorce (« … Continuez de lire ») et l'IA a écrit la suite. Édition corrigée à la main le jour même (brève retirée, six textes repris). Dans `engine.ts` : `whole()` retire la phrase coupée et la formule de fin, les amorces d'articles payants sont écartées, et le vérificateur relit désormais un texte par appel.
+
+## [2026-12-24] livraison | Alertes limitées à ses matchs, direct enrichi, alerte du journal
+Les compétitions favorites envoyaient 77 rappels en trois jours à trois joueurs. Désormais : favoris, équipes suivies et tickets. Domination et statistiques dans « Direct & compos », une alerte par édition du journal. À vérifier pendant un vrai match de football : ce que TheSportsDB remplit en direct. Voir [AVATARS-ALERTES](../AVATARS-ALERTES.md).

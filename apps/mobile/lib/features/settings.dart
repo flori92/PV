@@ -100,17 +100,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         return Wrap(spacing: 8, runSpacing: 4, children: [for (final c in (d as List).cast<Json>()) FilterChip(label: Text(c['name'] as String), selected: fav.contains(c['id']), onSelected: (v) => save({'fav_competitions': v ? [...fav, c['id']] : fav.where((x) => x != c['id']).toList()}))]);
       }))]),
       group('Notifications', [
-        const _DevicePush(),
+        const DevicePush(),
         ListTile(leading:const Icon(Icons.star_outline),title:Text(tr('Mes équipes','My teams')),trailing: const Icon(Icons.chevron_right),onTap:()=>context.push('/teams')),
-        toggle(tr('Rappel avant les matchs favoris', 'Remind me before favourite matches'), notif['kickoff'] != false, (v) => {'notif': {'kickoff': v}}, tr('Dans l’app, jusqu’à une heure avant le coup d’envoi.', 'In the app, up to one hour before kickoff.')),
+        toggle(tr('Rappel avant mes matchs', 'Remind me before my matches'), notif['kickoff'] != false, (v) => {'notif': {'kickoff': v}}, tr('Matchs favoris, équipes suivies et matchs de tes tickets, dans l’heure qui précède.', 'Favourite games, followed teams and games in your tickets, within the hour before.')),
         for(final (key,title) in [
+          if (deskEnabled) ('journal',tr('Sortie du journal : articles et brèves','New edition: stories and briefs')),
           ('lineups',tr('Compositions des équipes','Team lineups')),
-          ('match_status',tr('Début, mi-temps, résultat et reports','Start, half-time, final and schedule changes')),
-          ('score',tr('Changements de score','Score updates')),
-          ('incidents',tr('Buts, cartons, remplacements et VAR','Goals, bookings, substitutions and VAR')),
+          ('match_status',tr('Mi-temps, résultat et reports','Half-time, final and schedule changes')),
+          ('score',tr('Buts et changements de score','Goals and score updates')),
+          ('incidents',tr('Cartons rouges et VAR','Red cards and VAR')),
         ]) toggle(title,notif[key]!=false,(v)=>{'notif':{key:v}}),
         for (final (k, l) in [('invite', tr('Invitations et duels', 'Invitations and duels')), ('friend', tr('Demandes d’ami', 'Friend requests')), ('result', tr('Tickets réussis ou annulés', 'Correct or void tickets')), ('weekly', tr('Bilan du classement', 'Ranking summary'))]) toggle(l, notif[k] != false, (v) => {'notif': {k: v}}),
-        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 14), child: Text(tr('Les compositions et actions détaillées dépendent de la couverture football.', 'Lineups and detailed incidents depend on football coverage.'), style: t.bodySmall)),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 14), child: Text(tr('Les compositions, actions et statistiques dépendent de ce que la source fournit pour chaque match de football.', 'Lineups, incidents and statistics depend on what the source provides for each football match.'), style: t.bodySmall)),
       ]),
       group(tr('Temps de jeu', 'Play limits'), [
         pick(tr('Jetons par jour', 'Tokens per day'), me['daily_limit'] as int, {for (final v in {500, 1000, 1500, 2000, me['daily_limit'] as int}.toList()..sort()) v: vc(v)}, (v) => save({'daily_limit': v})),
@@ -131,13 +132,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     ])));
   }
 }
-class _DevicePush extends ConsumerStatefulWidget {
-  const _DevicePush();
+class DevicePush extends ConsumerStatefulWidget {
+  const DevicePush({super.key});
   @override
-  ConsumerState<_DevicePush> createState() => _DevicePushState();
+  ConsumerState<DevicePush> createState() => _DevicePushState();
 }
 
-class _DevicePushState extends ConsumerState<_DevicePush> {
+class _DevicePushState extends ConsumerState<DevicePush> {
   bool busy = false;
   Future<void> change(String key, bool enable) async {
     if (busy) return;
@@ -164,7 +165,7 @@ class _DevicePushState extends ConsumerState<_DevicePush> {
     return SwitchListTile(title:Text(tr('Alertes sur cet appareil','Device notifications')),
       value:config?['enabled']==true,
       subtitle:Text(key==null ? tr('Service indisponible pour le moment.', 'Service currently unavailable.') :
-        tr('Les alertes sportives peuvent apparaître sur ton écran verrouillé.', 'Sports alerts may appear on your lock screen.')),
+        tr('Reçois tes matchs et le journal même quand PredVibe est fermé.', 'Get your matches and the news even when PredVibe is closed.')),
       onChanged:key==null || busy ? null : (v)=>change(key,v));
   }
 }

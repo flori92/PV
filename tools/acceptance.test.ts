@@ -121,7 +121,11 @@ test("rappel avant un match favori : délai, préférence et rejeu idempotent", 
   const competitionFan = await player(), competitionFixture = await fixture(undefined, false, "20 minutes");
   await q("update app.profiles set fav_competitions = array_append(fav_competitions, 1) where id = $1", [competitionFan]);
   await q("select app.tick()");
-  assert.equal((await q("select id from app.notifications where user_id = $1 and kind = 'kickoff' and payload ->> 'fixture' = $2", [competitionFan, competitionFixture.id])).length, 1);
+  const kickoffs = (u: string, f: string) => q("select id from app.notifications where user_id = $1 and kind = 'kickoff' and payload ->> 'fixture' = $2", [u, f]);
+  assert.equal((await kickoffs(competitionFan, competitionFixture.id)).length, 0);
+  await bet(competitionFan, 500, [sel(competitionFixture)]);
+  await q("select app.tick()");
+  assert.equal((await kickoffs(competitionFan, competitionFixture.id)).length, 1);
 
   const optedOut = await player(), later = await fixture(undefined, false, "25 minutes");
   await q(
@@ -1256,7 +1260,7 @@ test("abonnement équipe, rappels et direct, sans doublons ni fuite de session",
   assert.equal((await call("worker_fan_outbox",{},"service")).length,0);
   await call("worker_fan_ack",{p_rows:batch.map((x:object)=>({...x,status:201}))},"service");
   await q("update app.fixtures set status='live',kickoff=now()-interval '1 minute',home_score=1,away_score=0,updated_at=now() where id=$1",[f.id]);
-  const live={...row,elapsed:1,events:[{kind:"card",key:"yellow-7",minute:1}]};
+  const live={...row,elapsed:1,events:[{kind:"card",red:true,key:"red-7",minute:1}]};
   await call("worker_fan_feed",{p_rows:[live]},"service");
   await call("worker_fan_feed",{p_rows:[live]},"service");
   await poll();await poll();
@@ -1266,13 +1270,61 @@ test("abonnement équipe, rappels et direct, sans doublons ni fuite de session",
   await q("update app.fixtures set status='finished',updated_at=now() where id=$1",[f.id]);
   await poll();await poll();
   const notes=await q("select kind from app.notifications where user_id=$1 and payload->>'fixture'=$2 order by kind",[a.sub,f.id]);
-  assert.deepEqual(notes.map(n=>n.kind),["final","incident","kickoff","lineups","score","started"]);
+  assert.deepEqual(notes.map(n=>n.kind),["final","incident","kickoff","lineups","score"]);
   assert.equal((await q("select id from app.notifications where user_id=$1 and payload->>'fixture'=$2",[b.sub,f.id])).length,0);
   for(const id of [teams.home_id,teams.away_id])await call("follow_team",{p_team:id,p_follow:false},a);
   assert.equal((await call("worker_fan_outbox",{},"service")).length,0);
   await q("delete from auth.sessions where id=$1",[a.sub]);
   await call("worker_fan_outbox",{},"service");
   assert.equal((await q("select id from app.fan_devices where user_id=$1",[a.sub])).length,0);
+});
+
+test("direct gratuit : buts déduits du score, actions, domination et alertes du ticket",async()=>{
+  const u=await player(), f=await fixture(undefined,false,"25 minutes");
+  await bet(u,500,[sel(f)]);
+  await q("update app.providers set status='BLOCKED' where code='api-football'");
+  await q("update app.providers set status='APPROVED',used=0 where code='thesportsdb'");
+  await q("insert into app.fixture_links values ('thesportsdb','7654321',$1)",[f.id]);
+  await q("update app.fixtures set status='live',kickoff=now()-interval '20 minutes',home_score=1,away_score=0,updated_at=now() where id=$1",[f.id]);
+  await q("insert into app.scores(fixture_id,provider,status,home,away,minute,observed_at) values ($1,'thesportsdb','live',1,0,'20',now())",[f.id]);
+  await q("select app.favorite_match_reminders()");
+  const feed=()=>call("get_fixture",{p_id:f.id},as(u));
+  let j=await feed();
+  assert.deepEqual(j.events.map((e:{minute:number,home:boolean})=>[e.minute,e.home]),[[20,true]]);
+  await fails(call("worker_feed_plan",{},as(u)),"permission denied for function worker_feed_plan");
+  const plan=await call("worker_feed_plan",{},"service");
+  assert.ok(plan.some((x:{id:string,fixture:string})=>x.id==="7654321"&&x.fixture===f.id));
+  assert.ok(!(await call("worker_feed_plan",{},"service")).some((x:{fixture:string})=>x.fixture===f.id));
+  const goal={key:"g",kind:"goal",home:true,minute:19,player:"Abel"}, red={key:"r",kind:"card",red:true,home:false,minute:20,player:"Eric"};
+  const store=()=>call("worker_feed_store",{p_fixture:f.id,p_source:"7654321",p_events:[goal,red],p_stats:{rows:[{key:"passes",home:60,away:40}],home:64}},"service");
+  await store();await store();
+  j=await feed();
+  assert.deepEqual(j.events.map((e:{player:string})=>e.player),["Abel","Eric"]);
+  assert.equal(j.stats.home,64);
+  // Deux buts d'un coup, puis un but annulé : pas de minute inventée, pas de but fantôme.
+  await q("update app.fixtures set home_score=3,updated_at=now() where id=$1",[f.id]);
+  await q("select app.live_goals()");
+  assert.deepEqual((await feed()).events.filter((e:{kind:string})=>e.kind==="goal").map((e:{minute:number|null})=>e.minute),[19,null,null]);
+  await q("update app.fixtures set home_score=2,updated_at=now() where id=$1",[f.id]);
+  await q("select app.favorite_match_reminders()");
+  assert.equal((await feed()).events.filter((e:{kind:string})=>e.kind==="goal").length,2);
+  const notes=await q("select kind,payload from app.notifications where user_id=$1 and payload->>'fixture'=$2 order by kind,created_at",[u,f.id]);
+  assert.deepEqual(notes.map(n=>n.kind),["incident","score","score"]);
+  assert.equal(notes[2].payload.domination,64);
+});
+
+test("journal : une alerte par édition, désactivable et envoyée à l'appareil",async()=>{
+  const a=as(await player()), off=await player();
+  await call("update_settings",{p:{notif:{journal:false}}},as(off));
+  await call("set_fan_push",{p_subscription:{endpoint:"https://fcm.googleapis.com/fake-journal",keys:{p256dh:"B".repeat(87),auth:"B".repeat(22)}}},a);
+  const args={p_slug:"2026-12-24-soir",p_title:"Le débrief du soir",p_lead:"Un titre",p_stories:5,p_briefs:7};
+  await fails(call("worker_desk_notice",args,a),"permission denied for function worker_desk_notice");
+  assert.ok(await call("worker_desk_notice",args,"service")>0);
+  assert.equal(await call("worker_desk_notice",args,"service"),0);
+  const n=(u:string)=>q("select id from app.notifications where user_id=$1 and kind='journal'",[u]);
+  assert.equal((await n(a.sub as string)).length,1);
+  assert.equal((await n(off)).length,0);
+  assert.ok((await call("worker_fan_outbox",{},"service")).some((x:{kind:string,payload:{slug:string}})=>x.kind==="journal"&&x.payload.slug===args.p_slug));
 });
 
 test("suivi des 17 sports, quotas, temporisation et arrêt administratif",async()=>{

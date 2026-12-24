@@ -4,7 +4,7 @@
 
 - Accueil → Boutique ou Profil → Photo. Choisir l’un des neuf avatars gratuits, son initiale ou une photo de la galerie. La photo est centrée et convertie sur l’appareil en PNG carré de 224 px. L’enregistrement d’un autre choix remplace la photo. Le serveur réserve le portrait au titulaire du compte. Sur la carte, masquer le portrait remet l’initiale avant partage. Le cadre reste visible.
 - Cadres → choisir le rendu → Enregistrer. Les quatre modèles illustrés demandent 250, 1 000, 2 500 et 5 000 XP. L’essai est libre, le serveur vérifie les droits sans débiter de points. Les treize images sont intégrées à Flutter.
-- Profil → Mes équipes, ou cloche sur la fiche du match. Le calendrier Favoris affiche aussi les rencontres des équipes suivies. La cloche désactivée arrête le suivi de cette équipe. Un rappel reste possible si l’autre équipe, le match ou la compétition est également en favori.
+- Profil → Mes équipes, ou cloche sur la fiche du match. Le calendrier Favoris affiche aussi les rencontres des équipes suivies. La cloche désactivée arrête le suivi de cette équipe. Une alerte reste possible si l’autre équipe est suivie, si le match est en favori ou s’il figure dans un ticket. Une compétition favorite filtre le calendrier mais n’envoie plus d’alerte.
 - Réglages → Notifications pour activer séparément le rappel dans l’heure précédente, les compositions, les changements de score, les étapes du match et les actions. Consulter la cloche du compte pour relire les alertes. En football, ouvrir Direct & compos pour voir les titulaires, le banc et les actions disponibles.
 - Pour les notifications système, activer « Alertes sur cet appareil » sur la version web HTTPS et accepter la permission du navigateur. Sur iPhone, utiliser Safari → Partager → Sur l’écran d’accueil et lancer PredVibe depuis son icône. Sur les applications natives Android et iOS, cette version fournit la boîte de notifications dans l’app. Elle ne contient pas de transport natif FCM/APNs.
 
@@ -17,6 +17,10 @@
 5. Vérifier sur deux comptes de test que le portrait est privé, que la cloche sur les deux clubs ne double pas le rappel, que le lien ouvre le bon match et que la déconnexion retire l’appareil des envois. Les tests automatisés emploient des abonnements simulés. Ne pas envoyer d’essai à un vrai public.
 
 ## Couverture et exploitation
+
+Depuis le 24/12/2026 (migration `watched_matches`), la vue `app.fan_watch` définit seule qui est prévenu : matchs favoris, équipes suivies, matchs des tickets. Il n’y a plus d’alerte « coup d’envoi », le rappel de l’heure précédente suffit. Buts, mi-temps et score final portent la domination quand elle est connue ; côté actions, seuls les rouges et la VAR préviennent. Chaque édition du journal envoie une seule alerte (`worker_desk_notice`).
+
+API-Football étant bloqué, le direct vient de TheSportsDB (`worker_feed_plan`, deux matchs par minute, chacun toutes les trois minutes) : cinq statistiques et cinq actions au plus par match avec la clé gratuite. Un match sans identifiant est cherché par nom et heure. Les buts sont aussi déduits du score, sans minute quand elle est inconnue. La domination est une moyenne des parts de possession ou passes, de tirs et de buts attendus ; il en faut deux, sinon rien ne s’affiche.
 
 Le rappel et les étapes générales suivent les rencontres disponibles dans PredVibe. Les sports à scores fréquents ont des alertes de score espacées. Les données football détaillées nécessitent un match lié dans app.fixture_links, une source API-Football autorisée par la configuration existante, une clé active et du quota. La synchronisation du calendrier crée les correspondances. Aucune composition n’est publiée sans deux onze complets. Les incidents antérieurs de plus de six minutes de jeu ne sont pas renvoyés lors du rattrapage.
 

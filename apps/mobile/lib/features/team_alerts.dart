@@ -153,7 +153,7 @@ String eventLabel(Json e) {
   };
   final added = e['extra'] == null ? '' : '+${e['extra']}';
   return [
-    '${e['minute']}$added′',
+    if (e['minute'] != null) '${e['minute']}$added′',
     label,
     e['team'],
     e['player'],
@@ -174,7 +174,72 @@ String matchAlert(String kind, Json p) {
     'incident' => eventLabel(p['event'] as Json),
     _ => '',
   };
-  return [fixture, p['score'], line].whereType<String>().join(' · ');
+  final goal = p['goal'] as Json?;
+  final share = p['domination'] as num?;
+  return [
+    fixture,
+    p['score'],
+    goal?['team'] == null
+        ? line
+        : tr('But pour ${goal!['team']}', 'Goal for ${goal['team']}'),
+    goal?['player'],
+    if (share != null) leadLabel(share, '${p['home']}', '${p['away']}'),
+  ].whereType<String>().where((x) => x.isNotEmpty).join(' · ');
+}
+
+String leadLabel(num home, String h, String a) => home == 50
+    ? tr('Match équilibré', 'Even game')
+    : tr(
+        '${home > 50 ? h : a} domine à ${home > 50 ? home : 100 - home} %',
+        '${home > 50 ? h : a} on top, ${home > 50 ? home : 100 - home}%',
+      );
+
+String? _statName(String key) => switch (key) {
+  'possession' => tr('Possession (%)', 'Possession (%)'),
+  'xg' => tr('Buts attendus (xG)', 'Expected goals (xG)'),
+  'shots' => tr('Tirs', 'Shots'),
+  'on_target' => tr('Tirs cadrés', 'Shots on target'),
+  'inside' => tr('Tirs dans la surface', 'Shots inside the box'),
+  'outside' => tr('Tirs de loin', 'Shots outside the box'),
+  'blocked' => tr('Tirs contrés', 'Blocked shots'),
+  'passes' => tr('Passes réussies', 'Accurate passes'),
+  'corners' => tr('Corners', 'Corners'),
+  'fouls' => tr('Fautes', 'Fouls'),
+  'saves' => tr('Arrêts du gardien', 'Saves'),
+  _ => null,
+};
+
+class _Versus extends StatelessWidget {
+  const _Versus(this.label, this.home, this.away);
+  final String label;
+  final num home, away;
+  @override
+  Widget build(BuildContext context) {
+    final sum = home + away;
+    final style = context.text.titleSmall!.copyWith(fontFeatures: tabular);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Text('$home', style: style),
+              Expanded(child: Text(label, textAlign: TextAlign.center)),
+              Text('$away', style: style),
+            ],
+          ),
+          const SizedBox(height: 4),
+          LinearProgressIndicator(
+            value: sum == 0 ? .5 : home / sum,
+            minHeight: 6,
+            borderRadius: BorderRadius.circular(3),
+            color: context.pv.accent,
+            backgroundColor: context.pv.muted.withValues(alpha: .35),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class MatchFeed extends StatelessWidget {
@@ -185,13 +250,41 @@ class MatchFeed extends StatelessWidget {
     final f = fixture;
     final teams = (f.j['lineups'] as List? ?? []).cast<Json>();
     final events = (f.j['events'] as List? ?? []).cast<Json>();
+    final stats = f.j['stats'] as Json? ?? const {};
+    final rows = (stats['rows'] as List? ?? []).cast<Json>();
+    final share = stats['home'] as num?;
     return PageList(
       children: [
         if (f.j['feed_at'] != null)
           Text(
-            'API-Football · ${dateTime(localDate(f.j['feed_at']))}',
+            tr(
+              'Relevé du ${dateTime(localDate(f.j['feed_at']))}',
+              'Updated ${dateTime(localDate(f.j['feed_at']))}',
+            ),
             style: context.text.bodySmall,
           ),
+        if (share != null) ...[
+          SectionTitle(tr('Domination', 'Momentum')),
+          _Versus(leadLabel(share, f.home, f.away), share, 100 - share),
+          Text(
+            tr(
+              'Estimation PredVibe d’après la possession ou les passes, les tirs et les buts attendus.',
+              'PredVibe estimate from possession or passes, shots and expected goals.',
+            ),
+            style: context.text.bodySmall,
+          ),
+        ],
+        SectionTitle(tr('Statistiques', 'Statistics')),
+        if (rows.isEmpty)
+          Text(
+            tr(
+              'Aucune statistique fournie pour ce match pour le moment.',
+              'No statistics available for this game yet.',
+            ),
+          ),
+        for (final r in rows)
+          if (_statName(r['key'] as String) case final name?)
+            _Versus(name, r['home'] as num, r['away'] as num),
         SectionTitle(tr('Fil du match', 'Match timeline')),
         if (events.isEmpty)
           Text(
